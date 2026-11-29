@@ -1,8 +1,11 @@
+#include <basalt/server/runtime/entity/MobBreathing.hpp>
+#include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/IllagerGoals.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -18,9 +21,11 @@ constexpr double kEyeShare = 0.85;
 CrossbowAttackGoal::CrossbowAttackGoal(double speedModifier, double attackRadius)
     : speedModifier_(speedModifier), attackRadius_(attackRadius) {}
 
-bool CrossbowAttackGoal::canUse(MobContext& mob) { return targetOf(mob).has_value(); }
+bool CrossbowAttackGoal::canUse(MobContext& mob) {
+    return targetOf(mob).has_value() && mobEquipment::holds(mob.mob, "crossbow");
+}
 
-bool CrossbowAttackGoal::canContinueToUse(MobContext& mob) { return targetOf(mob).has_value(); }
+bool CrossbowAttackGoal::canContinueToUse(MobContext& mob) { return canUse(mob); }
 
 void CrossbowAttackGoal::stop(MobContext& mob) {
     charge_ = 0;
@@ -34,7 +39,7 @@ void CrossbowAttackGoal::tick(MobContext& mob) {
     constexpr std::int32_t kMinDelay = 20;
     constexpr std::int32_t kDelaySpread = 20;
     constexpr std::int32_t kSeeTime = 5;
-    constexpr double kAimShare = 0.5;
+    constexpr double kAimShare = 1.0 / 3.0;
     constexpr float kArrowPower = 1.0F;
 
     const std::optional<TargetView> target = targetOf(mob);
@@ -70,71 +75,94 @@ bool ThrowPotionGoal::canUse(MobContext& mob) { return targetOf(mob).has_value()
 
 bool ThrowPotionGoal::canContinueToUse(MobContext& mob) { return targetOf(mob).has_value(); }
 
-void ThrowPotionGoal::stop(MobContext& mob) { navigation::stop(mob.mob); }
+void ThrowPotionGoal::stop(MobContext& /*mob*/) {
+    seeTime_ = 0;
+    attackTime_ = -1;
+}
 
 void ThrowPotionGoal::tick(MobContext& mob) {
+    // parity: `Witch.registerGoals`, `RangedAttackGoal(this, 1.0, 60, 10.0F)`.
     constexpr double kThrowRange = 10.0;
     constexpr double kSlownessRange = 8.0;
     constexpr double kWeaknessRange = 3.0;
     constexpr float kWeaknessChance = 0.25F;
     constexpr std::int32_t kThrowInterval = 60;
+    constexpr std::int32_t kSeeTime = 5;
+    constexpr double kPoisonHealth = 8.0;
     constexpr double kWalkSpeed = 1.0;
 
     const std::optional<TargetView> target = targetOf(mob);
     if (!target.has_value()) {
         return;
     }
-    lookControl::lookAt(mob.mob, target->x, target->y + (target->height * kEyeShare), target->z, kLookSpeed);
+    const PlayerView* player = target->playerId.has_value() ? mob.playerById(*target->playerId) : nullptr;
+    const bool sighted = player != nullptr ? mob.canSee(*player) : mob.canSee(*target->entity);
+    seeTime_ = sighted ? seeTime_ + 1 : 0;
     const double distance = std::sqrt(mob.distanceSquaredTo(target->x, target->y, target->z));
-    if (distance > kThrowRange) {
-        static_cast<void>(navigation::moveTo(mob.world, mob.mob, target->x, target->y, target->z, kWalkSpeed));
-    } else {
+    if (distance <= kThrowRange && seeTime_ >= kSeeTime) {
         navigation::stop(mob.mob);
+    } else {
+        static_cast<void>(navigation::moveTo(mob.world, mob.mob, target->x, target->y, target->z, kWalkSpeed));
     }
-    if (attackDelay_ > 0) {
-        attackDelay_--;
+    lookControl::lookAt(mob.mob, target->x, target->y + (target->height * kEyeShare), target->z, kLookSpeed);
+    if (--attackTime_ != 0) {
+        if (attackTime_ < 0) {
+            attackTime_ = kThrowInterval;
+        }
         return;
     }
-    if (distance > kThrowRange) {
+    attackTime_ = kThrowInterval;
+    if (!sighted) {
         return;
     }
-    // parity: slowness past eight blocks, poison against anybody healthy, weakness up close.
-    std::string_view potion = "poison";
-    if (distance >= kSlownessRange) {
+    // parity: `Witch.performRangedAttack`, no effect thrown twice at somebody who still has it.
+    const auto has = [&](std::string_view effect) {
+        if (player != nullptr) {
+            return std::ranges::find(player->effects, effect) != player->effects.end();
+        }
+        return target->entity->effects.contains(wire::common::Identifier::vanilla(std::string{effect}));
+    };
+    const double health = player != nullptr ? player->health : target->entity->health;
+    std::string_view potion = "harming";
+    if (distance >= kSlownessRange && !has("slowness")) {
         potion = "slowness";
-    } else if (mob.random.nextFloat() < kWeaknessChance && distance <= kWeaknessRange) {
+    } else if (health >= kPoisonHealth && !has("poison")) {
+        potion = "poison";
+    } else if (distance <= kWeaknessRange && !has("weakness") && mob.random.nextFloat() < kWeaknessChance) {
         potion = "weakness";
     }
-    mob.actions.throwPotion(mob.mob, target->x, target->y, target->z, potion);
-    attackDelay_ = kThrowInterval;
+    const double eye = player != nullptr ? static_cast<double>(player->sneaking ? 1.27F : 1.62F)
+                                         : mobBreathing::eyeHeightOf(*target->entity);
+    mob.actions.throwPotion(mob.mob, target->x, target->y + eye, target->z, potion);
 }
 
-CastSpellGoal::CastSpellGoal(Spell spell, std::int32_t castingTime, std::int32_t cooldown)
-    : spell_(spell), castingTime_(castingTime), cooldown_(cooldown) {}
+bool CastingSpellGoal::canUse(MobContext& mob) { return mob.mob.spellType != 0; }
+
+void CastingSpellGoal::start(MobContext& mob) { navigation::stop(mob.mob); }
+
+void CastingSpellGoal::tick(MobContext& mob) {
+    if (const std::optional<TargetView> target = targetOf(mob); target.has_value()) {
+        lookControl::lookAt(mob.mob, target->x, target->y, target->z, kLookSpeed);
+    }
+}
+
+CastSpellGoal::CastSpellGoal(Spell spell, std::int32_t castingTime, std::int32_t interval)
+    : spell_(spell), castingTime_(castingTime), interval_(interval) {}
 
 bool CastSpellGoal::canUse(MobContext& mob) {
-    if (!targetOf(mob).has_value()) {
-        return false;
-    }
-    if (nextCast_ > 0) {
-        nextCast_--;
-        return false;
-    }
-    return true;
+    return targetOf(mob).has_value() && mob.mob.spellType == 0 && mob.mob.tickCount >= nextCast_;
 }
 
 bool CastSpellGoal::canContinueToUse(MobContext& mob) { return targetOf(mob).has_value() && casting_ < castingTime_; }
 
 void CastSpellGoal::start(MobContext& mob) {
     casting_ = 0;
+    // parity: `SpellcasterUseSpellGoal.nextAttackTickCount`, counted from the start of the spell.
+    nextCast_ = mob.mob.tickCount + interval_;
     mob.actions.setCasting(mob.mob, true);
-    navigation::stop(mob.mob);
 }
 
-void CastSpellGoal::stop(MobContext& mob) {
-    mob.actions.setCasting(mob.mob, false);
-    nextCast_ = cooldown_;
-}
+void CastSpellGoal::stop(MobContext& mob) { mob.actions.setCasting(mob.mob, false); }
 
 void CastSpellGoal::tick(MobContext& mob) {
     /// parity: `EvokerSummonSpellGoal`.
@@ -146,8 +174,9 @@ void CastSpellGoal::tick(MobContext& mob) {
         return;
     }
     lookControl::lookAt(mob.mob, target->x, target->y, target->z, kLookSpeed);
-    casting_++;
-    if (casting_ < castingTime_) {
+    // parity: `SpellcasterUseSpellGoal.getCastWarmupTime`, the arms stay up after the spell lands.
+    constexpr std::int32_t kWarmup = 20;
+    if (++casting_ != std::min(kWarmup, castingTime_)) {
         return;
     }
     switch (spell_) {
@@ -205,7 +234,6 @@ void WololoSpellGoal::start(MobContext& mob) {
     warmup_ = adjustedTickDelay(kWarmup);
     nextCast_ = mob.mob.tickCount + kInterval;
     mob.actions.setCasting(mob.mob, true);
-    navigation::stop(mob.mob);
 }
 
 void WololoSpellGoal::stop(MobContext& mob) {

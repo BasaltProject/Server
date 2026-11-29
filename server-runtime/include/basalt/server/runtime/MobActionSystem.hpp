@@ -7,6 +7,7 @@
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/Leashes.hpp>
 #include <basalt/server/runtime/entity/MobConversions.hpp>
+#include <basalt/server/runtime/entity/Nautiluses.hpp>
 #include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/world/Beehives.hpp>
@@ -77,6 +78,11 @@ public:
     void breed(entity::ServerEntity& mob, entity::ServerEntity& partner) override;
 
     void eatGrass(entity::ServerEntity& mob) override;
+    [[nodiscard]] bool canInfest(const entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at) override;
+    void infest(entity::ServerEntity& silverfish, const std::array<std::int32_t, 3>& at) override;
+    void wakeSilverfish(entity::ServerEntity& silverfish, random::RandomSource& random) override;
+    void pickBerries(entity::ServerEntity& fox, const std::array<std::int32_t, 3>& bush) override;
+    void dropMainHand(entity::ServerEntity& mob) override;
 
     void primeCreeper(entity::ServerEntity& mob) override;
 
@@ -292,6 +298,9 @@ public:
 
     void wardenEmerges(world::LoadedWorld& world, entity::ServerEntity& warden);
 
+    void tickFangs(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
+                   const std::vector<entity::ServerEntity*>& living, entity::ServerEntity& fang);
+
     static void wardenStruck(entity::ServerEntity& warden, std::int32_t attackerId, bool direct,
                              double distanceSquared);
 
@@ -465,6 +474,13 @@ public:
 
     void tickAxolotl(world::LoadedWorld& world, entity::ai::MobContext& context);
 
+    void tickNautilus(world::LoadedWorld& world, entity::ai::MobContext& context);
+    [[nodiscard]] std::optional<std::int32_t> nautilusPrey(entity::ai::MobContext& context,
+                                                           entity::nautiluses::NautilusState& state);
+    void nautilusCharges(world::LoadedWorld& world, entity::ai::MobContext& context,
+                         entity::nautiluses::NautilusState& state, double speed);
+    void nautilusRams(world::LoadedWorld& world, entity::ServerEntity& mob, std::int32_t targetId, double speed);
+
     void axolotlSupports(player::PlayerSession& player, std::int32_t axolotlId);
 
     void tickHoglin(world::LoadedWorld& world, entity::ai::MobContext& context);
@@ -604,6 +620,9 @@ public:
     void tickWitchDrinking(world::LoadedWorld& world, entity::ServerEntity& witch, random::RandomSource& random);
 
     /// parity: `Strider.tick`, which decides whether it shivers.
+    static void floatOnLava(world::LoadedWorld& world, entity::ServerEntity& strider);
+    void tickFox(world::LoadedWorld& world, entity::ServerEntity& fox);
+    void tickPanda(world::LoadedWorld& world, entity::ServerEntity& panda, random::RandomSource& random);
     void tickStriderWarmth(world::LoadedWorld& world, entity::ServerEntity& strider);
 
     [[nodiscard]] bool wololo(entity::ServerEntity& evoker, std::int32_t sheepId) override;
@@ -611,6 +630,9 @@ public:
     [[nodiscard]] bool mobGriefing(const entity::ServerEntity& mob) override;
 
 private:
+    void throwSnowball(world::LoadedWorld& world, entity::ServerEntity& golem, double targetX, double targetY,
+                       double targetZ);
+
     void refreshSulfurBody(entity::ServerEntity& cube);
 
     [[nodiscard]] std::optional<bool> heartClaims(world::LoadedWorld& world, const std::array<std::int32_t, 3>& home,

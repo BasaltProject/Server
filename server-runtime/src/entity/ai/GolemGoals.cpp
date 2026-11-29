@@ -1,0 +1,185 @@
+#include <basalt/server/runtime/entity/ServerEntity.hpp>
+#include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/entity/ai/GolemGoals.hpp>
+#include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/entity/ai/RandomPos.hpp>
+#include <basalt/server/runtime/entity/villager/VillagerBrain.hpp>
+#include <basalt/server/runtime/world/WorldState.hpp>
+#include <basalt/server/runtime/world/poi/PoiManager.hpp>
+
+#include <cmath>
+#include <numbers>
+#include <optional>
+#include <vector>
+
+namespace basalt::server::runtime::entity::ai {
+
+namespace {
+
+/// parity: `GolemRandomStrollInVillageGoal.getPositionTowardsVillagerWhoWantsGolem`.
+[[nodiscard]] std::optional<randomPos::Spot> towardsVillager(MobContext& mob) {
+    std::vector<const ServerEntity*> villagers;
+    for (ServerEntity* other : mob.entities) {
+        if (other != nullptr && !other->removed && other->type().path() == "villager" &&
+            std::abs(other->x - mob.mob.x) <= 32.0 && std::abs(other->z - mob.mob.z) <= 32.0 &&
+            villager::villagerBrain::wantsGolem(*other, mob.gameTime)) {
+            villagers.push_back(other);
+        }
+    }
+    if (villagers.empty()) {
+        return std::nullopt;
+    }
+    const ServerEntity& chosen =
+        *villagers[static_cast<std::size_t>(mob.random.nextInt(static_cast<std::int32_t>(villagers.size())))];
+    return randomPos::landPosTowards(mob.world, mob.mob, mob.random, 10, 7, {chosen.x, chosen.y, chosen.z});
+}
+
+/// parity: `GolemRandomStrollInVillageGoal.getPositionTowardsPoi`, a taken point two sections around.
+[[nodiscard]] std::optional<randomPos::Spot> towardsPoi(MobContext& mob) {
+    constexpr std::int32_t kScan = 2;
+    constexpr std::int32_t kReach = 8;
+    world::poi::PoiManager& poi = mob.world.poi();
+    const auto sectionOf = [](double at) { return static_cast<std::int32_t>(std::floor(at)) >> 4; };
+    std::vector<std::array<std::int32_t, 3>> sections;
+    for (std::int32_t dz = -kScan; dz <= kScan; ++dz) {
+        for (std::int32_t dy = -kScan; dy <= kScan; ++dy) {
+            for (std::int32_t dx = -kScan; dx <= kScan; ++dx) {
+                const std::array<std::int32_t, 3> at{sectionOf(mob.mob.x) + dx, sectionOf(mob.mob.y) + dy,
+                                                     sectionOf(mob.mob.z) + dz};
+                if (poi.sectionsToVillage(at[0], at[1], at[2]) == 0) {
+                    sections.push_back(at);
+                }
+            }
+        }
+    }
+    if (sections.empty()) {
+        return std::nullopt;
+    }
+    const std::array<std::int32_t, 3> chosen =
+        sections[static_cast<std::size_t>(mob.random.nextInt(static_cast<std::int32_t>(sections.size())))];
+    std::vector<world::poi::PoiRecord> records;
+    poi.inRange(world::poi::poiTypes::kAll, {chosen[0] * 16 + kReach, chosen[1] * 16 + kReach, chosen[2] * 16 + kReach},
+                kReach, world::poi::Occupancy::kIsOccupied, records);
+    if (records.empty()) {
+        return std::nullopt;
+    }
+    const world::poi::BlockPos at =
+        records[static_cast<std::size_t>(mob.random.nextInt(static_cast<std::int32_t>(records.size())))].pos;
+    return randomPos::landPosTowards(mob.world, mob.mob, mob.random, 10, 7,
+                                     {at.x + 0.5, static_cast<double>(at.y), at.z + 0.5});
+}
+
+} // namespace
+
+bool GolemVillageStrollGoal::canUse(MobContext& mob) {
+    if (!navigation::isDone(mob.mob) || mob.random.nextInt(reducedTickDelay(240)) != 0) {
+        return false;
+    }
+    std::optional<randomPos::Spot> spot;
+    if (mob.random.nextFloat() >= 0.3F) {
+        if (mob.random.nextFloat() < 0.7F) {
+            spot = towardsVillager(mob);
+            spot = spot.has_value() ? spot : towardsPoi(mob);
+        } else {
+            spot = towardsPoi(mob);
+            spot = spot.has_value() ? spot : towardsVillager(mob);
+        }
+    }
+    if (!spot.has_value()) {
+        spot = randomPos::landPos(mob.world, mob.mob, mob.random, 10, 7);
+    }
+    if (spot.has_value()) {
+        wanted_ = *spot;
+    }
+    return spot.has_value();
+}
+
+bool GolemVillageStrollGoal::canContinueToUse(MobContext& mob) { return !navigation::isDone(mob.mob); }
+
+void GolemVillageStrollGoal::start(MobContext& mob) {
+    static_cast<void>(navigation::moveTo(mob.world, mob.mob, wanted_[0], wanted_[1], wanted_[2], 0.6));
+}
+
+void GolemVillageStrollGoal::stop(MobContext& mob) { navigation::stop(mob.mob); }
+
+bool MoveBackToVillageGoal::canUse(MobContext& mob) {
+    constexpr std::int32_t kInterval = 10;
+    constexpr std::int32_t kRadius = 2;
+    if (mob.random.nextInt(reducedTickDelay(kInterval)) != 0) {
+        return false;
+    }
+    const auto blockOf = [](double at) { return static_cast<std::int32_t>(std::floor(at)); };
+    const world::poi::BlockPos own{blockOf(mob.mob.x), blockOf(mob.mob.y), blockOf(mob.mob.z)};
+    world::poi::PoiManager& poi = mob.world.poi();
+    if (poi.isVillage(own)) {
+        return false;
+    }
+    // parity: `BehaviorUtils.findSectionClosestToVillage`, the first of the closest, x running fastest.
+    const std::array<std::int32_t, 3> section{own.x >> 4, own.y >> 4, own.z >> 4};
+    std::int32_t closest = poi.sectionsToVillage(section[0], section[1], section[2]);
+    std::optional<std::array<std::int32_t, 3>> best;
+    for (std::int32_t dz = -kRadius; dz <= kRadius; ++dz) {
+        for (std::int32_t dy = -kRadius; dy <= kRadius; ++dy) {
+            for (std::int32_t dx = -kRadius; dx <= kRadius; ++dx) {
+                const std::array<std::int32_t, 3> at{section[0] + dx, section[1] + dy, section[2] + dz};
+                if (const std::int32_t away = poi.sectionsToVillage(at[0], at[1], at[2]); away < closest) {
+                    closest = away;
+                    best = at;
+                }
+            }
+        }
+    }
+    if (!best.has_value()) {
+        return false;
+    }
+    const randomPos::Spot centre{(*best)[0] * 16 + 8.5, (*best)[1] * 16 + 8.0, (*best)[2] * 16 + 8.5};
+    const std::optional<randomPos::Spot> spot =
+        randomPos::defaultPosTowards(mob.world, mob.mob, mob.random, 10, 7, centre, std::numbers::pi / 2.0);
+    if (spot.has_value()) {
+        wanted_ = *spot;
+    }
+    return spot.has_value();
+}
+
+bool MoveBackToVillageGoal::canContinueToUse(MobContext& mob) { return !navigation::isDone(mob.mob); }
+
+void MoveBackToVillageGoal::start(MobContext& mob) {
+    static_cast<void>(navigation::moveTo(mob.world, mob.mob, wanted_[0], wanted_[1], wanted_[2], 0.6));
+}
+
+void MoveBackToVillageGoal::stop(MobContext& mob) { navigation::stop(mob.mob); }
+
+bool OfferFlowerGoal::canUse(MobContext& mob) {
+    constexpr std::int32_t kOdds = 8000;
+    if (mob.skyDarken >= 4 || mob.random.nextInt(kOdds) != 0) {
+        return false;
+    }
+    for (const ServerEntity* other : mob.entities) {
+        if (other != nullptr && !other->removed && other->type().path() == "villager" &&
+            std::abs(other->x - mob.mob.x) <= 6.0 && std::abs(other->y - mob.mob.y) <= 2.0 &&
+            std::abs(other->z - mob.mob.z) <= 6.0) {
+            villager_ = other->entityId();
+            return true;
+        }
+    }
+    return false;
+}
+
+void OfferFlowerGoal::start(MobContext& mob) {
+    ticksLeft_ = adjustedTickDelay(400);
+    mob.actions.entityEvent(mob.mob, 11);
+}
+
+void OfferFlowerGoal::stop(MobContext& mob) {
+    ticksLeft_ = 0;
+    mob.actions.entityEvent(mob.mob, 34);
+}
+
+void OfferFlowerGoal::tick(MobContext& mob) {
+    --ticksLeft_;
+    if (const ServerEntity* villager = mob.entityById(villager_); villager != nullptr) {
+        lookControl::lookAt(mob.mob, villager->x, villager->y + 1.6, villager->z, 30.0F, 30.0F);
+    }
+}
+
+} // namespace basalt::server::runtime::entity::ai

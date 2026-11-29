@@ -52,6 +52,9 @@ struct PlayerView {
     /// parity: `Abilities.flying` and `Entity.isInWater`.
     bool flying = false;
     bool inWater = false;
+    double health = 20.0;
+    /// The paths of the effects on the player, empty for most.
+    std::vector<std::string> effects{};
 };
 
 enum class PluginGoalPhase : std::uint8_t { CanUse, CanContinue, Start, Stop, Tick };
@@ -66,6 +69,21 @@ public:
     MobActions& operator=(const MobActions&) = default;
     MobActions& operator=(MobActions&&) = default;
     virtual ~MobActions() = default;
+
+    /// parity: `InfestedBlock.isCompatibleHostBlock` under the mob griefing rule.
+    [[nodiscard]] virtual bool canInfest(const ServerEntity& /*mob*/, const std::array<std::int32_t, 3>& /*at*/) {
+        return false;
+    }
+
+    virtual void infest(ServerEntity& /*silverfish*/, const std::array<std::int32_t, 3>& /*at*/) {}
+
+    /// parity: `SilverfishWakeUpFriendsGoal`, infested blocks nearby give up theirs until a coin says stop.
+    virtual void wakeSilverfish(ServerEntity& /*silverfish*/, random::RandomSource& /*random*/) {}
+
+    /// parity: `FoxEatBerriesGoal.pickSweetBerries`.
+    virtual void pickBerries(ServerEntity& /*fox*/, const std::array<std::int32_t, 3>& /*bush*/) {}
+
+    virtual void dropMainHand(ServerEntity& /*mob*/) {}
 
     /// parity: `Mob.swing`, the arm the client draws before the hit lands.
     virtual void swing(ServerEntity& mob) = 0;
@@ -294,6 +312,7 @@ public:
     MobActions& actions;
     std::array<std::int32_t, 3> lightPosition{};
     bool night = false;
+    bool thundering = false;
     /// parity: the villager schedule reads the day's own time rather than the total.
     std::int64_t dayTime = 0;
     /// parity: `Level.getGameTime`, used by absolute AI cooldown deadlines.
@@ -330,6 +349,13 @@ public:
     [[nodiscard]] const PlayerView* nearestPlayer(double range) const;
 
     [[nodiscard]] double distanceSquaredTo(double x, double y, double z) const;
+
+    /// parity: `Mob.hasLineOfSight`, from this mob's eyes to a point at the target's eye height.
+    [[nodiscard]] bool canSee(double x, double eyeY, double z) const;
+
+    [[nodiscard]] bool canSee(const PlayerView& player) const;
+
+    [[nodiscard]] bool canSee(const ServerEntity& other) const;
 
     [[nodiscard]] const PlayerView* playerById(std::int32_t entityId) const;
 

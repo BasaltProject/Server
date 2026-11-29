@@ -151,6 +151,14 @@ namespace axolotls {
 struct AxolotlState;
 }
 
+namespace nautiluses {
+struct NautilusState;
+}
+
+namespace evokerFangs {
+struct State;
+}
+
 namespace goats {
 struct GoatState;
 }
@@ -609,6 +617,8 @@ public:
     std::shared_ptr<hoglins::HoglinState> hoglin;
     std::shared_ptr<axolotls::AxolotlState> axolotl;
     std::shared_ptr<goats::GoatState> goat;
+    std::shared_ptr<evokerFangs::State> fangs;
+    std::shared_ptr<nautiluses::NautilusState> nautilus;
     std::shared_ptr<frogs::FrogState> frog;
     std::shared_ptr<frogs::TadpoleState> tadpole;
     std::shared_ptr<camels::CamelState> camel;

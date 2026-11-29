@@ -20,7 +20,6 @@ constexpr double kClimbSpeed = 0.2;
 /// parity: sixty-four blocks across, thirty-two up or down.
 constexpr double kRange = 64.0;
 constexpr std::int32_t kSearchLimit = 64;
-constexpr float kWaterDamage = 1.0F;
 constexpr std::int32_t kTeleportOnHurtOdds = 5;
 constexpr std::int32_t kDayOdds = 30;
 constexpr std::int32_t kDaylight = 8;
@@ -86,10 +85,9 @@ void TeleportAwayGoal::tick(MobContext& mob) {
     const auto blockX = static_cast<std::int32_t>(std::floor(mob.mob.x));
     const auto blockY = static_cast<std::int32_t>(std::floor(mob.mob.y));
     const auto blockZ = static_cast<std::int32_t>(std::floor(mob.mob.z));
-    // parity: `isSensitiveToWater`: water hurts it, and it leaves.
+    // parity: `LivingEntity.isSensitiveToWater`, it leaves the water that hurts it.
     const bool immuneToWater = mob.mob.tuning != nullptr && mob.mob.tuning->takesDamageFromWater == false;
     if (!immuneToWater && isWater(world, blockX, blockY, blockZ)) {
-        mob.actions.hurtMob(mob.mob, mob.mob, kWaterDamage);
         teleportRandomly(mob);
         return;
     }

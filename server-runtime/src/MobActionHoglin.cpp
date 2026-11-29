@@ -182,7 +182,8 @@ void MobActionSystem::tickHoglin(world::LoadedWorld& world, entity::ai::MobConte
         if (sense.repellent.has_value()) {
             const kit::Vec from{(*sense.repellent)[0] + 0.5, static_cast<double>((*sense.repellent)[1]),
                                 (*sense.repellent)[2] + 0.5};
-            if (context.distanceSquaredTo(from[0], from[1], from[2]) < 64.0) {
+            if (context.distanceSquaredTo(from[0], from[1], from[2]) < 64.0 &&
+                !kit::leadsAway(context, state.motion, from, 1.0F)) {
                 if (const std::optional<kit::Vec> flee =
                         entity::ai::randomPos::landPosAway(context.world, hoglin, context.random, 16, 7, from);
                     flee.has_value()) {

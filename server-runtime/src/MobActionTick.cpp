@@ -18,6 +18,7 @@
 #include <basalt/server/runtime/entity/Camels.hpp>
 #include <basalt/server/runtime/entity/Creakings.hpp>
 #include <basalt/server/runtime/entity/FlyingMovement.hpp>
+#include <basalt/server/runtime/entity/FoxTrust.hpp>
 #include <basalt/server/runtime/entity/Frogs.hpp>
 #include <basalt/server/runtime/entity/GeneratedEntityPresentation.hpp>
 #include <basalt/server/runtime/entity/Horses.hpp>
@@ -258,8 +259,11 @@ void MobActionSystem::tickFire(world::LoadedWorld& world, const std::vector<Play
         // parity: `InsideBlockEffectType.EXTINGUISH` and `Entity.move`'s rain.
         mob.fireTicks = std::min(mob.fireTicks, 0);
     }
-    // The enderman's own teleport goal already hurts it in water.
-    if (mob.tuning != nullptr && mob.tuning->takesDamageFromWater == true && mob.type().path() != "enderman") {
+    // parity: `LivingEntity.isSensitiveToWater` drowning damage, which nothing is to blame for.
+    const bool tuned = mob.tuning != nullptr && mob.tuning->takesDamageFromWater.has_value();
+    const std::string_view kind = mob.type().path();
+    if (tuned ? *mob.tuning->takesDamageFromWater
+              : kind == "enderman" || kind == "blaze" || kind == "snow_golem" || kind == "strider") {
         const std::optional<std::int32_t> feet = world.state().blockState(blockX, blockY, blockZ);
         if (world::fluids::of(feet.value_or(0)) == world::Submersion::Water ||
             world::precipitation::entityInRain(world, mob.x, mob.y, mob.z, mob.height())) {
@@ -524,6 +528,11 @@ void MobActionSystem::travelMob(world::LoadedWorld& world, ServerEntity& mob, do
     }
     entity::ai::moveControl::tick(world.state(), mob, speed);
     entity::ai::lookControl::tick(mob);
+    if (mob.misc != nullptr && mob.misc->rabbitHopped) {
+        // parity: `Rabbit.jumpFromGround`, entity event 1 for the hop the client draws.
+        mob.misc->rabbitHopped = false;
+        entityEvent(mob, 1);
+    }
     // parity: `Guardian.setMoving`, synced entity data 16 for the tail, spikes and bubbles.
     if (mob.guardianMoving != mob.guardianMovingSent) {
         mob.guardianMovingSent = mob.guardianMoving;
@@ -571,6 +580,9 @@ using BrainTick = void (MobActionSystem::*)(world::LoadedWorld&, entity::ai::Mob
     }
     if (path == "axolotl") {
         return &MobActionSystem::tickAxolotl;
+    }
+    if (entity::nautiluses::isNautilus(type)) {
+        return &MobActionSystem::tickNautilus;
     }
     if (path == "goat") {
         return &MobActionSystem::tickGoat;
@@ -633,6 +645,7 @@ entity::ai::MobContext MobActionSystem::mobContext(world::LoadedWorld& world, Se
                                   .actions = *this,
                                   .lightPosition = entity::mobCombat::blockPosition(mob),
                                   .night = world::beds::isNight(world.clock().totalTicks()),
+                                  .thundering = world.weather().thundering,
                                   .dayTime = world.clock().totalTicks(),
                                   .gameTime = world.gameTime(),
                                   .universalAnger = world.gameRules().get(world::gameRules::kUniversalAnger),
@@ -689,6 +702,12 @@ void MobActionSystem::tickMobAi(world::LoadedWorld& world, ServerEntity& mob,
     }
     if (mob.type().path() == "strider") {
         tickStriderWarmth(world, mob);
+    }
+    if (mob.type().path() == "fox") {
+        tickFox(world, mob);
+    }
+    if (mob.type().path() == "panda") {
+        tickPanda(world, mob, random);
     }
     bool gate1 = mob.misc != nullptr && mob.misc->boosting;
     if (gate1) {
@@ -1007,6 +1026,14 @@ void MobActionSystem::breed(world::LoadedWorld& world, ServerEntity& animal, Ser
             if (entity::horses::isHorse(animal.type())) {
                 random::RandomSource random = freshRandom();
                 entity::horses::inherit(*baby, animal, partner, random);
+            }
+            if (baby->type().path() == "fox") {
+                // parity: `FoxBreedGoal.breed`, the kit trusts whoever fed its parents.
+                for (const std::optional<std::string>& feeder : {animal.loveCause, partner.loveCause}) {
+                    if (feeder.has_value() && !entity::foxTrust::trusts(*baby, *feeder)) {
+                        entity::foxTrust::add(*baby, *feeder);
+                    }
+                }
             }
             world.state().spawnEntity(std::move(baby));
         }

@@ -33,8 +33,23 @@ void walkTo(Motion& motion, const Vec& at, float speed, std::int32_t closeEnough
     motion.walk = WalkTarget{.at = at, .entity = entity, .speed = speed, .closeEnough = closeEnough};
 }
 
+bool leadsAway(const MobContext& mob, const Motion& motion, const Vec& from, float speed) {
+    if (!motion.walk.has_value() || motion.walk->speed != speed) {
+        return false;
+    }
+    const Vec& to = motion.walk->at;
+    return ((to[0] - mob.mob.x) * (from[0] - mob.mob.x)) + ((to[1] - mob.mob.y) * (from[1] - mob.mob.y)) +
+               ((to[2] - mob.mob.z) * (from[2] - mob.mob.z)) <
+           0.0;
+}
+
 void moveToTarget(MobContext& mob, Motion& motion) {
     if (!motion.walk.has_value()) {
+        // parity: `MoveToTargetSink.stop`, a walk target taken away takes its path with it.
+        if (motion.pathTarget.has_value()) {
+            motion.pathTarget.reset();
+            navigation::stop(mob.mob);
+        }
         return;
     }
     if (motion.walk->entity.has_value()) {

@@ -32,6 +32,12 @@ protected:
 
     [[nodiscard]] bool reachedTarget() const { return reachedTarget_; }
 
+    /// parity: `MoveToBlockGoal.acceptedDistance`.
+    [[nodiscard]] virtual double acceptedDistance() const { return 1.0; }
+
+    /// parity: `MoveToBlockGoal.getMoveToTarget`, how far over the block it walks to.
+    [[nodiscard]] virtual std::int32_t targetRise() const { return 1; }
+
     /// parity: `MoveToBlockGoal.shouldRecalculatePath`.
     [[nodiscard]] virtual bool shouldRecalculatePath() const;
 

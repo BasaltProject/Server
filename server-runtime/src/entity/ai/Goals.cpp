@@ -1,11 +1,14 @@
 #include <basalt/server/registry/BlockFluids.hpp>
+#include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/config/MobsConfig.hpp>
 #include <basalt/server/runtime/entity/Breeding.hpp>
+#include <basalt/server/runtime/entity/FoxTrust.hpp>
 #include <basalt/server/runtime/entity/LivingMovement.hpp>
 #include <basalt/server/runtime/entity/MobBrain.hpp>
 #include <basalt/server/runtime/entity/MobMisc.hpp>
+#include <basalt/server/runtime/entity/Pandas.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
@@ -36,6 +39,20 @@ constexpr double kEyeShare = 0.85;
     }
     const wire::common::Identifier* block = reg::blockStateDefinitions::blockOf(*state);
     return block == nullptr ? std::string_view{} : std::string_view{block->path()};
+}
+
+/// parity: `LivingEntity.aiStep` jumping: `jumpInLiquid` unless it stands in a shallow one.
+void swimUpOrJump(MobContext& mob) {
+    const auto fluidAt = [&mob](double y) {
+        const std::string_view path = blockPathAt(mob.world, blockOf(mob.mob.x), blockOf(y), blockOf(mob.mob.z));
+        return path == "water" || path == "lava";
+    };
+    constexpr double kShallow = 0.4;
+    if (fluidAt(mob.mob.y) && (!mob.mob.onGround || fluidAt(mob.mob.y + kShallow + 0.6))) {
+        mob.mob.velocityY += static_cast<double>(0.04F);
+        return;
+    }
+    livingMovement::jump(mob.world, mob.mob);
 }
 
 } // namespace
@@ -76,7 +93,7 @@ bool FloatGoal::canUse(MobContext& mob) {
 void FloatGoal::tick(MobContext& mob) {
     // parity: `FloatGoal.tick`, four times out of five.
     if (mob.random.nextFloat() < 0.8F) {
-        livingMovement::jump(mob.world, mob.mob);
+        swimUpOrJump(mob);
     }
 }
 
@@ -84,12 +101,14 @@ RandomStrollGoal::RandomStrollGoal(double speedModifier, std::int32_t interval, 
     : speedModifier_(speedModifier), interval_(interval), defaultPos_(defaultPos) {}
 
 bool RandomStrollGoal::canUse(MobContext& mob) {
+    const mobMisc::State* held = mobMisc::peek(mob.mob);
+    const bool triggered = held != nullptr && held->strollTriggered;
     // parity: a mob nobody has been near for five seconds stops wandering.
-    if (mob.mob.idleTicks >= 100) {
+    if (!triggered && (mob.mob.idleTicks >= 100 || mob.random.nextInt(reducedTickDelay(interval_)) != 0)) {
         return false;
     }
-    if (mob.random.nextInt(reducedTickDelay(interval_)) != 0) {
-        return false;
+    if (triggered) {
+        mobMisc::of(mob.mob).strollTriggered = false;
     }
     wanted_ = defaultPos_ ? randomPos::defaultPos(mob.world, mob.mob, mob.random, 10, 7)
                           : mobBrain::strollTarget(mob.world, mob.mob, mob.random);
@@ -114,8 +133,16 @@ bool LookAtPlayerGoal::canUse(MobContext& mob) {
     if (mob.random.nextFloat() >= probability_) {
         return false;
     }
-    const PlayerView* player = mob.nearestPlayer(lookDistance_);
-    lookAt_ = player == nullptr ? std::nullopt : std::optional{player->entityId};
+    // parity: `LookAtPlayerGoal.lookAtContext`: any player in sight but a spectator.
+    lookAt_.reset();
+    double best = lookDistance_ * lookDistance_;
+    for (const PlayerView& player : mob.players) {
+        const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
+        if (!player.spectator && distance <= best && mob.canSee(player)) {
+            best = distance;
+            lookAt_ = player.entityId;
+        }
+    }
     return lookAt_.has_value();
 }
 
@@ -156,30 +183,6 @@ void RandomLookAroundGoal::tick(MobContext& mob) {
     lookControl::lookAt(mob.mob, mob.mob.x + relX_, mob.mob.y + mob.mob.height() * kEyeShare, mob.mob.z + relZ_);
 }
 
-PanicGoal::PanicGoal(double speedModifier) : speedModifier_(speedModifier) {}
-
-bool PanicGoal::canUse(MobContext& mob) {
-    if (mob.mob.panicTicks <= 0) {
-        return false;
-    }
-    // parity: `PanicGoal.findRandomPosition`, five across and four up.
-    // parity: `DefaultRandomPos.getPos(mob, 5, 4)`, which a fish takes in water instead of on the ground.
-    wanted_ = isFish(mob.mob) ? randomPos::defaultPos(mob.world, mob.mob, mob.random, 5, 4)
-                              : mobBrain::strollTarget(mob.world, mob.mob, mob.random, 5, 4);
-    return wanted_.has_value();
-}
-
-bool PanicGoal::canContinueToUse(MobContext& mob) { return !navigation::isDone(mob.mob); }
-
-void PanicGoal::start(MobContext& mob) {
-    if (wanted_.has_value()) {
-        static_cast<void>(
-            navigation::moveTo(mob.world, mob.mob, (*wanted_)[0], (*wanted_)[1], (*wanted_)[2], speedModifier_));
-    }
-}
-
-void PanicGoal::stop(MobContext& mob) { navigation::stop(mob.mob); }
-
 namespace {
 
 [[nodiscard]] double temptRangeOf(const ServerEntity& mob) {
@@ -201,12 +204,17 @@ TemptGoal::TemptGoal(double speedModifier, std::set<std::string, std::less<>> it
     : speedModifier_(speedModifier), items_(std::move(items)), stopDistance_(stopDistance) {}
 
 bool TemptGoal::canUse(MobContext& mob) {
+    if (calmDown_ > 0) {
+        --calmDown_;
+        return false;
+    }
     // parity: `Attributes.TEMPT_RANGE`, ten blocks for everything that has it.
     const double kTemptRange = temptRangeOf(mob.mob);
     player_.reset();
     double bestDistance = kTemptRange * kTemptRange;
     for (const PlayerView& player : mob.players) {
-        if (!player.targetable || !player.heldItem.has_value() || !temptedBy(items_, mob.mob, *player.heldItem)) {
+        // parity: `TemptGoal.TEMPT_TARGETING` is not combat, so a creative player tempts too.
+        if (player.spectator || !player.heldItem.has_value() || !temptedBy(items_, mob.mob, *player.heldItem)) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
@@ -229,6 +237,8 @@ bool TemptGoal::canContinueToUse(MobContext& mob) {
 }
 
 void TemptGoal::stop(MobContext& mob) {
+    // parity: `TemptGoal.stop`, a hundred ticks of `calmDown`.
+    calmDown_ = reducedTickDelay(100);
     player_.reset();
     navigation::stop(mob.mob);
 }
@@ -264,7 +274,32 @@ bool BreedGoal::canUse(MobContext& mob) {
             bestDistance = distance;
         }
     }
-    return partner_ != nullptr;
+    return partner_ != nullptr && (mob.mob.type().path() != "panda" || pandaHasBamboo(mob));
+}
+
+/// parity: `PandaBreedGoal.canUse`: no young without bamboo within seven blocks, level or two above.
+bool BreedGoal::pandaHasBamboo(MobContext& mob) {
+    constexpr std::int32_t kReach = 7;
+    constexpr std::int32_t kUnhappy = 32;
+    constexpr std::int32_t kSulk = 600;
+    if (mob.mob.pandaUnhappy > 0) {
+        return false;
+    }
+    for (std::int32_t y = 0; y < 3; ++y) {
+        for (std::int32_t x = -kReach; x <= kReach; ++x) {
+            for (std::int32_t z = -kReach; z <= kReach; ++z) {
+                if (blockPathAt(mob.world, blockOf(mob.mob.x) + x, blockOf(mob.mob.y) + y, blockOf(mob.mob.z) + z) ==
+                    "bamboo") {
+                    return true;
+                }
+            }
+        }
+    }
+    if (sulkOver_ <= mob.mob.tickCount) {
+        mob.mob.pandaUnhappy = kUnhappy;
+        sulkOver_ = mob.mob.tickCount + kSulk;
+    }
+    return false;
 }
 
 bool BreedGoal::canContinueToUse(MobContext& mob) {
@@ -378,17 +413,24 @@ AvoidEntityGoal::AvoidEntityGoal(std::set<std::string, std::less<>> avoided, dou
     }
 }
 
-AvoidEntityGoal::AvoidEntityGoal(PlayersTag /*tag*/, double distance, double walkSpeed, double sprintSpeed)
-    : distance_(distance), walkSpeed_(walkSpeed), sprintSpeed_(sprintSpeed), players_(true) {}
+AvoidEntityGoal::AvoidEntityGoal(PlayersTag rules, double distance, double walkSpeed, double sprintSpeed)
+    : distance_(distance), walkSpeed_(walkSpeed), sprintSpeed_(sprintSpeed), players_(true), playerRules_(rules) {}
 
 bool AvoidEntityGoal::canUse(MobContext& mob) {
     threat_ = nullptr;
     playerThreat_.reset();
     double bestDistance = distance_ * distance_;
+    if (playerRules_.worriedPandaOnly && (pandas::variant(mob.mob) != "worried" || !pandas::canAct(mob.mob))) {
+        return false;
+    }
+    if (playerRules_.onlyWild && mob.mob.owner.has_value()) {
+        return false;
+    }
     if (players_) {
         // parity: `Level.getNearestPlayer` with `NO_SPECTATORS`, which a creative player still is.
         for (const PlayerView& player : mob.players) {
-            if (player.spectator) {
+            if (player.spectator || (playerRules_.survivalOnly && (!player.targetable || !mob.canSee(player))) ||
+                (playerRules_.foxStrangersOnly && foxTrust::trusts(mob.mob, player.uuid))) {
                 continue;
             }
             const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
@@ -418,22 +460,21 @@ bool AvoidEntityGoal::canUse(MobContext& mob) {
     if (threat_ == nullptr && !playerThreat_.has_value()) {
         return false;
     }
-    // parity: `DefaultRandomPos.getPosAway`, a spot roughly away from what it is avoiding.
-    // parity: `DefaultRandomPos.getPosAway(mob, 16, 7, threatPos)` for a fish, which swims rather than walks.
-    const std::optional<std::array<double, 3>> away =
-        isFish(mob.mob)
-            ? randomPos::defaultPosAway(mob.world, mob.mob, mob.random, 16, 7,
-                                        threat_ != nullptr ? std::array<double, 3>{threat_->x, threat_->y, threat_->z}
-                                                           : *playerThreat_)
-            : mobBrain::strollTarget(mob.world, mob.mob, mob.random);
+    // parity: `DefaultRandomPos.getPosAway(mob, 16, 7, threatPos)`.
+    const std::optional<std::array<double, 3>> away = randomPos::defaultPosAway(
+        mob.world, mob.mob, mob.random, 16, 7,
+        threat_ != nullptr ? std::array<double, 3>{threat_->x, threat_->y, threat_->z} : *playerThreat_);
     if (!away.has_value()) {
         return false;
     }
-    const double threatX = threat_ != nullptr ? threat_->x : (*playerThreat_)[0];
-    const double threatZ = threat_ != nullptr ? threat_->z : (*playerThreat_)[2];
-    const double towardsX = mob.mob.x - threatX;
-    const double towardsZ = mob.mob.z - threatZ;
-    if (((*away)[0] - mob.mob.x) * towardsX + ((*away)[2] - mob.mob.z) * towardsZ < 0.0) {
+    // parity: `AvoidEntityGoal.canUse`, no spot that would leave it nearer the threat than it stands.
+    const std::array<double, 3> threat =
+        threat_ != nullptr ? std::array<double, 3>{threat_->x, threat_->y, threat_->z} : *playerThreat_;
+    const auto apart = [&threat](double x, double y, double z) {
+        return ((x - threat[0]) * (x - threat[0])) + ((y - threat[1]) * (y - threat[1])) +
+               ((z - threat[2]) * (z - threat[2]));
+    };
+    if (apart((*away)[0], (*away)[1], (*away)[2]) < apart(mob.mob.x, mob.mob.y, mob.mob.z)) {
         return false;
     }
     wanted_ = away;
@@ -507,8 +548,8 @@ void LeapAtTargetGoal::start(MobContext& mob) {
     dz = dz / length * kLeapSpeed + mob.mob.velocityZ * kKeptSpeed;
     mob.mob.velocityX = dx;
     mob.mob.velocityZ = dz;
+    // parity: `LeapAtTargetGoal` keeps it grounded for this move, whose friction cuts the leap short.
     mob.mob.velocityY = height_;
-    mob.mob.onGround = false;
 }
 
 namespace {
@@ -537,11 +578,11 @@ void SwellGoal::tick(MobContext& mob) {
     constexpr double kStopRange = 49.0;
     constexpr std::int32_t kMaxSwell = 30;
     const std::optional<TargetView> target = targetOf(mob);
-    const std::int32_t direction =
-        !ignited(mob.mob) &&
-                (!target.has_value() || mob.distanceSquaredTo(target->x, target->y, target->z) > kStopRange)
-            ? -1
-            : 1;
+    // parity: `SwellGoal.tick`, which also lets the fuse die when the target is out of sight.
+    const bool lost =
+        !target.has_value() || mob.distanceSquaredTo(target->x, target->y, target->z) > kStopRange ||
+        !(target->playerId.has_value() ? mob.canSee(*mob.playerById(*target->playerId)) : mob.canSee(*target->entity));
+    const std::int32_t direction = !ignited(mob.mob) && lost ? -1 : 1;
     if (direction > 0 && mob.mob.swell == 0) {
         mob.actions.primeCreeper(mob.mob);
     }
@@ -551,49 +592,6 @@ void SwellGoal::tick(MobContext& mob) {
     }
     mob.mob.swell = kMaxSwell;
     mob.actions.explodeCreeper(mob.mob);
-}
-
-RangedAttackGoal::RangedAttackGoal(double speedModifier, std::int32_t attackIntervalMin, std::int32_t attackIntervalMax,
-                                   double attackRadius)
-    : speedModifier_(speedModifier), attackIntervalMin_(attackIntervalMin), attackIntervalMax_(attackIntervalMax),
-      attackRadius_(attackRadius) {}
-
-bool RangedAttackGoal::canUse(MobContext& mob) { return targetOf(mob).has_value(); }
-
-bool RangedAttackGoal::canContinueToUse(MobContext& mob) {
-    return targetOf(mob).has_value() || !navigation::isDone(mob.mob);
-}
-
-void RangedAttackGoal::stop(MobContext& mob) {
-    seeTime_ = 0;
-    attackTime_ = -1;
-    navigation::stop(mob.mob);
-}
-
-void RangedAttackGoal::tick(MobContext& mob) {
-    constexpr std::int32_t kSeeTime = 5;
-    constexpr double kMinPower = 0.1;
-    const std::optional<TargetView> target = targetOf(mob);
-    if (!target.has_value()) {
-        return;
-    }
-    const double distanceSquared = mob.distanceSquaredTo(target->x, target->y, target->z);
-    seeTime_++;
-    if (distanceSquared <= attackRadius_ * attackRadius_ && seeTime_ >= kSeeTime) {
-        navigation::stop(mob.mob);
-    } else {
-        static_cast<void>(navigation::moveTo(mob.world, mob.mob, target->x, target->y, target->z, speedModifier_));
-    }
-    lookControl::lookAt(mob.mob, target->x, target->y + target->height * kEyeShare, target->z, 30.0F);
-    attackTime_--;
-    if (attackTime_ == 0) {
-        const double reach = std::clamp(std::sqrt(distanceSquared) / attackRadius_, kMinPower, 1.0);
-        mob.actions.shootArrow(mob.mob, target->x, target->y, target->z, static_cast<float>(reach));
-        attackTime_ = static_cast<std::int32_t>(reach * (attackIntervalMax_ - attackIntervalMin_) + attackIntervalMin_);
-    } else if (attackTime_ < 0) {
-        const double reach = std::clamp(std::sqrt(distanceSquared) / attackRadius_, 0.0, 1.0);
-        attackTime_ = static_cast<std::int32_t>(attackIntervalMin_ + reach * (attackIntervalMax_ - attackIntervalMin_));
-    }
 }
 
 SwimAboutGoal::SwimAboutGoal(double push, bool claimsFlags) : push_(push), claimsFlags_(claimsFlags) {}
@@ -749,6 +747,10 @@ void HopAboutGoal::tick(MobContext& mob) {
     }
     mob.mob.yaw = moveControl::rotlerp(mob.mob.yaw, heading_, kTurnRate);
     mob.mob.headYaw = mob.mob.yaw;
+    // parity: `CubeMobFloatGoal`, up through water or lava.
+    if (inWater(mob.world, mob.mob) && mob.random.nextFloat() < 0.8F) {
+        mob.mob.velocityY += static_cast<double>(0.04F);
+    }
     // parity: `CubeMobMoveControl.tick`.
     if (!mob.mob.onGround) {
         moveControl::setForward(mob.mob, kForwardShare);

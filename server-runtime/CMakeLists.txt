@@ -74,6 +74,7 @@ basalt_module(server-runtime-core
         src/entity/EntityCollision.cpp
         src/entity/MobOverrides.cpp
         src/entity/MobRules.cpp
+        src/entity/Pandas.cpp
         src/entity/MobSounds.cpp
         src/entity/GeneratedEntityPresentation.cpp
         src/entity/GeneratedEntityRuntime.cpp
@@ -308,6 +309,11 @@ basalt_module(server-runtime-core
         src/MobActionArmadillo.cpp
         src/MobActionChicken.cpp
         src/MobActionAxolotl.cpp
+        src/MobActionPanda.cpp
+        src/MobActionFox.cpp
+        src/MobActionFangs.cpp
+        src/MobActionSilverfish.cpp
+        src/MobActionNautilus.cpp
         src/MobActionBees.cpp
         src/MobActionBreeze.cpp
         src/MobActionBreezeJump.cpp
@@ -810,9 +816,21 @@ basalt_module(server-runtime-core
         src/entity/ai/DolphinGoals.cpp
         src/entity/ai/DolphinItemGoals.cpp
         src/entity/ai/CatGoals.cpp
+        src/entity/ai/PandaGoals.cpp
+        src/entity/ai/FelineGoals.cpp
+        src/entity/ai/FoxGoals.cpp
+        src/entity/ai/MobGoalNames.cpp
         src/entity/ai/RabbitMoveControl.cpp
+        src/entity/FoxTrust.cpp
+        src/entity/ai/GolemGoals.cpp
+        src/entity/ai/PanicGoal.cpp
+        src/entity/ai/HorseGoalRegistration.cpp
+        src/entity/ai/SilverfishGoals.cpp
+        src/entity/ai/StriderGoals.cpp
         src/entity/ai/CopperGolemGoals.cpp
         src/entity/ai/BeeGoals.cpp
+        src/entity/ai/BowAttackGoal.cpp
+        src/entity/ai/RangedAttackGoal.cpp
         src/entity/ai/BeeNavigation.cpp
         src/entity/ai/BrainKit.cpp
         src/entity/BrainState.cpp

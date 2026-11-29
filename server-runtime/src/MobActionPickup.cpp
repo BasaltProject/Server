@@ -36,7 +36,7 @@ namespace equipment = entity::mobEquipment;
 
 [[nodiscard]] bool handledElsewhere(std::string_view type) {
     return type == "dolphin" || type == "piglin" || type == "piglin_brute" || type == "allay" ||
-           type == "copper_golem" || type == "villager";
+           type == "copper_golem" || type == "villager" || type == "panda" || type == "fox";
 }
 
 } // namespace

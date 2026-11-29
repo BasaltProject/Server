@@ -48,7 +48,22 @@ public:
     void tick(MobContext& mob) override;
 
 private:
-    std::int32_t attackDelay_ = 0;
+    std::int32_t attackTime_ = -1;
+    std::int32_t seeTime_ = 0;
+};
+
+/// parity: `SpellcasterCastingSpellGoal`, standing and watching the target while a spell is being cast.
+class CastingSpellGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move, GoalFlag::Look}; }
+
+    [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+    void tick(MobContext& mob) override;
 };
 
 /// parity: `SpellcasterIllager`.
@@ -56,9 +71,10 @@ class CastSpellGoal final : public Goal {
 public:
     enum class Spell : std::uint8_t { Fangs, SummonVexes, Blindness };
 
-    CastSpellGoal(Spell spell, std::int32_t castingTime, std::int32_t cooldown);
+    CastSpellGoal(Spell spell, std::int32_t castingTime, std::int32_t interval);
 
-    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move, GoalFlag::Look}; }
+    // parity: a spell goal claims nothing; `CastingSpellGoal` is what holds the caster still.
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {}; }
 
     [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
 
@@ -75,7 +91,7 @@ public:
 private:
     Spell spell_;
     std::int32_t castingTime_;
-    std::int32_t cooldown_;
+    std::int32_t interval_;
     std::int32_t casting_ = 0;
     std::int32_t nextCast_ = 0;
 };
@@ -83,7 +99,7 @@ private:
 /// parity: `Evoker.EvokerWololoSpellGoal`.
 class WololoSpellGoal final : public Goal {
 public:
-    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move, GoalFlag::Look}; }
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {}; }
 
     [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
 

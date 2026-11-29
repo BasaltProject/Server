@@ -1,0 +1,64 @@
+#pragma once
+
+#include <basalt/server/runtime/entity/ai/Goals.hpp>
+
+#include <array>
+#include <cstdint>
+
+namespace basalt::server::runtime::entity::ai {
+
+/// parity: `GolemRandomStrollInVillageGoal`, towards a villager wanting a golem or a village point.
+class GolemVillageStrollGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+    void stop(MobContext& mob) override;
+
+private:
+    std::array<double, 3> wanted_{};
+};
+
+/// parity: `MoveBackToVillageGoal`: out of a village, it walks to a section nearer one.
+class MoveBackToVillageGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+    void stop(MobContext& mob) override;
+
+private:
+    std::array<double, 3> wanted_{};
+};
+
+/// parity: `OfferFlowerGoal`, the golem holding a poppy out to a villager.
+class OfferFlowerGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move, GoalFlag::Look}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    [[nodiscard]] bool canContinueToUse(MobContext& /*mob*/) override { return ticksLeft_ > 0; }
+
+    void start(MobContext& mob) override;
+
+    void stop(MobContext& mob) override;
+
+    void tick(MobContext& mob) override;
+
+private:
+    std::int32_t villager_ = 0;
+    std::int32_t ticksLeft_ = 0;
+};
+
+} // namespace basalt::server::runtime::entity::ai

@@ -74,7 +74,8 @@ void MobActionSystem::piglinActivity(world::LoadedWorld& world, entity::ai::MobC
     case Activity::Avoid: {
         // parity: `SetWalkTargetAwayFrom.entity(AVOID_TARGET, 1.0, 12, true)`.
         if (const std::optional<kit::Vec> from = kit::positionOf(context, *state.avoidTarget.value, false);
-            from.has_value() && context.distanceSquaredTo((*from)[0], (*from)[1], (*from)[2]) < 144.0) {
+            from.has_value() && context.distanceSquaredTo((*from)[0], (*from)[1], (*from)[2]) < 144.0 &&
+            !kit::leadsAway(context, state.motion, *from, 1.0F)) {
             if (const std::optional<kit::Vec> flee =
                     entity::ai::randomPos::landPosAway(context.world, piglin, context.random, 16, 7, *from);
                 flee.has_value()) {

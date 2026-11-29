@@ -117,7 +117,11 @@ private:
 /// parity: `PanicGoal`.
 class PanicGoal final : public Goal {
 public:
-    explicit PanicGoal(double speedModifier);
+    /// parity: `DamageTypeTags.PANIC_CAUSES`, or only the environmental ones, which a baby may still widen.
+    enum class Causes : std::uint8_t { Any, Environmental, EnvironmentalWhenGrown };
+
+    /// parity: `timed` is `AnimalPanic`, which runs on for a hundred to a hundred and twenty ticks.
+    explicit PanicGoal(double speedModifier, Causes causes = Causes::Any, bool timed = false);
 
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
 
@@ -129,8 +133,15 @@ public:
 
     void stop(MobContext& mob) override;
 
+    [[nodiscard]] bool requiresUpdateEveryTick() const override { return timed_; }
+
+    void tick(MobContext& mob) override;
+
 private:
     double speedModifier_;
+    Causes causes_;
+    bool timed_;
+    std::int32_t ticksLeft_ = 0;
     std::optional<std::array<double, 3>> wanted_;
 };
 
@@ -159,6 +170,7 @@ private:
     std::set<std::string, std::less<>> items_;
     double stopDistance_;
     std::optional<std::int32_t> player_;
+    std::int32_t calmDown_ = 0;
 };
 
 /// parity: `BreedGoal`.
@@ -181,9 +193,12 @@ public:
     void tick(MobContext& mob) override;
 
 private:
+    [[nodiscard]] bool pandaHasBamboo(MobContext& mob);
+
     double speedModifier_;
     ServerEntity* partner_ = nullptr;
     std::int32_t loveTime_ = 0;
+    std::int32_t sulkOver_ = 0;
 };
 
 /// parity: `FollowParentGoal`: a calf walks after the nearest grown one of its own kind.
@@ -235,8 +250,17 @@ class AvoidEntityGoal final : public Goal {
 public:
     AvoidEntityGoal(std::set<std::string, std::less<>> avoided, double distance, double walkSpeed, double sprintSpeed);
 
-    /// parity: `AvoidEntityGoal(Player.class, ..., NO_SPECTATORS)`, a fish swimming away from any non-spectator player.
-    struct PlayersTag {};
+    /// parity: `AvoidEntityGoal(Player.class, ...)`, by default anyone but a spectator.
+    struct PlayersTag {
+        /// parity: `NO_CREATIVE_OR_SPECTATOR` and sight of the player.
+        bool survivalOnly = false;
+        /// parity: `Cat.reassessTameGoals`, the goal a tame animal drops.
+        bool onlyWild = false;
+        /// parity: `Panda.PandaAvoidGoal`.
+        bool worriedPandaOnly = false;
+        /// parity: `Fox`, which runs from nobody it trusts.
+        bool foxStrangersOnly = false;
+    };
 
     AvoidEntityGoal(PlayersTag, double distance, double walkSpeed, double sprintSpeed);
 
@@ -263,6 +287,7 @@ private:
     double sprintSpeed_;
     ServerEntity* threat_ = nullptr;
     bool players_ = false;
+    PlayersTag playerRules_{};
     /// parity: `AvoidEntityGoal.toAvoid` when it is a player, who is no `ServerEntity`.
     std::optional<std::array<double, 3>> playerThreat_;
     std::optional<std::array<double, 3>> wanted_;

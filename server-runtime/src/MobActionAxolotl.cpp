@@ -193,7 +193,13 @@ void MobActionSystem::tickAxolotl(world::LoadedWorld& world, entity::ai::MobCont
                             0.15F, 0);
             }
         }
-        // parity: the gate of a swim, a land stroll and a walk to what it looks at, tried in order.
+        // parity: `AxolotlAi`, its ordered gate tries the swim first whenever there is nowhere to go.
+        if (!state.motion.walk.has_value() && inWater) {
+            if (const std::optional<kit::Vec> spot = kit::swimSpot(context); spot.has_value()) {
+                kit::walkTo(state.motion, *spot, 0.5F, 0);
+            }
+        }
+        // parity: `AxolotlAi`, the rest of that gate: a land stroll and a walk to what it looks at.
         if (!state.motion.walk.has_value()) {
             for (const std::size_t choice : kit::shuffled(context.random, {2, 2, 3, 5, 5})) {
                 if (choice == 0 && inWater) {

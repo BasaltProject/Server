@@ -9,6 +9,8 @@
 #include <basalt/server/runtime/config/MobsConfig.hpp>
 #include <basalt/server/runtime/entity/Bees.hpp>
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
+#include <basalt/server/runtime/entity/FoxTrust.hpp>
+#include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobOverrides.hpp>
 #include <basalt/server/runtime/entity/MobRules.hpp>
 #include <basalt/server/runtime/entity/Projectiles.hpp>
@@ -28,6 +30,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <utility>
 
 namespace basalt::server::runtime {
@@ -60,7 +63,6 @@ constexpr std::string_view kSoundCreeperPrimed = "entity.creeper.primed";
 constexpr std::string_view kSoundEndermanTeleport = "entity.enderman.teleport";
 constexpr std::string_view kSoundFireballShoot = "entity.ghast.shoot";
 constexpr std::string_view kSoundWitchThrow = "entity.witch.throw";
-constexpr std::string_view kSoundFangs = "entity.evoker.prepare_attack";
 constexpr std::string_view kSoundSkeletonShoot = "entity.skeleton.shoot";
 
 /// parity: `SpellcasterIllager`'s own spell byte, and the pose it puts the model in.
@@ -76,16 +78,11 @@ constexpr std::int8_t kSpellNone = 0;
 constexpr float kPotionPower = 0.75F;
 constexpr float kPotionSpread = 8.0F;
 constexpr double kPotionArc = 0.2;
-constexpr double kPotionThrowShare = 0.5;
-
-/// parity: `EvokerAttackSpellGoal`, sixteen fangs walking out at six damage each.
-constexpr std::int32_t kFangSteps = 16;
-constexpr double kFangStart = 1.5;
-constexpr double kFangSpacing = 1.0;
-constexpr double kFangHitRange = 1.0;
-constexpr float kFangDamage = 6.0F;
-constexpr std::int32_t kFangParticles = 4;
-constexpr double kFangParticleLift = 0.5;
+constexpr double kPotionAimDrop = 1.1;
+constexpr double kPotionNearRange = 2.0;
+constexpr float kPotionNearPower = 0.45F;
+/// parity: `ThrowableItemProjectile` and `AbstractArrow` start a tenth under the eyes.
+constexpr double kThrowDrop = 0.1;
 
 /// parity: `Ghast.DATA_IS_CHARGING`.
 constexpr std::uint8_t kGhastChargingIndex = 16;
@@ -101,8 +98,6 @@ constexpr float kSmallFireballSpread = 4.0F;
 constexpr double kFireballEyeShare = 0.5;
 
 /// parity: `performRangedAttack`: from the eyes, aimed a third up the target, at 1.6.
-constexpr double kArrowEyeShare = 0.85;
-constexpr double kArrowAimShare = 1.0 / 3.0;
 constexpr double kArrowArc = 0.2;
 constexpr float kArrowPower = 1.6F;
 
@@ -271,7 +266,9 @@ void MobActionSystem::hurtPlayer(ServerEntity& mob, std::int32_t playerId, float
     }
     // parity: `OwnerHurtByTargetGoal`: a pet goes for whatever hit the person it follows.
     for (ServerEntity* pet : world->state().entities()) {
-        if (pet->owner.has_value() && *pet->owner == player->uuid().toString()) {
+        const std::string victim = player->uuid().toString();
+        if ((pet->owner.has_value() && *pet->owner == victim) ||
+            (pet->type().path() == "fox" && entity::foxTrust::trusts(*pet, victim))) {
             pet->ownerHurtBy = mob.entityId();
         }
     }
@@ -490,54 +487,22 @@ void MobActionSystem::throwPotion(ServerEntity& mob, double targetX, double targ
     if (entry == nullptr) {
         return;
     }
-    const double fromY = mob.y + (mob.height() * kPotionThrowShare);
+    const double fromY = mob.y + entity::mobBreathing::eyeHeightOf(mob) - kThrowDrop;
     const double dx = targetX - mob.x;
     const double dz = targetZ - mob.z;
     const double flat = std::sqrt((dx * dx) + (dz * dz));
     random::RandomSource random = freshRandom();
-    // parity: `performRangedAttack`'s own arc, a fifth of the distance across.
-    ServerEntity& bottle = entity::projectiles::spawn(
-        world->state(), *kind, players_->allocateEntityId(), entry->protocolId, mob.x, fromY, mob.z, dx,
-        targetY - fromY + (flat * kPotionArc), dz, kPotionPower, kPotionSpread, random);
+    // parity: `Witch.performRangedAttack`: aimed from the feet to 1.1 under the eyes, softer up close.
+    ServerEntity& bottle =
+        entity::projectiles::spawn(world->state(), *kind, players_->allocateEntityId(), entry->protocolId, mob.x, fromY,
+                                   mob.z, dx, targetY - kPotionAimDrop - mob.y + (flat * kPotionArc), dz,
+                                   flat <= kPotionNearRange ? kPotionNearPower : kPotionPower, kPotionSpread, random);
     bottle.ownerId = mob.entityId();
-    bottle.potionEffect = std::string{potion};
+    wire::nbt::NbtCompound contents;
+    contents.putString("potion", "minecraft:" + std::string{potion});
+    bottle.heldItem = "splash_potion";
+    bottle.heldItemComponents.set("minecraft:potion_contents", wire::nbt::NbtTag::ofCompound(std::move(contents)));
     playSound(*world, mob, kSoundWitchThrow);
-}
-
-void MobActionSystem::castFangs(ServerEntity& mob, double targetX, double targetY, double targetZ) {
-    world::LoadedWorld* world = worldOf(mob);
-    if (world == nullptr) {
-        return;
-    }
-    const std::vector<PlayerSession*> watchers = watchersOf(*world);
-    // parity: `Evoker.EvokerAttackSpellGoal`, two lines of fangs walking towards you.
-    const double angle = std::atan2(targetZ - mob.z, targetX - mob.x);
-    for (std::int32_t step = 0; step < kFangSteps; step++) {
-        const double reach = kFangStart + (step * kFangSpacing);
-        const double x = mob.x + (std::cos(angle) * reach);
-        const double z = mob.z + (std::sin(angle) * reach);
-        for (PlayerSession* player : watchers) {
-            const double dx = player->x - x;
-            const double dz = player->z - z;
-            if ((dx * dx) + (dz * dz) > kFangHitRange || !player->connection().hurt) {
-                continue;
-            }
-            player->connection().hurt(kFangDamage, kDeathMob, world::damageTypes::kMobAttack,
-                                      entity::DamageSource{.entityId = mob.entityId(),
-                                                           .x = mob.x,
-                                                           .z = mob.z,
-                                                           .name = entity::entityCombat::displayName(mob)});
-        }
-        const wire::protocol::play::LevelParticlesPacket crit{.particleTypeId = ExplosionSystem::particleId("crit"),
-                                                              .x = x,
-                                                              .y = targetY + kFangParticleLift,
-                                                              .z = z,
-                                                              .count = kFangParticles};
-        for (const PlayerSession* watcher : watchers) {
-            player::showParticleFor(*watcher, "minecraft:crit", crit);
-        }
-    }
-    playSound(*world, mob, kSoundFangs);
 }
 
 void MobActionSystem::summonVexes(ServerEntity& mob, std::int32_t count) {
@@ -650,6 +615,31 @@ void MobActionSystem::explodeCreeper(ServerEntity& mob) {
                             : world::explosions::Spares{[](auto&&...) { return true; }});
 }
 
+void MobActionSystem::throwSnowball(world::LoadedWorld& world, ServerEntity& golem, double targetX, double targetY,
+                                    double targetZ) {
+    // parity: `SnowGolem.performRangedAttack`, aimed 1.1 under the point and a fifth of the distance up.
+    constexpr double kAimDrop = 1.1;
+    constexpr double kArc = 0.2;
+    constexpr float kPower = 1.6F;
+    constexpr float kUncertainty = 12.0F;
+    const entity::projectiles::Kind* kind = entity::projectiles::kindOf(Identifier::vanilla("snowball"));
+    const server::registry::EntityTypeEntry* entry =
+        kind == nullptr ? nullptr : server::registry::entityTypes::of(kind->type);
+    if (entry == nullptr) {
+        return;
+    }
+    const double fromY = golem.y + entity::mobBreathing::eyeHeightOf(golem) - kThrowDrop;
+    const double dx = targetX - golem.x;
+    const double dz = targetZ - golem.z;
+    const double lift = std::sqrt((dx * dx) + (dz * dz)) * kArc;
+    random::RandomSource random = freshRandom();
+    ServerEntity& ball = entity::projectiles::spawn(
+        world.state(), *kind, players_->allocateEntityId(), entry->protocolId, golem.x, fromY, golem.z, dx,
+        targetY - kAimDrop + lift - fromY, dz, kPower, kUncertainty, random);
+    ball.ownerId = golem.entityId();
+    playSound(world, golem, "entity.snow_golem.shoot");
+}
+
 void MobActionSystem::shootArrow(ServerEntity& mob, double targetX, double targetY, double targetZ, float power) {
     static_cast<void>(power);
     world::LoadedWorld* world = worldOf(mob);
@@ -663,14 +653,18 @@ void MobActionSystem::shootArrow(ServerEntity& mob, double targetX, double targe
         }
         return;
     }
+    if (mob.type().path() == "snow_golem") {
+        throwSnowball(*world, mob, targetX, targetY, targetZ);
+        return;
+    }
     const entity::projectiles::Kind& kind = entity::projectiles::arrow();
     const server::registry::EntityTypeEntry* entry = server::registry::entityTypes::of(kind.type);
     if (entry == nullptr) {
         return;
     }
-    const double fromY = mob.y + (mob.height() * kArrowEyeShare);
+    const double fromY = mob.y + entity::mobBreathing::eyeHeightOf(mob) - kThrowDrop;
     const double dx = targetX - mob.x;
-    const double dy = targetY + kArrowAimShare - fromY;
+    const double dy = targetY - fromY;
     const double dz = targetZ - mob.z;
     const double flat = std::sqrt((dx * dx) + (dz * dz));
     random::RandomSource random = freshRandom();

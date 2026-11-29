@@ -228,6 +228,10 @@ std::vector<server::world::ChunkGeneratedEntity> apply(entity::ServerEntity& ent
     if (state.typeData.find("Air") != nullptr) {
         entity.airSupply = shortAt(state.typeData, "Air");
     }
+    // parity: the constructors of `Fox`, and of a grown `Panda`, turn loot pickup on.
+    if (entity.type().path() == "fox" || (entity.type().path() == "panda" && entity.age >= 0)) {
+        data.putBoolean("CanPickUpLoot", true);
+    }
     if (data.find("CanPickUpLoot") != nullptr) {
         entity.canPickUpLoot = booleanAt(data, "CanPickUpLoot");
     }

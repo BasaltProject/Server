@@ -225,6 +225,32 @@ void MobActionSystem::traderUsesItem(ServerEntity& trader, bool potion, entity::
               1.0F, (voice.nextFloat() * 0.2F) + 0.9F, wire::protocol::play::SoundSource::Neutral);
 }
 
+void MobActionSystem::floatOnLava(world::LoadedWorld& world, ServerEntity& strider) {
+    const auto lavaAt = [&world](std::int32_t x, std::int32_t y, std::int32_t z) {
+        const std::optional<std::int32_t> state = world.state().blockState(x, y, z);
+        return state.has_value() && world::fluids::of(*state) == world::Submersion::Lava;
+    };
+    const auto x = static_cast<std::int32_t>(std::floor(strider.x));
+    const auto y = static_cast<std::int32_t>(std::floor(strider.y));
+    const auto z = static_cast<std::int32_t>(std::floor(strider.z));
+    if (!lavaAt(x, y, z)) {
+        return;
+    }
+    // parity: `Strider.floatStrider` over `LiquidBlock`'s half block shape; a tick of fall is still standing.
+    const double surface = y + 0.5;
+    if (strider.y >= surface - 0.1 && !lavaAt(x, y + 1, z)) {
+        if (strider.y + std::min(strider.velocityY, 0.0) <= surface) {
+            strider.y = surface;
+            strider.velocityY = std::max(strider.velocityY, 0.0);
+            strider.onGround = true;
+        }
+        return;
+    }
+    strider.velocityX *= 0.5;
+    strider.velocityY = (strider.velocityY * 0.5) + 0.05;
+    strider.velocityZ *= 0.5;
+}
+
 void MobActionSystem::tickStriderWarmth(world::LoadedWorld& world, ServerEntity& strider) {
     if (strider.noAi) {
         return;
@@ -238,7 +264,20 @@ void MobActionSystem::tickStriderWarmth(world::LoadedWorld& world, ServerEntity&
             state.has_value() ? server::registry::blockStateDefinitions::blockOf(*state) : nullptr;
         return block != nullptr && blockTagged("minecraft:strider_warm_blocks", *block).value_or(false);
     };
-    entity::mobMisc::of(strider).striderCold = !(warmAt(strider.y) || warmAt(strider.y - 0.2));
+    floatOnLava(world, strider);
+    const bool cold = !(warmAt(strider.y) || warmAt(strider.y - 0.2));
+    entity::mobMisc::of(strider).striderCold = cold;
+    // parity: `Strider.setSuffocating`.
+    const std::string suffocating{"minecraft:suffocating"};
+    auto& speed = strider.attributeModifiers[std::string{entity::attribute::kMovementSpeed}];
+    if (!cold) {
+        speed.erase(suffocating);
+    } else if (!speed.contains(suffocating)) {
+        speed.insert_or_assign(suffocating,
+                               entity::AttributeModifier{.id = suffocating,
+                                                         .amount = static_cast<double>(-0.34F),
+                                                         .operation = entity::AttributeOperation::AddMultipliedBase});
+    }
 }
 
 bool MobActionSystem::pluginSulfurSwallow(ServerEntity& cube, const server::world::loot::ItemStack& item) {

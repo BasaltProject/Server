@@ -146,6 +146,9 @@ void idleMovement(MobContext& mob, Motion& motion, const Look& look, std::int32_
 void lookAround(MobContext& mob, Look& look, std::int32_t& gazeCooldown, std::int32_t min, std::int32_t max,
                 float maxYaw);
 
+/// parity: `SetWalkTargetAwayFrom`, which leaves a walk at that speed that already leads away.
+[[nodiscard]] bool leadsAway(const MobContext& mob, const Motion& motion, const Vec& from, float speed);
+
 /// parity: `AnimalPanic`: a hundred to a hundred and twenty ticks of running after a hit.
 bool panic(MobContext& mob, Motion& motion, std::int32_t& panicTicks, float speed);
 

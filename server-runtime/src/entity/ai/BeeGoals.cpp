@@ -117,7 +117,7 @@ public:
     void tick(MobContext& mob) override { inner_.tick(mob); }
 
 private:
-    MeleeAttackGoal inner_{1.4};
+    MeleeAttackGoal inner_{1.4, true};
 };
 
 /// parity: `BeeEnterHiveGoal`.

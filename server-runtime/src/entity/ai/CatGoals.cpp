@@ -17,7 +17,6 @@ constexpr std::int32_t kGiveUpTicks = 1200;
 constexpr std::int32_t kStayTicks = 1200;
 constexpr std::int32_t kIntervalTicks = 200;
 constexpr std::int32_t kRepathInterval = 40;
-constexpr double kAcceptedDistance = 1.0;
 constexpr std::int32_t kLieStartTicks = 40;
 constexpr std::int32_t kLieVerticalRange = 6;
 constexpr std::int32_t kSitSearchRange = 8;
@@ -102,8 +101,8 @@ bool MoveToBlockGoal::canContinueToUse(MobContext& mob) {
 
 void MoveToBlockGoal::start(MobContext& mob) {
     static_cast<void>(navigation::moveTo(mob.world, mob.mob, static_cast<double>(blockPos_[0]) + 0.5,
-                                         static_cast<double>(blockPos_[1] + 1), static_cast<double>(blockPos_[2]) + 0.5,
-                                         speedModifier_));
+                                         static_cast<double>(blockPos_[1] + targetRise()),
+                                         static_cast<double>(blockPos_[2]) + 0.5, speedModifier_));
     tryTicks_ = 0;
     const std::int32_t bound = mob.random.nextInt(kStayTicks) + kStayTicks;
     maxStayTicks_ = mob.random.nextInt(bound) + kStayTicks;
@@ -112,14 +111,14 @@ void MoveToBlockGoal::start(MobContext& mob) {
 void MoveToBlockGoal::tick(MobContext& mob) {
     // parity: `Vec3i.closerToCenterThan`.
     const double x = static_cast<double>(blockPos_[0]) + 0.5;
-    const double y = static_cast<double>(blockPos_[1] + 1) + 0.5;
+    const double y = static_cast<double>(blockPos_[1] + targetRise()) + 0.5;
     const double z = static_cast<double>(blockPos_[2]) + 0.5;
-    if (mob.distanceSquaredTo(x, y, z) >= kAcceptedDistance * kAcceptedDistance) {
+    if (mob.distanceSquaredTo(x, y, z) >= acceptedDistance() * acceptedDistance()) {
         reachedTarget_ = false;
         ++tryTicks_;
         if (shouldRecalculatePath()) {
-            static_cast<void>(
-                navigation::moveTo(mob.world, mob.mob, x, static_cast<double>(blockPos_[1] + 1), z, speedModifier_));
+            static_cast<void>(navigation::moveTo(mob.world, mob.mob, x,
+                                                 static_cast<double>(blockPos_[1] + targetRise()), z, speedModifier_));
         }
     } else {
         reachedTarget_ = true;

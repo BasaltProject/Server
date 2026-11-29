@@ -330,6 +330,11 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
             const bool disguised =
                 headItem.has_value() &&
                 world::realItemTags::contains(vanillaData_.itemTags, "minecraft:gaze_disguise_equipment", *headItem);
+            std::vector<std::string> effects;
+            effects.reserve(player->effects.size());
+            for (const auto& [effect, active] : player->effects) {
+                effects.emplace_back(effect.path());
+            }
             views.push_back(entity::ai::PlayerView{
                 .entityId = player->entityId(),
                 .uuid = player->uuid().toString(),
@@ -353,7 +358,9 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
                 .sleepTicks = player->sleepTicks,
                 .gazeDisguised = disguised,
                 .flying = player->flying,
-                .inWater = feetInWater(world, *player)});
+                .inWater = feetInWater(world, *player),
+                .health = static_cast<double>(player->health()),
+                .effects = std::move(effects)});
         }
     }
 
@@ -420,6 +427,10 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
             if (entity->sourceNbt->getBoolean("BasaltNoMove")) {
                 entity->velocityX = entity->velocityY = entity->velocityZ = 0.0;
             }
+        }
+        if (entity->type().path() == "evoker_fangs") {
+            mobActions_->tickFangs(world, watchers, living, *entity);
+            continue;
         }
         if (entity->type() == world::lightning::bolt()) {
             lightning_->tick(world, watchers, living, *entity, random);

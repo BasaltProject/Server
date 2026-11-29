@@ -4,6 +4,8 @@
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/FlyingMovement.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
+#include <basalt/server/runtime/entity/MobEquipment.hpp>
+#include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/FlyingGoals.hpp>
@@ -21,19 +23,6 @@ namespace basalt::server::runtime::entity::ai {
 namespace {
 
 constexpr float kAttackLookSpeed = 30.0F;
-
-void nudge(ServerEntity& mob, double x, double y, double z, double step) {
-    const double dx = x - mob.x;
-    const double dy = y - mob.y;
-    const double dz = z - mob.z;
-    const double distance = std::sqrt((dx * dx) + (dy * dy) + (dz * dz));
-    if (distance < 0.3) {
-        return;
-    }
-    mob.velocityX += dx / distance * step;
-    mob.velocityY += dy / distance * step;
-    mob.velocityZ += dz / distance * step;
-}
 
 /// parity: `Level.isEmptyBlock`, which is `isAir`.
 [[nodiscard]] bool isAir(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
@@ -65,9 +54,165 @@ void strike(MobContext& mob, const TargetView& target) {
     }
 }
 
+/// parity: `RandomFloatAroundGoal.isGoodTarget`: air with something solid within reach.
+[[nodiscard]] bool nearBlocks(const world::WorldState& world, const std::array<double, 3>& at, std::int32_t distance) {
+    const std::array<std::int32_t, 3> pos{static_cast<std::int32_t>(std::floor(at[0])),
+                                          static_cast<std::int32_t>(std::floor(at[1])),
+                                          static_cast<std::int32_t>(std::floor(at[2]))};
+    if (!isAir(world, pos[0], pos[1], pos[2])) {
+        return false;
+    }
+    for (std::int32_t axis = 0; axis < 3; ++axis) {
+        for (const std::int32_t sign : {-1, 1}) {
+            for (std::int32_t step = 1; step < distance; ++step) {
+                std::array<std::int32_t, 3> to = pos;
+                to[static_cast<std::size_t>(axis)] += sign * step;
+                if (world.blockState(to[0], to[1], to[2]).has_value() && !isAir(world, to[0], to[1], to[2])) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+/// parity: `ItemTags.HAPPY_GHAST_TEMPT_ITEMS`, narrowed to its food once it wears a harness.
+[[nodiscard]] bool temptsHappyGhast(const MobContext& mob, const wire::common::Identifier& item) {
+    return item.path() == "snowball" ||
+           (item.path().ends_with("_harness") && !mobEquipment::get(mob.mob, mobEquipment::Slot::Body).has_value());
+}
+
 } // namespace
 
+bool HappyGhastTemptGoal::canUse(MobContext& mob) {
+    if (mob.mob.age < 0) {
+        return false;
+    }
+    if (calmDown_ > 0) {
+        --calmDown_;
+        return false;
+    }
+    const double range = mob.mob.attributeWithModifiers("minecraft:tempt_range");
+    double best = range * range;
+    player_.reset();
+    for (const PlayerView& player : mob.players) {
+        const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
+        if (!player.spectator && distance <= best && player.heldItem.has_value() &&
+            temptsHappyGhast(mob, *player.heldItem)) {
+            best = distance;
+            player_ = player.entityId;
+        }
+    }
+    return player_.has_value();
+}
+
+void HappyGhastTemptGoal::stop(MobContext& mob) {
+    player_.reset();
+    mob.mob.moving = false;
+    calmDown_ = reducedTickDelay(100);
+}
+
+void HappyGhastTemptGoal::tick(MobContext& mob) {
+    constexpr double kStopDistance = 7.0;
+    const PlayerView* player = player_.has_value() ? mob.playerById(*player_) : nullptr;
+    if (player == nullptr) {
+        return;
+    }
+    lookControl::lookAt(mob.mob, player->x, player->y, player->z, kAttackLookSpeed);
+    if (mob.distanceSquaredTo(player->x, player->y, player->z) < kStopDistance * kStopDistance) {
+        mob.mob.moving = false;
+        return;
+    }
+    const double share = mob.random.nextDouble();
+    moveControl::setWanted(mob.mob, mob.mob.x + ((player->x - mob.mob.x) * share),
+                           mob.mob.y + ((player->y + 1.62 - mob.mob.y) * share),
+                           mob.mob.z + ((player->z - mob.mob.z) * share), 1.0);
+}
+
+bool GhastlingGoal::canUse(MobContext& mob) {
+    if (mob.mob.age >= 0) {
+        return false;
+    }
+    // parity: `AnimalPanic(2.0)`: a hit keeps it on the move for a hundred to a hundred and twenty ticks.
+    if (mob.mob.panicTicks > 0 && panicLeft_ <= 0) {
+        panicLeft_ = 100 + mob.random.nextInt(21);
+    }
+    // parity: `MoveToTargetSink`, the walk to somebody is over three blocks short of them.
+    const auto arrived = [this, &mob](double x, double y, double z) {
+        if (mob.distanceSquaredTo(x, y, z) > 9.0) {
+            return false;
+        }
+        if (approaching_) {
+            mob.mob.moving = false;
+            approaching_ = false;
+        }
+        return true;
+    };
+    if (panicLeft_ > 0) {
+        approaching_ = false;
+        // The selector asks every other tick.
+        panicLeft_ -= 2;
+        wanted_ = {mob.mob.x + static_cast<double>(mob.random.nextInt(11) - 5),
+                   mob.mob.y + static_cast<double>(mob.random.nextInt(9) - 4),
+                   mob.mob.z + static_cast<double>(mob.random.nextInt(11) - 5)};
+        return !mob.mob.moving;
+    }
+    // parity: `FollowTemptation`, up to three blocks off whoever holds a snowball.
+    for (const PlayerView& player : mob.players) {
+        if (!player.spectator && player.heldItem.has_value() && player.heldItem->path() == "snowball" &&
+            mob.distanceSquaredTo(player.x, player.y, player.z) <= 256.0) {
+            wanted_ = {player.x, player.y + 1.0, player.z};
+            if (arrived(player.x, player.y, player.z) || mob.mob.moving) {
+                return false;
+            }
+            approaching_ = true;
+            return true;
+        }
+    }
+    for (const PlayerView& player : mob.players) {
+        if (approaching_ && !player.spectator && arrived(player.x, player.y, player.z)) {
+            return false;
+        }
+    }
+    if (mob.mob.moving) {
+        return false;
+    }
+    // parity: `BabyFollowAdult` over three to sixteen blocks, players before grown ones.
+    const auto inRange = [&mob](double x, double y, double z) {
+        const double distance = mob.distanceSquaredTo(x, y, z);
+        return distance > 9.0 && distance < 256.0;
+    };
+    for (const PlayerView& player : mob.players) {
+        if (!player.spectator && inRange(player.x, player.y, player.z)) {
+            wanted_ = {player.x, player.y + 1.0, player.z};
+            approaching_ = true;
+            return true;
+        }
+    }
+    for (const ServerEntity* other : mob.entities) {
+        if (other != nullptr && !other->removed && other->age >= 0 && other->type().path() == "happy_ghast" &&
+            inRange(other->x, other->y, other->z)) {
+            wanted_ = {other->x, other->y, other->z};
+            approaching_ = true;
+            return true;
+        }
+    }
+    if (mob.random.nextInt(reducedTickDelay(60)) != 0) {
+        return false;
+    }
+    approaching_ = false;
+    wanted_ = {mob.mob.x + static_cast<double>(mob.random.nextInt(11) - 5),
+               mob.mob.y + static_cast<double>(mob.random.nextInt(5) - 2),
+               mob.mob.z + static_cast<double>(mob.random.nextInt(11) - 5)};
+    return true;
+}
+
+void GhastlingGoal::start(MobContext& mob) { moveControl::setWanted(mob.mob, wanted_[0], wanted_[1], wanted_[2], 1.0); }
+
 bool GhastFloatGoal::canUse(MobContext& mob) {
+    if (distanceToBlocks_ > 0 && mob.mob.age < 0) {
+        return false;
+    }
     if (!mob.mob.moving) {
         return true;
     }
@@ -91,6 +236,9 @@ void GhastFloatGoal::start(MobContext& mob) {
     std::optional<std::array<double, 3>> result;
     for (std::int32_t attempt = 0; attempt < kAttempts && !result.has_value(); ++attempt) {
         const std::array<double, 3> point = roll();
+        if (distanceToBlocks_ > 0 && !nearBlocks(mob.world, point, distanceToBlocks_)) {
+            continue;
+        }
         if (!mob.mob.homePosition.has_value() || mob.mob.homeRadius <= 0) {
             result = point;
             break;
@@ -341,24 +489,34 @@ void BatFlightGoal::tick(MobContext& mob) {
 
 namespace {
 
-/// parity: `Guardian`'s own eighty ticks of beam and the two points it adds.
-constexpr std::int32_t kChargeTicks = 80;
-constexpr float kBeamBonus = 2.0F;
-constexpr double kKeepRange = 12.0;
-constexpr double kSwimSpeed = 0.03;
+/// parity: `GuardianAttackGoal`: ten ticks of aim, then the beam lands at the attack duration.
+constexpr std::int32_t kAimTicks = 10;
+constexpr std::int32_t kBeamTicks = 80;
+constexpr std::int32_t kElderBeamTicks = 60;
+constexpr double kBeamMinDistanceSquared = 9.0;
+
+[[nodiscard]] bool isElder(const ServerEntity& mob) { return mob.type().path() == "elder_guardian"; }
 
 } // namespace
 
 bool BeamAttackGoal::canUse(MobContext& mob) { return targetOf(mob).has_value(); }
 
+bool BeamAttackGoal::canContinueToUse(MobContext& mob) {
+    const std::optional<TargetView> target = targetOf(mob);
+    return target.has_value() &&
+           (isElder(mob.mob) || mob.distanceSquaredTo(target->x, target->y, target->z) > kBeamMinDistanceSquared);
+}
+
 void BeamAttackGoal::start(MobContext& mob) {
-    mob.mob.beamTicks = -kChargeTicks;
-    mob.actions.setBeamTarget(mob.mob, mob.mob.targetId);
+    mob.mob.beamTicks = -kAimTicks;
+    navigation::stop(mob.mob);
 }
 
 void BeamAttackGoal::stop(MobContext& mob) {
     mob.actions.setBeamTarget(mob.mob, std::nullopt);
     mob.mob.beamTicks = 0;
+    mob.mob.targetId.reset();
+    mobMisc::of(mob.mob).strollTriggered = true;
 }
 
 void BeamAttackGoal::tick(MobContext& mob) {
@@ -366,28 +524,25 @@ void BeamAttackGoal::tick(MobContext& mob) {
     if (!target.has_value()) {
         return;
     }
+    navigation::stop(mob.mob);
     lookControl::lookAt(mob.mob, target->x, target->y, target->z, kAttackLookSpeed);
+    if (!mob.canSee(target->x, target->y + 1.0, target->z)) {
+        mob.mob.targetId.reset();
+        return;
+    }
     std::int32_t& attackTime = mob.mob.beamTicks;
     attackTime++;
     if (attackTime == 0) {
-        mob.actions.setBeamTarget(
-            mob.mob,
-            target->playerId.has_value()
-                ? target->playerId
-                : (target->entity != nullptr ? std::optional<std::int32_t>{target->entity->entityId()} : std::nullopt));
-    } else if (attackTime >= kChargeTicks) {
-        const float damage = entityCombat::attackDamageOf(mob.mob) + kBeamBonus;
+        mob.actions.setBeamTarget(mob.mob, mob.mob.targetId);
+    } else if (attackTime >= (isElder(mob.mob) ? kElderBeamTicks : kBeamTicks)) {
+        // parity: `GuardianAttackGoal`, magic and melee share the invulnerability window: the larger lands.
+        const float damage = entityCombat::attackDamageOf(mob.mob);
         if (target->playerId.has_value()) {
             mob.actions.hurtPlayer(mob.mob, *target->playerId, damage);
         } else if (target->entity != nullptr) {
             mob.actions.hurtMob(mob.mob, *target->entity, damage);
         }
         mob.mob.targetId.reset();
-        attackTime = -kChargeTicks;
-    }
-    // parity: it keeps its distance while the beam charges.
-    if (std::sqrt(mob.distanceSquaredTo(target->x, target->y, target->z)) > kKeepRange) {
-        nudge(mob.mob, target->x, target->y, target->z, kSwimSpeed);
     }
 }
 

@@ -98,6 +98,11 @@ bool canMate(const ServerEntity& animal, const ServerEntity& other) {
     if (animal.type().path() == "sniffer" && (!sniffers::canMateNow(animal) || !sniffers::canMateNow(other))) {
         return false;
     }
+    // parity: `Wolf.canMate` and `Cat.canMate`, tame parents only.
+    if (const std::string_view path = animal.type().path();
+        (path == "wolf" || path == "cat") && (!animal.owner.has_value() || !other.owner.has_value())) {
+        return false;
+    }
     // parity: `TurtleBreedGoal.canUse`.
     return animal.entityId() != other.entityId() && animal.type() == other.type() && animal.loveTicks > 0 &&
            other.loveTicks > 0 && !carriesEgg(animal);
