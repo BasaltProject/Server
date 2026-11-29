@@ -16,6 +16,7 @@
 #include <basalt/wire/nbt/NbtTag.hpp>
 #include <basalt/wire/protocol/login/LoginPackets.hpp>
 #include <basalt/wire/protocol/play/BlockPos.hpp>
+#include <basalt/wire/protocol/play/EntityPackets.hpp>
 #include <basalt/wire/protocol/play/SpawnInfo.hpp>
 #include <basalt/wire/text/Component.hpp>
 
@@ -157,6 +158,9 @@ public:
     [[nodiscard]] float luck() const;
 
     std::map<std::string, double, std::less<>> attributeBases;
+    /// parity: `AttributeInstance`'s permanent modifiers, as `/attribute` adds them.
+    std::map<std::string, std::vector<wire::protocol::play::UpdateAttributesPacket::Modifier>, std::less<>>
+        attributeModifiers;
 
     /// parity: `LivingEntity.getAbsorptionAmount`, the pool damage eats before health does.
     float absorption = 0.0F;

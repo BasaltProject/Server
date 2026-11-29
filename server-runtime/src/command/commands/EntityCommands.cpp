@@ -9,8 +9,11 @@
 #include <basalt/server/runtime/command/WorldArguments.hpp>
 #include <basalt/server/runtime/command/commands/EntityCommands.hpp>
 #include <basalt/server/runtime/entity/EnderDragon.hpp>
+#include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/EntityNbt.hpp>
+#include <basalt/server/runtime/entity/MobRules.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
+#include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/world/DroppedItemNbt.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/MobSpawnChecks.hpp>
@@ -159,6 +162,10 @@ void SummonCommand::build(const CommandNodeBuilder& root) const {
         if (const std::string_view named = tag.getString("CustomName"); !named.empty()) {
             entity->customName = plainName(named);
         }
+        // parity: only `Warden.finalizeSpawn` gives the digging cooldown, so one made from NBT digs away.
+        if (entity::wardens::isWarden(entity->type())) {
+            entity::wardenBrain::stateOf(*entity).digCooldown = 0;
+        }
         static_cast<void>((*world)->state().spawnEntity(std::move(entity)));
         context.success(Component::translatable("commands.summon.success", {Component::text(id->toString())}), true);
         return 1;
@@ -186,25 +193,41 @@ void DamageCommand::build(const CommandNodeBuilder& root) const {
         if (target == nullptr || amount == nullptr) {
             return 0;
         }
+        const auto* named = context.get<Identifier>("damageType");
+        const Identifier type = named == nullptr ? Identifier::vanilla("generic") : *named;
+        // parity: `DamageSource`: `by` is what touched, `from` what caused it, and `at` only a place.
+        const CommandTarget* direct = only(context, "entity");
+        const CommandTarget* cause = only(context, "cause");
+        if (cause == nullptr) {
+            cause = direct;
+        }
+        const std::optional<std::int32_t> directId =
+            direct == nullptr ? std::nullopt : std::optional{direct->entityId()};
+        const std::optional<std::int32_t> causeId = cause == nullptr ? std::nullopt : std::optional{cause->entityId()};
+        std::optional<std::array<double, 2>> from;
+        if (direct != nullptr) {
+            from = std::array<double, 2>{direct->x(), direct->z()};
+        } else if (const auto* location = context.get<Coordinates>("location"); location != nullptr) {
+            const std::array<double, 3> at = location->resolve(context.source());
+            from = std::array<double, 2>{at[0], at[2]};
+        }
         if (player::PlayerSession* session = target->player(); session != nullptr) {
-            const auto* type = context.get<Identifier>("damageType");
             if (session->connection().hurt) {
-                session->connection().hurt(*amount, "generic", type == nullptr ? Identifier::vanilla("generic") : *type,
-                                           std::nullopt);
+                std::optional<entity::DamageSource> source;
+                if (directId.has_value()) {
+                    source = entity::DamageSource{
+                        .entityId = *directId, .x = (*from)[0], .z = (*from)[1], .ownerId = causeId};
+                }
+                session->connection().hurt(*amount, "generic", type, source);
             }
         } else if (entity::ServerEntity* what = target->entity(); what != nullptr) {
-            // parity: `/damage ...
-            if (const CommandTarget* by = only(context, "entity"); by != nullptr) {
-                if (const player::PlayerSession* dealt = by->player(); dealt != nullptr) {
-                    entity::entityCombat::rememberPlayer(*what, dealt->uuid());
-                    what->hurtBy = dealt->entityId();
-                }
-            }
-            what->health -= static_cast<double>(*amount);
-            if (what->health <= 0.0) {
-                what->killed = true;
-                // parity: only a `LivingEntity` has a `tickDeath` to play out.
-                (what->livingType() ? what->dying : what->removed) = true;
+            const auto& worlds = context.environment().options().worlds;
+            const auto inWorld = worlds.find(target->worldName());
+            const auto& hurt = context.environment().options().damageEntity;
+            if (!hurt || inWorld == worlds.end() ||
+                !hurt(*inWorld->second, *what, *amount, type, from, directId, causeId)) {
+                return std::unexpected{
+                    CommandSyntaxError{.component = Component::translatable("commands.damage.invulnerable")}};
             }
         }
         // parity: an item entity takes damage from fire and explosions, neither of which this reaches.

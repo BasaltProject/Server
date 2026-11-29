@@ -707,6 +707,49 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
                                          "triggered", {}),
                      advancementTriggers_.get(), playerRegistry_.snapshot(), world.name());
     };
+    wiring.damageEntity = [this](world::LoadedWorld& world, entity::ServerEntity& entity, float amount,
+                                 const wire::common::Identifier& type, std::optional<std::array<double, 2>> from,
+                                 std::optional<std::int32_t> directId, std::optional<std::int32_t> causeId) {
+        if (combat_ == nullptr) {
+            return false;
+        }
+        const std::vector<player::PlayerSession*> watchers = watchersIn(world);
+        const auto attacker = std::ranges::find_if(
+            watchers, [causeId](const player::PlayerSession* each) { return causeId == each->entityId(); });
+        const bool byPlayer = attacker != watchers.end();
+        const entity::ServerEntity* direct = directId.has_value() ? world.state().entity(*directId) : nullptr;
+        if (directId.has_value()) {
+            entity::entityCombat::blame(entity, causeId, *directId,
+                                        direct != nullptr ? direct->type()
+                                                          : wire::common::Identifier::vanilla("player"));
+        }
+        const std::optional<double> fromX = from.has_value() ? std::optional{(*from)[0]} : std::nullopt;
+        const std::optional<double> fromZ = from.has_value() ? std::optional{(*from)[1]} : std::nullopt;
+        const entity::entityCombat::Result result = entity::entityCombat::hurt(
+            entity, amount, fromX, fromZ, mobCombatHooks_, type.path(), std::nullopt, byPlayer);
+        if (!result.landed) {
+            return false;
+        }
+        if (causeId.has_value()) {
+            entity.hurtBy = causeId;
+            // parity: `PanicGoal` and `AnimalPanic` read the attack for forty ticks.
+            entity.panicTicks = 40;
+        }
+        // parity: `Warden.hurtServer`.
+        if (causeId.has_value() && entity::wardens::isWarden(entity.type())) {
+            entity::wardens::anger(entity, *causeId, entity::wardens::kHurt);
+            const entity::ServerEntity* source = world.state().entity(*causeId);
+            const double dx = byPlayer ? (*attacker)->x - entity.x : source != nullptr ? source->x - entity.x : 0.0;
+            const double dy = byPlayer ? (*attacker)->y - entity.y : source != nullptr ? source->y - entity.y : 0.0;
+            const double dz = byPlayer ? (*attacker)->z - entity.z : source != nullptr ? source->z - entity.z : 0.0;
+            MobActionSystem::wardenStruck(entity, *causeId, directId == causeId, (dx * dx) + (dy * dy) + (dz * dz));
+        }
+        if (byPlayer) {
+            entity::entityCombat::rememberPlayer(entity, (*attacker)->uuid());
+        }
+        combat_->announceEntityHit(watchers, entity, type, causeId.value_or(-1), result.died);
+        return true;
+    };
     wiring.killOutright = [this](world::LoadedWorld& world, entity::ServerEntity& entity) {
         return endFight_ != nullptr && endFight_->killOutright(world, entity);
     };

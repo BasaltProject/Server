@@ -68,6 +68,7 @@ WiredCommands buildCommands(const CommandWiring& wiring) {
     options.dropBrokenBlock = wiring.dropBrokenBlock;
     options.summonGolem = wiring.summonGolem;
     options.killOutright = wiring.killOutright;
+    options.damageEntity = wiring.damageEntity;
     options.summonMob = wiring.summonMob;
     options.lang = wiring.lang;
     if (wiring.playerStore != nullptr) {

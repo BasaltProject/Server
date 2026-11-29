@@ -2,6 +2,10 @@
 
 #include <basalt/server/runtime/command/CommandDispatcher.hpp>
 
+namespace basalt::server::runtime::world {
+class RealEnchantments;
+}
+
 namespace basalt::server::runtime::command::commands {
 
 /// parity: `SummonCommand`.
@@ -53,9 +57,12 @@ public:
 /// parity: `AttributeCommand`, base values and modifiers.
 class AttributeCommand final : public Command {
 public:
-    AttributeCommand();
+    explicit AttributeCommand(world::RealEnchantments* enchantments = nullptr);
 
     void build(const CommandNodeBuilder& root) const override;
+
+private:
+    world::RealEnchantments* enchantments_;
 };
 
 } // namespace basalt::server::runtime::command::commands

@@ -1,4 +1,5 @@
 #include <basalt/server/registry/Entities.hpp>
+#include <basalt/server/registry/Items.hpp>
 #include <basalt/server/runtime/entity/Allays.hpp>
 #include <basalt/server/runtime/entity/Armadillos.hpp>
 #include <basalt/server/runtime/entity/Attributes.hpp>
@@ -8,6 +9,7 @@
 #include <basalt/server/runtime/entity/EnderDragon.hpp>
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/Horses.hpp>
+#include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/MobSounds.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/Shulkers.hpp>
@@ -37,12 +39,12 @@ constexpr double kSulfurKnockback = 0.33;
 
 /// parity: a mob's own `armor` and `armor_toughness` attributes.
 [[nodiscard]] float afterArmour(const ServerEntity& entity, float amount, float fractionAdd) {
-    const float armour = attributeOf(entity.type(), reg::entityAttributes::kArmor);
+    const auto armour = static_cast<float>(entity.attributeWithModifiers("minecraft:armor"));
     if (armour <= 0.0F) {
         return amount;
     }
-    return player::combat::afterArmour(amount, armour,
-                                       attributeOf(entity.type(), reg::entityAttributes::kArmorToughness), fractionAdd);
+    return player::combat::afterArmour(
+        amount, armour, static_cast<float>(entity.attributeWithModifiers("minecraft:armor_toughness")), fractionAdd);
 }
 
 /// parity: the `minecraft:is_fire` damage type tag, under the cause names callers use.
@@ -51,6 +53,52 @@ constexpr double kSulfurKnockback = 0.33;
         "fire",           "in_fire", "on_fire", "campfire", "lava", "hot_floor", "fireball", "unattributed_fireball",
         "sulfur_cube_hot"};
     return std::ranges::find(kFire, cause) != kFire.end();
+}
+
+/// parity: `LivingEntity.getLastDamageSource` forgets a hit after forty ticks.
+constexpr std::int32_t kPanicMemoryTicks = 40;
+
+/// parity: `DamageTypeTags.PANIC_CAUSES`, under the cause names callers use.
+[[nodiscard]] bool isPanicCause(std::string_view cause) {
+    static constexpr std::array<std::string_view, 29> kPanic{"cactus",
+                                                             "freeze",
+                                                             "hot_floor",
+                                                             "sulfur_cube_hot",
+                                                             "in_fire",
+                                                             "lava",
+                                                             "lightning_bolt",
+                                                             "fire",
+                                                             "on_fire",
+                                                             "attack",
+                                                             "projectile",
+                                                             "dragon_breath",
+                                                             "explosion",
+                                                             "fireball",
+                                                             "fireworks",
+                                                             "indirect_magic",
+                                                             "magic",
+                                                             "mob_attack",
+                                                             "mob_projectile",
+                                                             "player_explosion",
+                                                             "sonic_boom",
+                                                             "sting",
+                                                             "thrown",
+                                                             "trident",
+                                                             "unattributed_fireball",
+                                                             "wind_charge",
+                                                             "wither",
+                                                             "wither_skull",
+                                                             "spear"};
+    return std::ranges::find(kPanic, cause) != kPanic.end();
+}
+
+/// parity: `DamageTypeTags.BYPASSES_ARMOR`, under the cause names callers use.
+[[nodiscard]] bool bypassesArmour(std::string_view cause) {
+    static constexpr std::array<std::string_view, 21> kBypass{
+        "fire",   "on_fire",        "in_wall",      "cramming",     "drown",       "fly_into_wall",  "generic",
+        "wither", "dragon_breath",  "starve",       "fall",         "ender_pearl", "freeze",         "stalagmite",
+        "magic",  "indirect_magic", "out_of_world", "generic_kill", "sonic_boom",  "outside_border", "dry_out"};
+    return std::ranges::find(kBypass, cause) != kBypass.end();
 }
 
 /// parity: the `minecraft:no_knockback` damage type tag, under the cause names callers use ("fire" is on_fire).
@@ -290,11 +338,15 @@ Result hurt(ServerEntity& entity, float amount, std::optional<double> sourceX, s
         entity.lastHurtByMob = blamed.causingId;
         entity.lastHurtByMobTimestamp = entity.tickCount;
     }
-    const float reduced = afterArmour(entity, incoming, armorFractionAdd);
+    const float reduced = bypassesArmour(cause) ? incoming : afterArmour(entity, incoming, armorFractionAdd);
     if (reduced <= 0.0F) {
         return {};
     }
     const double before = entity.health;
+    // parity: `PanicGoal.shouldPanic` reads the last damage source, whatever dealt it.
+    if (isPanicCause(cause)) {
+        entity.panicTicks = std::max(entity.panicTicks, kPanicMemoryTicks);
+    }
     entity.lastDamageCause = std::string{cause};
     entity.lastBlame = blamed;
     if (sourceX.has_value() && sourceZ.has_value()) {
@@ -356,7 +408,16 @@ Result hurt(ServerEntity& entity, float amount, std::optional<double> sourceX, s
 }
 
 float attackDamageOf(const ServerEntity& entity) {
-    return static_cast<float>(entity.attributeWithModifiers(attribute::kAttackDamage));
+    double damage = entity.attributeWithModifiers(attribute::kAttackDamage);
+    // parity: `Mob.doHurtTarget`, the held item's `attack_damage` counts as it does for a player.
+    if (const std::optional<server::world::loot::ItemStack> held =
+            mobEquipment::get(entity, mobEquipment::Slot::MainHand);
+        held.has_value()) {
+        if (const reg::WeaponStats* weapon = reg::itemWeapons::of(held->item); weapon != nullptr) {
+            damage += weapon->attackDamage;
+        }
+    }
+    return static_cast<float>(damage);
 }
 
 std::string hurtSound(const wire::common::Identifier& type) { return "entity." + type.path() + ".hurt"; }

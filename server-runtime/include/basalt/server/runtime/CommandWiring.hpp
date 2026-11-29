@@ -79,6 +79,11 @@ struct CommandWiring {
     /// parity: `CarvedPumpkinBlock.trySpawnGolem`.
     std::function<void(world::LoadedWorld& world, std::string_view type, double x, double y, double z)> summonGolem;
     std::function<bool(world::LoadedWorld& world, entity::ServerEntity& entity)> killOutright;
+    /// parity: `DamageCommand` on anything but a player.
+    std::function<bool(world::LoadedWorld& world, entity::ServerEntity& entity, float amount,
+                       const wire::common::Identifier& type, std::optional<std::array<double, 2>> from,
+                       std::optional<std::int32_t> directId, std::optional<std::int32_t> causeId)>
+        damageEntity;
     /// parity: `SummonCommand` without NBT, the mob finalized with `EntitySpawnReason.COMMAND`. False when refused.
     std::function<bool(world::LoadedWorld& world, const wire::common::Identifier& type, double x, double y, double z)>
         summonMob;

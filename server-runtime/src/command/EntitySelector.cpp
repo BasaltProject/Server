@@ -56,6 +56,11 @@ NbtCompound of(const player::PlayerSession& player) {
     NbtCompound tag;
     tag.putString("id", "minecraft:player");
     tag.putString("Name", player.name());
+    const wire::common::Uuid uuid = player.uuid();
+    tag.set("UUID", NbtTag::ofIntArray({static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.high() >> 32)),
+                                        static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.high())),
+                                        static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.low() >> 32)),
+                                        static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.low()))}));
     tag.putFloat("Health", player.health());
     tag.putInt("XpLevel", player.experience.level());
     tag.putFloat("XpP", player.experience.progress());

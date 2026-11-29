@@ -1,8 +1,10 @@
+#include <basalt/server/runtime/player/PlayerAttributes.hpp>
 #include <basalt/server/runtime/player/PlayerPersistence.hpp>
 
 #include <algorithm>
 #include <cstdint>
 #include <expected>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,87 @@ namespace {
 
 [[nodiscard]] wire::protocol::play::Gamemode gamemodeOf(storage::StoredGamemode gamemode) {
     return static_cast<wire::protocol::play::Gamemode>(static_cast<std::uint8_t>(gamemode));
+}
+
+using Modifier = wire::protocol::play::UpdateAttributesPacket::Modifier;
+using Operation = wire::protocol::play::UpdateAttributesPacket::Operation;
+
+[[nodiscard]] std::string_view operationName(Operation operation) {
+    if (operation == Operation::AddMultipliedBase) {
+        return "add_multiplied_base";
+    }
+    return operation == Operation::AddMultipliedTotal ? "add_multiplied_total" : "add_value";
+}
+
+/// parity: `AttributeMap.pack`, the bases that were set and the permanent modifiers.
+void writeAttributes(const PlayerSession& session, wire::nbt::NbtCompound& data) {
+    std::set<std::string, std::less<>> named;
+    for (const auto& [id, base] : session.attributeBases) {
+        named.insert(id);
+    }
+    for (const auto& [id, list] : session.attributeModifiers) {
+        named.insert(id);
+    }
+    std::vector<wire::nbt::NbtTag> attributes;
+    for (const std::string& id : named) {
+        wire::nbt::NbtCompound entry;
+        entry.putString("id", id);
+        entry.putDouble("base", playerAttributes::baseOf(session, id));
+        if (const auto found = session.attributeModifiers.find(id); found != session.attributeModifiers.end()) {
+            std::vector<wire::nbt::NbtTag> modifiers;
+            for (const Modifier& modifier : found->second) {
+                wire::nbt::NbtCompound packed;
+                packed.putString("id", modifier.id.toString());
+                packed.putDouble("amount", modifier.amount);
+                packed.putString("operation", std::string{operationName(modifier.operation)});
+                modifiers.push_back(wire::nbt::NbtTag::ofCompound(std::move(packed)));
+            }
+            entry.set("modifiers", wire::nbt::NbtTag::ofList(
+                                       wire::nbt::NbtList{wire::nbt::NbtType::Compound, std::move(modifiers)}));
+        }
+        attributes.push_back(wire::nbt::NbtTag::ofCompound(std::move(entry)));
+    }
+    if (!attributes.empty()) {
+        data.set("attributes",
+                 wire::nbt::NbtTag::ofList(wire::nbt::NbtList{wire::nbt::NbtType::Compound, std::move(attributes)}));
+    }
+}
+
+void readAttributes(PlayerSession& session, const wire::nbt::NbtCompound& data) {
+    session.attributeBases.clear();
+    session.attributeModifiers.clear();
+    const wire::nbt::NbtList* attributes = data.getList("attributes");
+    if (attributes == nullptr) {
+        return;
+    }
+    for (const wire::nbt::NbtTag& element : *attributes) {
+        const wire::nbt::NbtCompound* entry = element.get<wire::nbt::NbtCompound>();
+        const std::string id{entry == nullptr ? std::string_view{} : entry->getString("id")};
+        if (id.empty()) {
+            continue;
+        }
+        session.attributeBases.insert_or_assign(id, entry->getDouble("base"));
+        const wire::nbt::NbtList* modifiers = entry->getList("modifiers");
+        if (modifiers == nullptr) {
+            continue;
+        }
+        for (const wire::nbt::NbtTag& tag : *modifiers) {
+            const wire::nbt::NbtCompound* packed = tag.get<wire::nbt::NbtCompound>();
+            const std::expected<wire::common::Identifier, wire::common::IdentifierError> named =
+                packed == nullptr ? std::unexpected(wire::common::IdentifierError{})
+                                  : wire::common::Identifier::parse(std::string{packed->getString("id")});
+            if (!named.has_value()) {
+                continue;
+            }
+            const std::string_view operation = packed->getString("operation");
+            session.attributeModifiers[id].push_back(
+                Modifier{.id = *named,
+                         .amount = packed->getDouble("amount"),
+                         .operation = operation == "add_multiplied_base"    ? Operation::AddMultipliedBase
+                                      : operation == "add_multiplied_total" ? Operation::AddMultipliedTotal
+                                                                            : Operation::AddValue});
+        }
+    }
 }
 
 /// parity: `Player.addAdditionalSaveData`'s `Score` and `ServerPlayer`'s shoulder parrots.
@@ -41,6 +124,7 @@ namespace {
     if (session.shoulderRight.has_value()) {
         data.set("ShoulderEntityRight", wire::nbt::NbtTag::ofCompound(*session.shoulderRight));
     }
+    writeAttributes(session, data);
     // parity: `LivingEntity.addAdditionalSaveData`, one `MobEffectInstance` each.
     if (!session.effects.empty()) {
         std::vector<wire::nbt::NbtTag> effects;
@@ -109,6 +193,9 @@ void restore(PlayerSession& session, const storage::StoredPlayer& stored) {
     session.z = stored.z;
     session.yaw = stored.yaw;
     session.pitch = stored.pitch;
+    readAttributes(session, stored.entityData);
+    session.setMaxHealth(static_cast<float>(
+        playerAttributes::valueOf(session, "minecraft:max_health", playerAttributes::DefinitionOf{})));
     session.setHealth(stored.health);
     session.food.restore(stored.food, stored.saturation, stored.exhaustion);
     session.experience.restore(stored.xpLevel, stored.xpProgress, stored.xpTotal);

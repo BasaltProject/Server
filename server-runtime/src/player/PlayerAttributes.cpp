@@ -265,6 +265,11 @@ Modifiers modifiersOf(const PlayerSession& player, const DefinitionOf& definitio
             addStackModifiers(*stack, slot, definitionOf, modifiers);
         }
     }
+    for (const auto& [attribute, list] : player.attributeModifiers) {
+        for (const Modifier& modifier : list) {
+            put(modifiers, attribute, modifier);
+        }
+    }
     for (const auto& [id, active] : player.effects) {
         for (const EffectTemplate& effect : kEffectModifiers) {
             if (id.namespaceName() == "minecraft" && id.path() == effect.effect) {

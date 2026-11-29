@@ -99,7 +99,7 @@ std::vector<std::shared_ptr<const Command>> vanillaCommands(const VanillaCommand
     add(std::make_shared<commands::RideCommand>());
     add(std::make_shared<commands::RotateCommand>());
     add(std::make_shared<commands::SwingCommand>());
-    add(std::make_shared<commands::AttributeCommand>());
+    add(std::make_shared<commands::AttributeCommand>(hooks.enchantments));
     add(std::make_shared<commands::DamageCommand>());
     add(std::make_shared<commands::StopCommand>());
 

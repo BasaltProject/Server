@@ -66,12 +66,20 @@ template <typename Range>
     return NbtTag::ofInt(static_cast<std::int32_t>(value));
 }
 
+[[nodiscard]] NbtTag uuidTag(const wire::common::Uuid& uuid) {
+    return NbtTag::ofIntArray({static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.high() >> 32)),
+                               static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.high())),
+                               static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.low() >> 32)),
+                               static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.low()))});
+}
+
 } // namespace
 
 NbtCompound entityNbtOf(const player::PlayerSession& player) {
     NbtCompound tag;
     tag.putString("id", "minecraft:player");
     tag.putString("Name", player.name());
+    tag.set("UUID", uuidTag(player.uuid()));
     tag.putFloat("Health", player.health());
     tag.putInt("XpLevel", player.experience.level());
     tag.putFloat("XpP", player.experience.progress());
@@ -104,12 +112,6 @@ NbtCompound entityNbtOf(const world::DroppedItem& item) {
     tag.set("Motion", NbtTag::ofList(std::move(motion)));
     tag.putBoolean("OnGround", item.onGround);
     tag.putDouble("fall_distance", item.fallDistance);
-    const auto uuidTag = [](const wire::common::Uuid& uuid) {
-        return NbtTag::ofIntArray({static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.high() >> 32)),
-                                   static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.high())),
-                                   static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.low() >> 32)),
-                                   static_cast<std::int32_t>(static_cast<std::uint32_t>(uuid.low()))});
-    };
     tag.set("UUID", uuidTag(item.uuid));
     if (item.thrower.has_value()) {
         tag.set("Thrower", uuidTag(*item.thrower));
