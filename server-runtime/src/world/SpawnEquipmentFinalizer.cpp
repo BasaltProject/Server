@@ -144,6 +144,21 @@ void SpawnEquipmentFinalizer::addHalloweenHead(NbtCompound& data, random::Random
 void SpawnEquipmentFinalizer::finalizeAfterCommon(NbtCompound& data, std::string_view type,
                                                   random::RandomSource& random, float specialMultiplier,
                                                   std::string_view difficulty) const {
+    // parity: `Vindicator` and `Vex` roll an enchantment on their weapon, `Illusioner` and `PiglinBrute` do not.
+    if (type == "vindicator" || type == "vex") {
+        setItem(data, "mainhand", type == "vex" ? "iron_sword" : "iron_axe");
+        enchantSlot(data, "mainhand", random, kWeaponEnchantChance, specialMultiplier);
+        if (type == "vex") {
+            NbtCompound chances = compoundAt(data, "drop_chances");
+            chances.set("mainhand", NbtTag::ofFloat(0.0F));
+            data.set("drop_chances", NbtTag::ofCompound(std::move(chances)));
+        }
+        return;
+    }
+    if (type == "illusioner" || type == "piglin_brute") {
+        setItem(data, "mainhand", type == "illusioner" ? "bow" : "golden_axe");
+        return;
+    }
     if (std::ranges::find(kAbstractSkeletonTypes, type) == kAbstractSkeletonTypes.end()) {
         return;
     }

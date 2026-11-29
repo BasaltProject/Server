@@ -626,9 +626,17 @@ void EnvironmentTickSystem::tickSubmersion(world::LoadedWorld& world) {
             player->fireTicks = std::min(player->fireTicks, 1);
         }
 
-        const bool drowns =
-            !player->invulnerable() && eyes.has_value() && world::fluids::of(*eyes) == world::Submersion::Water;
-        player->airSupply = world::fluids::airAfterTick(player->airSupply, drowns, player->extras.maxAir);
+        // parity: `LivingEntity.baseTick`: those effects stop drowning, and the nautilus breath alone refills nothing.
+        const auto has = [&player](const char* effect) {
+            return player->effects.contains(wire::common::Identifier::vanilla(effect));
+        };
+        const bool underwater = eyes.has_value() && world::fluids::of(*eyes) == world::Submersion::Water;
+        const bool breathes = has("water_breathing") || has("conduit_power");
+        const bool nautilusBreath = has("breath_of_the_nautilus");
+        const bool drowns = underwater && !player->invulnerable() && !breathes && !nautilusBreath;
+        if (drowns || !nautilusBreath || breathes) {
+            player->airSupply = world::fluids::airAfterTick(player->airSupply, drowns, player->extras.maxAir);
+        }
         if (player->airSupply != air) {
             const server::plugins::PluginEvent* answered = world.events().ask(
                 &server::plugins::pluginEventTypes::entityAirChange, [&](server::plugins::PluginEvent& event) {

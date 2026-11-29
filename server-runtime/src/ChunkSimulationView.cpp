@@ -105,7 +105,8 @@ ChunkSimulationView::simulatedChunks(const world::LoadedWorld& world, const sche
         if (region != nullptr && !region->owns(x, z)) {
             continue;
         }
-        if (seen.insert(key)) {
+        // The queue packs z high, so its keys cannot dedup against the player ones.
+        if (seen.insert((static_cast<std::int64_t>(x) << 32) | static_cast<std::uint32_t>(z))) {
             chunks->push_back({x, z});
         }
     }

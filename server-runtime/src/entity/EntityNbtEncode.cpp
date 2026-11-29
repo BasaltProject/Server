@@ -328,7 +328,11 @@ NbtCompound encode(const ServerEntity& entity) {
     if (path == "villager") {
         villager::villagerNbt::write(entity, tag);
     }
-    if (entity.owner.has_value()) {
+    if (const std::optional<wire::common::Uuid> owner =
+            entity.owner.has_value() ? wire::common::Uuid::parse(*entity.owner) : std::nullopt;
+        owner.has_value()) {
+        tag.set("Owner", uuidTag(*owner));
+    } else if (entity.owner.has_value()) {
         tag.putString("Owner", *entity.owner);
     } else if (entity.ownerUuid.has_value()) {
         // parity: `Projectile.addAdditionalSaveData`'s `Owner` and `LeftOwner`.

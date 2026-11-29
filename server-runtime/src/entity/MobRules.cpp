@@ -44,11 +44,16 @@ void cubeMobs::applySize(ServerEntity& entity, std::int32_t size) {
     static constexpr double kSpeedPerSize = 0.1;
     const std::int32_t actual = std::clamp(size, kMinSize, kMaxSize);
     entity.cubeSize = actual;
-    entity.attributeValues[std::string{registry::entityAttributes::kMovementSpeed}] =
-        kBaseSpeed + kSpeedPerSize * actual;
-    entity.attributeValues[std::string{registry::entityAttributes::kMaxHealth}] = static_cast<double>(actual) * actual;
-    entity.attributeValues[std::string{registry::entityAttributes::kAttackDamage}] = actual;
-    entity.health = static_cast<double>(actual) * actual;
+    entity.attributeValues[std::string{attribute::kMovementSpeed}] = kBaseSpeed + kSpeedPerSize * actual;
+    // parity: `SulfurCube.setCubeMobHealth` is four a size, the other cubes their size squared.
+    const double health = entity.type().path() == "sulfur_cube" ? 4.0 * actual : static_cast<double>(actual) * actual;
+    entity.attributeValues[std::string{attribute::kMaxHealth}] = health;
+    entity.attributeValues[std::string{attribute::kAttackDamage}] = actual;
+    // parity: `MagmaCube.setSize` armors itself three points a size.
+    if (entity.type().path() == "magma_cube") {
+        entity.attributeValues[std::string{attribute::kArmor}] = 3.0 * actual;
+    }
+    entity.health = health;
 }
 
 std::vector<cubeMobs::Split> cubeMobs::splitsOf(const ServerEntity& cube, random::RandomSource& random) {
@@ -259,6 +264,11 @@ bool mobDespawn::shouldDespawn(ServerEntity& mob, MobCategory category, const Ra
         mob.idleTicks = 0;
         return false;
     }
+    // parity: `Mob.checkDespawn` restarts the clock beside a player, whether or not the mob could ever despawn.
+    if (nearestDistance.has_value() && *nearestDistance < ranges.soft) {
+        mob.idleTicks = 0;
+        return false;
+    }
     const std::string_view path = mob.type().path();
     if (path == "wandering_trader") {
         return false;
@@ -292,12 +302,6 @@ bool mobDespawn::shouldDespawn(ServerEntity& mob, MobCategory category, const Ra
     const double despawn = ranges.hard * ranges.hard;
     if (distanceSquared > despawn) {
         return true;
-    }
-    const double keep = ranges.soft * ranges.soft;
-    if (distanceSquared < keep) {
-        // parity: standing near it resets the clock, so it is never forgotten under your nose.
-        mob.idleTicks = 0;
-        return false;
     }
     // parity: `PatrollingMonster.removeWhenFarAway`.
     if (mob.patrolling && distanceSquared <= kPatrolHardDespawnSquared) {

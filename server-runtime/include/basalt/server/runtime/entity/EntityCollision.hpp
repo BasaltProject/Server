@@ -21,7 +21,8 @@ using ShapeFor =
 /// parity: the 1.0E-7 vanilla treats as no movement at all, and as the slack on a shared edge.
 inline constexpr double kEpsilon = 1.0e-7;
 
-inline constexpr std::int32_t kMaxSpan = 8;
+/// Wide enough for a giant, twelve blocks tall, with its own movement.
+inline constexpr std::int32_t kMaxSpan = 24;
 
 [[nodiscard]] std::array<double, 3> collide(const BlockAt& blockAt, const Aabb& box, double dx, double dy, double dz,
                                             const ShapeFor& shapeFor = {});

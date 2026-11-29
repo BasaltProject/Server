@@ -45,6 +45,8 @@ struct BulletState {
     double targetDeltaX = 0.0;
     double targetDeltaY = 0.0;
     double targetDeltaZ = 0.0;
+    /// parity: `Projectile.leftOwner`, until which it cannot hit whoever fired it.
+    bool leftOwner = false;
 };
 
 [[nodiscard]] bool isShulker(const wire::common::Identifier& type);

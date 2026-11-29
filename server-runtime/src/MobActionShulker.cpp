@@ -264,10 +264,17 @@ void MobActionSystem::tickShulkerBullet(world::LoadedWorld& world, const std::ve
         }
         return false;
     };
+    // parity: `Projectile.checkLeftOwner`, a block of margin between the two boxes.
+    if (const ServerEntity* owner = bullet.ownerId.has_value() ? world.state().entity(*bullet.ownerId) : nullptr;
+        !state.leftOwner) {
+        state.leftOwner = owner == nullptr ||
+                          !entity::Aabb::of(owner->x, owner->y, owner->z, owner->width(), owner->height())
+                               .inflate(1.0)
+                               .intersects(entity::Aabb::of(bullet.x, bullet.y, bullet.z, kBulletSize, kBulletSize));
+    }
     for (ServerEntity* candidate : living) {
         if (candidate == &bullet || candidate->removed || candidate->dying ||
-            (bullet.ownerId.has_value() && candidate->entityId() == *bullet.ownerId && bullet.tickCount < 2) ||
-            shulkers::isBullet(candidate->type())) {
+            (!state.leftOwner && bullet.ownerId == candidate->entityId()) || shulkers::isBullet(candidate->type())) {
             continue;
         }
         if (consider(candidate->x, candidate->y, candidate->z, candidate->width(), candidate->height())) {

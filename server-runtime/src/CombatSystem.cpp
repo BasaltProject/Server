@@ -206,12 +206,14 @@ void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<P
             if (target.has_value()) {
                 hitByLargeFireball(world, watchers, living, entity, *target, fromX, fromZ);
             }
-            // parity: `LargeFireball.onHit` sets fire wherever it explodes when mobs may grief.
+            // parity: `LargeFireball.onHit` breaks blocks and sets fire only when mobs may grief.
+            const bool griefing =
+                config::GameplayRules::resolve(world.state().gameplay().blocks.fireballsMobGriefingOverride,
+                                               world.gameRules().get(world::gameRules::kMobGriefing));
+            const world::explosions::Spares spares =
+                griefing ? world::explosions::Spares{} : world::explosions::Spares{[](auto&&...) { return true; }};
             explosions_.blowUp(world, watchers, entity.x, entity.y, entity.z, entity.explosionPower, "tnt",
-                               entity.entityId(), {}, {},
-                               entity.incendiary.value_or(config::GameplayRules::resolve(
-                                   world.state().gameplay().blocks.fireballsMobGriefingOverride,
-                                   world.gameRules().get(world::gameRules::kMobGriefing))));
+                               entity.entityId(), spares, {}, entity.incendiary.value_or(griefing));
             return;
         }
         // parity: `SmallFireball.onHitBlock` lights nothing for a mob owner when mobs may not grief.

@@ -447,12 +447,14 @@ std::unique_ptr<ServerEntity> decode(const NbtCompound& tag, std::int32_t entity
         villager::villagerNbt::read(tag, *entity);
         villagers::readOffers(tag, *entity);
     }
-    if (const std::string_view owner = tag.getString("Owner"); !owner.empty()) {
-        entity->owner = std::string{owner};
-    }
     if (projectiles::kindOf(*type) != nullptr) {
         entity->ownerUuid = uuidIn(tag, "Owner");
         entity->leftOwner = tag.getBoolean("LeftOwner");
+    } else if (const std::optional<Uuid> owner = uuidIn(tag, "Owner"); owner.has_value()) {
+        // parity: `TamableAnimal` stores its `Owner` as four ints.
+        entity->owner = owner->toString();
+    } else if (const std::string_view named = tag.getString("Owner"); !named.empty()) {
+        entity->owner = std::string{named};
     }
     entity->sitting = numericBoolean(tag, "Sitting");
     if (const std::string_view customName = tag.getString("CustomName"); !customName.empty()) {
