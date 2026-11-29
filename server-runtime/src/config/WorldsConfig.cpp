@@ -1,5 +1,6 @@
 #include "RuleErrors.hpp"
 
+#include <basalt/server/runtime/config/BasaltConfig.hpp>
 #include <basalt/server/runtime/config/ConfigDefaults.hpp>
 #include <basalt/server/runtime/config/GameplayRules.hpp>
 #include <basalt/server/runtime/config/WorldsConfig.hpp>
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdint>
 #include <utility>
 
@@ -322,12 +324,74 @@ namespace {
     return std::nullopt;
 }
 
+/// parity: `WorldOptions.parseSeed`: a number as it stands, any other text by `String.hashCode`.
+[[nodiscard]] std::optional<std::int64_t> seedOf(std::string_view text) {
+    if (text.empty()) {
+        return std::nullopt;
+    }
+    std::int64_t number = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+    if (error == std::errc{} && end == text.data() + text.size()) {
+        return number;
+    }
+    std::uint32_t hash = 0;
+    for (const char letter : text) {
+        if (static_cast<unsigned char>(letter) > 127) {
+            return std::nullopt;
+        }
+        hash = (31U * hash) + static_cast<std::uint32_t>(letter);
+    }
+    return static_cast<std::int32_t>(hash);
+}
+
+/// The default template with the `level-type` and `level-seed` of a vanilla server applied to the first world.
+[[nodiscard]] std::string withLegacyWorld(std::string text,
+                                          const std::map<std::string, std::string, std::less<>>& legacy) {
+    const std::size_t world = text.find("\n[worlds.world]\n");
+    if (world == std::string::npos) {
+        return text;
+    }
+    if (const auto found = legacy.find("level-seed"); found != legacy.end()) {
+        constexpr std::string_view kSeedLine = "# seed = 12345";
+        if (const std::optional<std::int64_t> seed = seedOf(found->second); seed.has_value()) {
+            if (const std::size_t at = text.find(kSeedLine, world); at != std::string::npos) {
+                text.replace(at, kSeedLine.size(), "seed = " + std::to_string(*seed));
+            }
+        }
+    }
+    if (const auto found = legacy.find("level-type"); found != legacy.end()) {
+        std::string_view name = found->second;
+        if (name.starts_with("minecraft:")) {
+            name.remove_prefix(std::string_view{"minecraft:"}.size());
+        }
+        if (name == "debug_all_block_states") {
+            name = "debug";
+        }
+        constexpr std::string_view kTypeLine = "type = \"normal\"";
+        if (const std::optional<WorldType> type = worldTypeByName(std::string{name}); type.has_value()) {
+            if (const std::size_t at = text.find(kTypeLine, world); at != std::string::npos) {
+                text.replace(at, kTypeLine.size(), "type = \"" + std::string{name} + "\"");
+            }
+        }
+    }
+    return text;
+}
+
 } // namespace
 
 std::expected<WorldsConfig, std::string> WorldsConfig::load(const ConfigDirectory& directory,
                                                             const std::string& worldsRoot,
-                                                            const wire::common::Logger& logger) {
+                                                            const wire::common::Logger& logger,
+                                                            const std::string& legacyPropertiesPath) {
     const std::string path = directory.pathOf(kFileName);
+    if (!wire::io::fileIO::exists(path)) {
+        if (const std::optional<std::string> legacy = wire::io::fileIO::readText(legacyPropertiesPath);
+            legacy.has_value()) {
+            wire::io::fileIO::createDirectories(directory.root());
+            wire::io::fileIO::writeText(path,
+                                        withLegacyWorld(std::string{kWorldsDefaultToml}, parseJavaProperties(*legacy)));
+        }
+    }
     const std::expected<TomlTable, std::string> root = directory.load(kFileName, kWorldsDefaultToml);
     if (!root.has_value()) {
         return std::unexpected(root.error());

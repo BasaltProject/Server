@@ -128,7 +128,8 @@ public:
     [[nodiscard]] static std::expected<WorldsConfig, std::string>
     load(const ConfigDirectory& directory = ConfigDirectory{},
          const std::string& worldsRoot = std::string{kDefaultWorldsRoot},
-         const wire::common::Logger& logger = wire::common::Logger{"Config"});
+         const wire::common::Logger& logger = wire::common::Logger{"Config"},
+         const std::string& legacyPropertiesPath = "server.properties");
 
     [[nodiscard]] const std::vector<WorldDeclaration>& worlds() const noexcept { return worlds_; }
 

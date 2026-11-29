@@ -249,8 +249,10 @@ TEST_CASE("a vanilla server.properties is read the way java writes it") {
                                                                                        "  max-players = 40  \n"
                                                                                        "motd:A vanilla server\n"
                                                                                        "no-separator\n"
+                                                                                       "level-type=minecraft\\:flat\n"
                                                                                        "online-mode=false\n");
-    CHECK(values.size() == 4);
+    CHECK(values.size() == 5);
+    CHECK(values.at("level-type") == "minecraft:flat");
     CHECK(values.at("server-port") == "25599");
     CHECK(values.at("max-players") == "40");
     CHECK(values.at("motd") == "A vanilla server");

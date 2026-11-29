@@ -67,6 +67,21 @@ using wire::common::toml::TomlTable;
     return mergeLegacyProperties(kServerDefaultToml, parseJavaProperties(*legacy));
 }
 
+/// parity: `Properties.load`'s escapes, which is how vanilla writes `minecraft\:flat`; `\u` is left as written.
+[[nodiscard]] std::string unescaped(std::string_view value) {
+    std::string plain;
+    plain.reserve(value.size());
+    for (std::size_t at = 0; at < value.size(); ++at) {
+        if (value[at] != '\\' || at + 1 >= value.size() || value[at + 1] == 'u') {
+            plain.push_back(value[at]);
+            continue;
+        }
+        const char next = value[++at];
+        plain.push_back(next == 'n' ? '\n' : next == 't' ? '\t' : next == 'r' ? '\r' : next);
+    }
+    return plain;
+}
+
 void replaceAfter(std::string& text, std::string_view marker, std::string_view written, const std::string& with) {
     const std::size_t from = text.find(marker);
     const std::size_t at = from == std::string::npos ? std::string::npos : text.find(written, from);
@@ -163,7 +178,7 @@ std::map<std::string, std::string, std::less<>> parseJavaProperties(std::string_
         while (!value.empty() && static_cast<unsigned char>(value.front()) <= ' ') {
             value.remove_prefix(1);
         }
-        values.emplace(std::string{key}, std::string{value});
+        values.emplace(std::string{key}, unescaped(value));
     }
     return values;
 }
