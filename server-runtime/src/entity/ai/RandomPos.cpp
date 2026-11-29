@@ -1,5 +1,8 @@
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
+#include <basalt/server/registry/Blocks.hpp>
+#include <basalt/server/runtime/entity/MobMisc.hpp>
+#include <basalt/server/runtime/entity/Nautiluses.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
@@ -132,9 +135,23 @@ constexpr double kQuarterTurn = static_cast<double>(static_cast<float>(std::numb
                                           bool restrict, const Block& offset, random::RandomSource& random,
                                           bool checkMalus) {
     const Block pos = towardDirection(mob, horizontal, random, offset);
-    const bool waterMob = isGuardian(mob) || isFish(mob);
+    // parity: `Axolotl` has no malus for water; its navigation, and `Frog`'s, stand on anything but air.
+    const bool amphibian = mob.type().path() == "axolotl";
+    const bool frog = mob.type().path() == "frog";
+    // parity: `TurtlePathNavigation.isStableDestination`, only water while it travels.
+    const bool turtle = mob.type().path() == "turtle";
+    const mobMisc::State* held = turtle ? mobMisc::peek(mob) : nullptr;
+    const bool travelling = held != nullptr && held->turtleTravel.has_value();
+    const bool waterMob = amphibian || turtle || isGuardian(mob) || isFish(mob) || nautiluses::isNautilus(mob.type());
+    const auto overSomething = [&world, &pos] {
+        const std::optional<std::int32_t> below = world.blockState(pos[0], pos[1] - 1, pos[2]);
+        return below.has_value() && !reg::blocks::isAir(*below);
+    };
     if (!world.blockState(pos[0], pos[1], pos[2]).has_value() || (restrict && !withinHome(mob, pos)) ||
-        !(waterMob ? stableInWater(world, pos) : stable(world, pos)) ||
+        !(travelling                    ? pathAt(world, pos) == "water"
+          : amphibian || turtle || frog ? overSomething()
+          : waterMob                    ? stableInWater(world, pos)
+                                        : stable(world, pos)) ||
         (checkMalus && hasMalus(world, pos, waterMob))) {
         return std::nullopt;
     }

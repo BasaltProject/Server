@@ -7,8 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
-#include <set>
 #include <string_view>
 #include <unordered_map>
 
@@ -171,6 +171,14 @@ struct Neighbours {
     }
     return found;
 }
+
+struct OpenKey {
+    float f;
+    std::uint32_t order;
+    std::int64_t key;
+
+    bool operator>(const OpenKey& other) const { return f != other.f ? f > other.f : order > other.order; }
+};
 
 struct SearchEntry {
     std::int64_t key = 0;
@@ -338,7 +346,9 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
         return std::sqrt((dx * dx) + (dy * dy) + (dz * dz));
     };
     const auto unpack = [](std::int64_t key) { return Position{unpackX(key), unpackY(key), unpackZ(key)}; };
-    std::unordered_map<std::int64_t, Node> nodes;
+    // Kept per thread so that a search reuses the buckets of the one before.
+    thread_local std::unordered_map<std::int64_t, Node> nodes;
+    nodes.clear();
     std::vector<Best> best(targets.size());
     // parity: `getBestH`, which also remembers the node nearest each target.
     const auto bestH = [&](std::int64_t key) {
@@ -357,32 +367,35 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
     const Position from{fromX, fromY, fromZ};
     const std::int64_t start = pack(fromX, fromY, fromZ);
 
-    // The open set picks the lowest `f` and, among equals, whichever was queued first: a sorted set of (f, order).
-    struct OpenKey {
-        float f;
-        std::uint32_t order;
-        std::int64_t key;
-
-        bool operator<(const OpenKey& other) const { return f != other.f ? f < other.f : order < other.order; }
+    // The open heap picks the lowest `f` and, among equals, whichever was queued first; a reordered entry goes stale.
+    thread_local std::vector<OpenKey> open;
+    open.clear();
+    const auto push = [](float f, std::uint32_t order, std::int64_t key) {
+        open.push_back({f, order, key});
+        std::ranges::push_heap(open, std::greater<>{});
     };
-
-    std::set<OpenKey> open;
     std::uint32_t queued = 0;
     {
         Node& first = nodes[start];
         first.f = bestH(start);
         first.open = true;
         first.order = queued++;
-        open.insert({first.f, first.order, start});
+        push(first.f, first.order, start);
     }
     std::int32_t count = 0;
     bool anyReached = false;
     while (!open.empty()) {
+        std::ranges::pop_heap(open, std::greater<>{});
+        const OpenKey top = open.back();
+        open.pop_back();
+        const Node& queuedNode = nodes[top.key];
+        if (queuedNode.closed || queuedNode.f != top.f) {
+            continue;
+        }
         if (++count >= options.maxVisited) {
             break;
         }
-        const std::int64_t current = open.begin()->key;
-        open.erase(open.begin());
+        const std::int64_t current = top.key;
         Node& node = nodes[current];
         node.closed = true;
         node.open = false;
@@ -421,9 +434,7 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
                 continue;
             }
             Node& entry = nodes[next];
-            if (inOpen) {
-                open.erase({entry.f, entry.order, next});
-            } else {
+            if (!inOpen) {
                 entry.order = queued++;
                 entry.open = true;
             }
@@ -431,7 +442,7 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
             entry.g = tentative;
             entry.walked = nextWalked;
             entry.f = tentative + (bestH(next) * static_cast<float>(kHeuristicWeight));
-            open.insert({entry.f, entry.order, next});
+            push(entry.f, entry.order, next);
         }
     }
     const auto build = [&](std::size_t index) {

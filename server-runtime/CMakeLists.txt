@@ -763,6 +763,7 @@ basalt_module(server-runtime-core
         src/MobActionPluginMore.cpp
         src/MobActionSulfurCube.cpp
         src/entity/ai/TurtleGoals.cpp
+        src/entity/ai/TurtleMoveControl.cpp
         src/entity/SulfurCubes.cpp
         src/MobActionShearing.cpp
         src/plugins/MobMoreOps.cpp
@@ -809,6 +810,7 @@ basalt_module(server-runtime-core
         src/entity/ai/DolphinGoals.cpp
         src/entity/ai/DolphinItemGoals.cpp
         src/entity/ai/CatGoals.cpp
+        src/entity/ai/RabbitMoveControl.cpp
         src/entity/ai/CopperGolemGoals.cpp
         src/entity/ai/BeeGoals.cpp
         src/entity/ai/BeeNavigation.cpp

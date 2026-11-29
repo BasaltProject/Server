@@ -26,7 +26,7 @@ bool moveTo(world::WorldState& world, ServerEntity& mob, double x, double y, dou
 
 /// The nodes `PathNavigation.createPath` would walk, empty when there is none; nothing starts moving.
 [[nodiscard]] std::vector<std::array<std::int32_t, 3>> findPath(world::WorldState& world, ServerEntity& mob, double x,
-                                                                double y, double z);
+                                                                double y, double z, std::int32_t reachRange = 1);
 
 [[nodiscard]] bool isDone(const ServerEntity& mob);
 
@@ -58,6 +58,12 @@ void strafe(ServerEntity& mob, double strafe, double forward, double speedModifi
 void stop(ServerEntity& mob);
 
 void tick(world::WorldState& world, ServerEntity& mob, double speed);
+
+/// parity: `RabbitMoveControl` with `RabbitJumpControl`, which only gets anywhere by hopping.
+void tickRabbit(world::WorldState& world, ServerEntity& mob, double speed);
+
+/// parity: `Turtle.TurtleMoveControl.tick` with the travel it drives.
+void tickTurtle(world::WorldState& world, ServerEntity& mob, double speed);
 
 /// parity: `SmoothSwimmingMoveControl.tick` with the travel it drives.
 void tickSwimming(world::WorldState& world, ServerEntity& mob, double speed);

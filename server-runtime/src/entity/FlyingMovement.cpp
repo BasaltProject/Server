@@ -107,6 +107,17 @@ void flyingControl(world::WorldState& world, ServerEntity& mob, float maxTurn, b
     } else if (!hovers) {
         mob.noGravity = false;
     }
+    // parity: `Allay.travel` is `travelFlying` at its own speed, the others travel through the air like any mob.
+    if (mob.type().path() == "allay") {
+        livingMovement::travelFlying(world, mob, input, static_cast<float>(speed), submersionOf(world, mob));
+        return;
+    }
+    if (submersionOf(world, mob) == world::Submersion::Water) {
+        // parity: `LivingEntity.travelInWater`, drag on every axis and a sixteenth of the gravity.
+        livingMovement::travelFlying(world, mob, input, static_cast<float>(speed), world::Submersion::Water);
+        mob.velocityY -= mob.noGravity ? 0.0 : kGravity / 16.0;
+        return;
+    }
     livingMovement::travelAir(world, mob, input, speed, mob.noGravity ? 0.0 : kGravity, omnidirectional);
 }
 
@@ -236,7 +247,7 @@ Control controlOf(const wire::common::Identifier& type) {
     if (path == "wither" || path == "parrot" || path == "bee" || path == "allay") {
         return Control::Flying;
     }
-    if (path == "ghast") {
+    if (path == "ghast" || path == "happy_ghast") {
         return Control::Ghast;
     }
     if (path == "vex") {
@@ -258,6 +269,20 @@ bool ghastCanReach(world::WorldState& world, const ServerEntity& mob, double dx,
     const entityCollision::BlockAt blockAt = [&world](std::int32_t x, std::int32_t y, std::int32_t z) {
         return world.blockState(x, y, z);
     };
+    // parity: `GhastMoveControl.canReach`, a careful one keeps a block of air around where it goes.
+    if (mob.type().path() == "happy_ghast" && mob.age >= 0) {
+        for (std::int32_t y = mth::floor(to.minY - 1.0); y <= mth::floor(to.maxY + 1.0); ++y) {
+            for (std::int32_t z = mth::floor(to.minZ - 1.0); z <= mth::floor(to.maxZ + 1.0); ++z) {
+                for (std::int32_t x = mth::floor(to.minX - 1.0); x <= mth::floor(to.maxX + 1.0); ++x) {
+                    const std::optional<std::int32_t> state = world.blockState(x, y, z);
+                    if (state.has_value() && (!registry::blockShapes::isEmptyShape(*state) ||
+                                              world::fluids::of(*state) != world::Submersion::None)) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
     const double halfX = ((from.maxX - from.minX) * 0.5) - 1.0E-7;
     const double halfY = ((from.maxY - from.minY) * 0.5) - 1.0E-7;
     const double halfZ = ((from.maxZ - from.minZ) * 0.5) - 1.0E-7;
@@ -328,9 +353,8 @@ void tick(world::WorldState& world, ServerEntity& entity, random::RandomSource& 
 namespace flyers {
 namespace {
 
-constexpr auto kFlying =
-    std::to_array<std::string_view>({"ghast", "happy_ghast", "ghastling", "phantom", "vex", "bat", "allay", "wither",
-                                     "ender_dragon", "breeze", "parrot", "bee"});
+constexpr auto kFlying = std::to_array<std::string_view>(
+    {"ghast", "happy_ghast", "ghastling", "phantom", "vex", "bat", "allay", "wither", "ender_dragon", "parrot", "bee"});
 
 } // namespace
 

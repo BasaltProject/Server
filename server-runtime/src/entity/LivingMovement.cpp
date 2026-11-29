@@ -174,7 +174,11 @@ void travel(world::WorldState& world, ServerEntity& entity, double forward, doub
     const Aabb box = Aabb::of(entity.x, entity.y, entity.z, entity.width(), entity.height());
     const std::array<double, 3> moved = entityCollision::collideWithStep(
         blocksOf(world), box, entity.velocityX, entity.velocityY, entity.velocityZ,
-        entity.tuning != nullptr ? entity.attributeWithModifiers("minecraft:step_height") : kStepHeight,
+        // parity: `Frog`, `Axolotl` and `Turtle` step a whole block and never jump on a walk.
+        entity.tuning != nullptr || entity.type().path() == "frog" || entity.type().path() == "axolotl" ||
+                entity.type().path() == "turtle"
+            ? entity.attributeWithModifiers("minecraft:step_height")
+            : kStepHeight,
         entity.onGround);
     entity.x += moved[0];
     entity.y += moved[1];

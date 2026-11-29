@@ -20,6 +20,13 @@ struct State {
     std::int32_t polarWarning = 0;
     bool striderCold = false;
     bool turtleLaying = false;
+    /// parity: `RandomStrollGoal.trigger`.
+    bool strollTriggered = false;
+    float turtleSpeed = 0.0F;
+    bool pandaScared = false;
+    std::int32_t pandaRoll = 0;
+    double pandaRollX = 0.0;
+    double pandaRollZ = 0.0;
     bool turtleGoingHome = false;
     bool partyParrot = false;
     std::optional<std::array<std::int32_t, 3>> parrotJukebox;
@@ -41,6 +48,11 @@ struct State {
     std::int32_t turtleLayCounter = 0;
     bool traderNoPotion = false;
     bool traderNoMilk = false;
+    std::int32_t rabbitDelay = 0;
+    std::int32_t rabbitHop = 0;
+    bool rabbitWasOnGround = false;
+    /// A hop the clients have not been told of yet.
+    bool rabbitHopped = false;
 };
 
 using Lookup = std::function<ServerEntity*(std::int32_t entityId)>;

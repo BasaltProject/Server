@@ -1,16 +1,19 @@
 #include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
+#include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/entity/BlockRay.hpp>
 #include <basalt/server/runtime/entity/CreakingNavigation.hpp>
 #include <basalt/server/runtime/entity/FlyingMovement.hpp>
 #include <basalt/server/runtime/entity/FlyingPathFinder.hpp>
 #include <basalt/server/runtime/entity/LivingMovement.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
+#include <basalt/server/runtime/entity/Nautiluses.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/SwimPath.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
 #include <algorithm>
@@ -27,10 +30,40 @@ constexpr double kDegrees = 180.0 / std::numbers::pi;
 
 [[nodiscard]] std::int32_t blockOf(double coordinate) { return static_cast<std::int32_t>(std::floor(coordinate)); }
 
+[[nodiscard]] bool inLiquid(world::WorldState& world, const ServerEntity& mob) {
+    const std::optional<std::int32_t> state = world.blockState(blockOf(mob.x), blockOf(mob.y), blockOf(mob.z));
+    return state.has_value() && (reg::blockFluids::hasWaterFluid(*state) || inWater(world, mob) ||
+                                 world::fluids::of(*state) == world::Submersion::Lava);
+}
+
+/// parity: `GroundPathNavigation.findSurfacePosition`: down to the ground from the air, up out of a solid block.
+[[nodiscard]] std::array<std::int32_t, 3> surfaceTarget(world::WorldState& world, std::array<std::int32_t, 3> pos) {
+    constexpr std::int32_t kScan = 64;
+    const auto air = [&](std::int32_t y) {
+        const std::optional<std::int32_t> state = world.blockState(pos[0], y, pos[2]);
+        return state.has_value() && reg::blocks::isAir(*state);
+    };
+    if (air(pos[1])) {
+        for (std::int32_t y = pos[1] - 1; y >= pos[1] - kScan; --y) {
+            if (!air(y)) {
+                return {pos[0], y + 1, pos[2]};
+            }
+        }
+    }
+    for (std::int32_t step = 0; step < kScan; ++step) {
+        const std::optional<std::int32_t> state = world.blockState(pos[0], pos[1], pos[2]);
+        if (!state.has_value() || !reg::blockShapes::isSolidState(*state)) {
+            break;
+        }
+        ++pos[1];
+    }
+    return pos;
+}
+
 [[nodiscard]] std::optional<std::vector<std::array<std::int32_t, 3>>>
-pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, double z) {
+pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, double z, std::int32_t reachRange = 1) {
     // parity: `AmphibiousPathNavigation`.
-    if (const std::string_view path = mob.type().path(); path == "frog" || path == "axolotl") {
+    if (const std::string_view path = mob.type().path(); path == "frog" || path == "axolotl" || path == "turtle") {
         const double range = mob.attributeWithModifiers("minecraft:follow_range");
         const std::array<std::int32_t, 3> start =
             pathFinder::amphibiousStartOf(world, mob.x, mob.y, mob.z, mob.width(), mob.onGround, inWater(world, mob));
@@ -46,14 +79,14 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         }
         return route->nodes;
     }
-    if (swimsSmoothly(mob)) {
+    if (swimsSmoothly(mob) && !nautiluses::isNautilus(mob.type())) {
         // parity: `SwimNodeEvaluator.getStart`, the floor of the box's corner half a block up.
         const double half = mob.width() / 2.0;
         return swimPath::find(world, {blockOf(mob.x - half), blockOf(mob.y + 0.5), blockOf(mob.z - half)},
                               {blockOf(x), blockOf(y), blockOf(z)}, true);
     }
     // parity: `WaterBoundPathNavigation` over `SwimNodeEvaluator(false)`, water only and no breaching.
-    if (isFish(mob) || isGuardian(mob)) {
+    if (isFish(mob) || isGuardian(mob) || nautiluses::isNautilus(mob.type())) {
         const double half = mob.width() / 2.0;
         return swimPath::find(world, {blockOf(mob.x - half), blockOf(mob.y + 0.5), blockOf(mob.z - half)},
                               {blockOf(x), blockOf(y), blockOf(z)}, false);
@@ -94,23 +127,27 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         mob.navigationOpensDoors.value_or(kind == "villager" || kind == "copper_golem" || breaksDoors) &&
         mob.navigationPassesDoors.value_or(true);
     const bool floats = mob.navigationFloats.value_or(false);
-    if (opensDoors || floats) {
-        const double range = mob.attributeWithModifiers("minecraft:follow_range");
-        const std::array<std::int32_t, 3> start = pathFinder::startOf(world, mob.x, mob.y, mob.z, mob.onGround);
-        const std::array<std::array<std::int32_t, 3>, 1> targets{{{blockOf(x), blockOf(y), blockOf(z)}}};
-        const std::optional<pathFinder::Route> route =
-            pathFinder::findRoute(world, start[0], start[1], start[2], targets,
-                                  pathFinder::RouteOptions{.accuracy = 1,
-                                                           .maxPathLength = static_cast<float>(range),
-                                                           .maxVisited = static_cast<std::int32_t>(range * 16.0),
-                                                           .openDoors = opensDoors,
-                                                           .floats = floats});
-        if (!route.has_value()) {
-            return std::nullopt;
-        }
-        return route->nodes;
+    // parity: `GroundPathNavigation.canUpdatePath`, no new path in mid air.
+    if (!mob.onGround && !mob.vehicleId.has_value() && !inLiquid(world, mob)) {
+        return std::nullopt;
     }
-    return pathFinder::find(world, blockOf(mob.x), blockOf(mob.y), blockOf(mob.z), blockOf(x), blockOf(y), blockOf(z));
+    // parity: `PathNavigation.getMaxPathLength` and the sixteen visited nodes per block of it.
+    constexpr double kRequiredPathLength = 16.0;
+    const double range = std::max(mob.attributeWithModifiers("minecraft:follow_range"), kRequiredPathLength);
+    const std::array<std::int32_t, 3> start = pathFinder::startOf(world, mob.x, mob.y, mob.z, mob.onGround);
+    const std::array<std::array<std::int32_t, 3>, 1> targets{
+        {surfaceTarget(world, {blockOf(x), blockOf(y), blockOf(z)})}};
+    const std::optional<pathFinder::Route> route =
+        pathFinder::findRoute(world, start[0], start[1], start[2], targets,
+                              pathFinder::RouteOptions{.accuracy = reachRange,
+                                                       .maxPathLength = static_cast<float>(range),
+                                                       .maxVisited = static_cast<std::int32_t>(range * 16.0),
+                                                       .openDoors = opensDoors,
+                                                       .floats = floats});
+    if (!route.has_value() || route->nodes.empty()) {
+        return std::nullopt;
+    }
+    return route->nodes;
 }
 
 } // namespace
@@ -156,7 +193,7 @@ bool moveTo(world::WorldState& world, ServerEntity& mob, double x, double y, dou
     if (mob.creaking != nullptr) {
         return creakingNavigation::moveTo(world, mob, x, y, z, reachRange, speedModifier);
     }
-    std::optional<std::vector<std::array<std::int32_t, 3>>> path = pathFor(world, mob, x, y, z);
+    std::optional<std::vector<std::array<std::int32_t, 3>>> path = pathFor(world, mob, x, y, z, reachRange);
     if (!path.has_value() || path->empty()) {
         return false;
     }
@@ -169,8 +206,8 @@ bool canReach(world::WorldState& world, ServerEntity& mob, double x, double y, d
 }
 
 std::vector<std::array<std::int32_t, 3>> findPath(world::WorldState& world, ServerEntity& mob, double x, double y,
-                                                  double z) {
-    std::optional<std::vector<std::array<std::int32_t, 3>>> path = pathFor(world, mob, x, y, z);
+                                                  double z, std::int32_t reachRange) {
+    std::optional<std::vector<std::array<std::int32_t, 3>>> path = pathFor(world, mob, x, y, z, reachRange);
     return path.has_value() ? std::move(*path) : std::vector<std::array<std::int32_t, 3>>{};
 }
 
@@ -193,10 +230,16 @@ namespace {
 
 /// parity: `PathNavigation` temp mob position, `WaterBoundPathNavigation` measures from the box centre.
 [[nodiscard]] bool usesWaterNavigation(const ServerEntity& mob) {
-    return isFish(mob) || isGuardian(mob) || mob.type().path() == "dolphin";
+    return isFish(mob) || isGuardian(mob) || mob.type().path() == "dolphin" || nautiluses::isNautilus(mob.type());
 }
 
-/// parity: `PathNavigation.shouldTargetNextNodeInDirection`, with `WaterBoundPathNavigation.canMoveDirectly`.
+/// parity: `AmphibiousPathNavigation`, which measures from the box centre too.
+[[nodiscard]] bool usesAmphibiousNavigation(const ServerEntity& mob) {
+    const std::string_view path = mob.type().path();
+    return path == "frog" || path == "axolotl" || path == "turtle";
+}
+
+/// parity: `PathNavigation.shouldTargetNextNodeInDirection` and both water `canMoveDirectly`.
 [[nodiscard]] bool shouldTargetNextNode(world::WorldState& world, const ServerEntity& mob,
                                         const std::array<double, 3>& position) {
     const auto next = static_cast<std::size_t>(mob.pathIndex) + 1;
@@ -212,7 +255,7 @@ namespace {
     if (toCurrent >= 4.0) {
         return false;
     }
-    if (usesWaterNavigation(mob)) {
+    if (usesWaterNavigation(mob) || (usesAmphibiousNavigation(mob) && inWater(world, mob))) {
         // parity: `getNextEntityPos`, then `isClearForMovementBetween` with the collision shapes only.
         const double offset = static_cast<double>(static_cast<std::int32_t>(mob.width() + 1.0)) * 0.5;
         const entity::blockRay::ClipViewer viewer{.feetY = mob.y};
@@ -293,12 +336,14 @@ void tick(world::WorldState& world, ServerEntity& mob) {
     // parity: `followThePath`: one node a tick at most, then the stuck check.
     const double range = waypointRange(mob);
     // parity: `WaterBoundPathNavigation.getMaxVerticalDistanceToWaypoint`.
-    const double vertical = swimsSmoothly(mob) || isFish(mob) || isGuardian(mob) ? 0.5 : 1.0;
+    const bool amphibious = usesAmphibiousNavigation(mob);
+    const double vertical = (swimsSmoothly(mob) && !amphibious) || isFish(mob) || isGuardian(mob) ? 0.5 : 1.0;
     const std::array<std::int32_t, 3>& current = (*mob.path)[static_cast<std::size_t>(mob.pathIndex)];
     const bool close = std::abs(mob.x - (current[0] + 0.5)) < range && std::abs(mob.z - (current[2] + 0.5)) < range &&
                        std::abs(mob.y - current[1]) < vertical;
-    // parity: `getTempMobPos`, the box centre for `WaterBoundPathNavigation`, the feet otherwise.
-    const std::array<double, 3> mobPos{mob.x, usesWaterNavigation(mob) ? mob.y + (mob.height() * 0.5) : mob.y, mob.z};
+    // parity: `PathNavigation.getTempMobPos`, the box centre in water and amphibious ones, else the feet.
+    const bool centred = amphibious || usesWaterNavigation(mob);
+    const std::array<double, 3> mobPos{mob.x, centred ? mob.y + (mob.height() * 0.5) : mob.y, mob.z};
     if (close || (canCutCorner(world, current) && shouldTargetNextNode(world, mob, mobPos))) {
         mob.pathIndex++;
     }
@@ -454,7 +499,12 @@ float rotlerp(float from, float to, float max) {
 }
 
 void tick(world::WorldState& world, ServerEntity& mob, double speed) {
-    if (swimsSmoothly(mob)) {
+    if (mob.type().path() == "turtle") {
+        tickTurtle(world, mob, speed);
+        return;
+    }
+    // parity: `Frog` and `Axolotl` keep their swimming `MoveControl` on land, which slows them down.
+    if (swimsSmoothly(mob) || mob.type().path() == "frog" || mob.type().path() == "axolotl") {
         tickSwimming(world, mob, speed);
         return;
     }
@@ -484,6 +534,10 @@ void tick(world::WorldState& world, ServerEntity& mob, double speed) {
         mob.moving = false;
         return;
     }
+    if (mob.type().path() == "rabbit") {
+        tickRabbit(world, mob, speed);
+        return;
+    }
     if (mob.movingForward) {
         mob.movingForward = false;
         const double ahead = speed * mob.moveSpeed;
@@ -494,7 +548,8 @@ void tick(world::WorldState& world, ServerEntity& mob, double speed) {
         // parity: `MoveControl.Operation.STRAFE`, `travel` on the raw strafe inputs at its speed.
         mob.strafing = false;
         const double amount = speed * mob.moveSpeed;
-        livingMovement::travel(world, mob, mob.strafeForward * amount, mob.strafeRight * amount, amount);
+        mob.aiSpeed = static_cast<float>(amount);
+        livingMovement::travel(world, mob, mob.strafeForward, mob.strafeRight, amount);
         return;
     }
     if (!mob.moving) {
@@ -524,14 +579,16 @@ void tick(world::WorldState& world, ServerEntity& mob, double speed) {
 }
 
 void tickSwimming(world::WorldState& world, ServerEntity& mob, double speed) {
-    // parity: `SmoothSwimmingMoveControl(mob, 85, 10, 0.02F, 0.1F, true)`, the dolphin's.
+    // parity: `SmoothSwimmingMoveControl(85, 10, 0.02, 0.1, true)`; axolotl `0.1, 0.5, false`, nautilus `0.011, 0`.
     constexpr float kMaxTurnX = 85.0F;
     constexpr float kMaxTurnY = 10.0F;
-    constexpr float kInWater = 0.02F;
-    constexpr float kOutOfWater = 0.1F;
+    const bool axolotl = mob.type().path() == "axolotl";
+    const bool nautilus = nautiluses::isNautilus(mob.type());
+    const float kInWater = axolotl ? 0.1F : nautilus ? 0.011F : 0.02F;
+    const float kOutOfWater = axolotl ? 0.5F : nautilus ? 0.0F : 0.1F;
     constexpr double kLift = 0.005;
     const bool wet = inWater(world, mob);
-    if (wet) {
+    if (wet && !axolotl) {
         mob.velocityY += kLift;
     }
     double forward = 0.0;
@@ -574,7 +631,9 @@ void tickSwimming(world::WorldState& world, ServerEntity& mob, double speed) {
     mob.swimForward = forward;
     mob.swimUp = up;
     if (wet) {
-        livingMovement::travelSwimming(world, mob, forward, up, input, !mob.targetId.has_value());
+        // parity: `travelInWater` sinks dolphins and fish, not `Frog`, `Axolotl` or `AbstractNautilus`.
+        const bool floats = axolotl || nautilus || mob.type().path() == "frog";
+        livingMovement::travelSwimming(world, mob, forward, up, input, !floats && !mob.targetId.has_value());
     } else {
         livingMovement::travel(world, mob, forward, 0.0, input);
     }
@@ -657,7 +716,9 @@ void tickSwimming(ServerEntity& mob) {
 
 } // namespace lookControl
 
-bool swimsSmoothly(const ServerEntity& mob) { return mob.type().path() == "dolphin" || mob.smoothSwimming; }
+bool swimsSmoothly(const ServerEntity& mob) {
+    return mob.type().path() == "dolphin" || nautiluses::isNautilus(mob.type()) || mob.smoothSwimming;
+}
 
 bool isFish(const ServerEntity& mob) {
     const std::string_view path = mob.type().path();
