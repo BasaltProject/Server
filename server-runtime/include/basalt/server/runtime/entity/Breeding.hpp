@@ -6,7 +6,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <vector>
 
 namespace basalt::server::runtime::entity {
 
@@ -54,7 +53,7 @@ void feedBaby(ServerEntity& animal);
 [[nodiscard]] bool canMate(const ServerEntity& animal, const ServerEntity& other);
 
 /// parity: `Animal.aiStep`.
-[[nodiscard]] ServerEntity* tick(ServerEntity& animal, const std::vector<ServerEntity*>& nearby);
+void tick(ServerEntity& animal);
 
 /// parity: `spawnChildFromBreeding`: both parents come out of love and on cooldown.
 void afterBreeding(ServerEntity& animal, ServerEntity& partner);

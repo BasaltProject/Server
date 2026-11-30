@@ -11,6 +11,7 @@ namespace foxFlags {
 inline constexpr std::uint8_t kCrouching = 4;
 inline constexpr std::uint8_t kInterested = 8;
 inline constexpr std::uint8_t kPouncing = 16;
+inline constexpr std::uint8_t kDefending = 128;
 } // namespace foxFlags
 
 /// parity: `Fox.StalkPreyGoal`.

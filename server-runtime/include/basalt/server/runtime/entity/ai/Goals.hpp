@@ -135,6 +135,8 @@ public:
 
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
 
+    [[nodiscard]] bool panics() const override { return true; }
+
     [[nodiscard]] bool canUse(MobContext& mob) override;
 
     [[nodiscard]] bool canContinueToUse(MobContext& mob) override;

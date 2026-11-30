@@ -388,9 +388,13 @@ void FoxDefendTrustedGoal::start(MobContext& mob) {
     mob.mob.targetId = mob.mob.ownerHurtBy;
     mob.mob.ownerHurtBy.reset();
     mob.mob.sleeping = false;
+    setFlags(mob, foxFlags::kDefending, true);
     mob.actions.mobSound(mob.mob, "entity.fox.aggro");
 }
 
-void FoxDefendTrustedGoal::stop(MobContext& mob) { mob.mob.targetId.reset(); }
+void FoxDefendTrustedGoal::stop(MobContext& mob) {
+    setFlags(mob, foxFlags::kDefending, false);
+    mob.mob.targetId.reset();
+}
 
 } // namespace basalt::server::runtime::entity::ai

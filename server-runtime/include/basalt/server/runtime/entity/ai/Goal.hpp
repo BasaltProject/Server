@@ -33,6 +33,8 @@ public:
 
     [[nodiscard]] virtual bool requiresUpdateEveryTick() const { return false; }
 
+    [[nodiscard]] virtual bool panics() const { return false; }
+
     virtual void start(MobContext& /*mob*/) {}
 
     virtual void stop(MobContext& /*mob*/) {}

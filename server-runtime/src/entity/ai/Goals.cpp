@@ -3,7 +3,6 @@
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/config/MobsConfig.hpp>
-#include <basalt/server/runtime/entity/Breeding.hpp>
 #include <basalt/server/runtime/entity/FoxTrust.hpp>
 #include <basalt/server/runtime/entity/LivingMovement.hpp>
 #include <basalt/server/runtime/entity/MobBrain.hpp>
@@ -225,126 +224,6 @@ void TemptGoal::tick(MobContext& mob) {
     } else {
         static_cast<void>(navigation::moveTo(mob.world, mob.mob, holder->x, holder->y, holder->z, speedModifier_));
     }
-}
-
-BreedGoal::BreedGoal(double speedModifier) : speedModifier_(speedModifier) {}
-
-bool BreedGoal::canUse(MobContext& mob) {
-    if (mob.mob.loveTicks <= 0) {
-        return false;
-    }
-    partner_ = nullptr;
-    double bestDistance = 0.0;
-    for (ServerEntity* candidate : mob.entities) {
-        if (candidate == nullptr || !breeding::canMate(mob.mob, *candidate)) {
-            continue;
-        }
-        const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
-        if (partner_ == nullptr || distance < bestDistance) {
-            partner_ = candidate;
-            bestDistance = distance;
-        }
-    }
-    return partner_ != nullptr && (mob.mob.type().path() != "panda" || pandaHasBamboo(mob));
-}
-
-/// parity: `PandaBreedGoal.canUse`: no young without bamboo within seven blocks, level or two above.
-bool BreedGoal::pandaHasBamboo(MobContext& mob) {
-    constexpr std::int32_t kReach = 7;
-    constexpr std::int32_t kUnhappy = 32;
-    constexpr std::int32_t kSulk = 600;
-    if (mob.mob.pandaUnhappy > 0) {
-        return false;
-    }
-    for (std::int32_t y = 0; y < 3; ++y) {
-        for (std::int32_t x = -kReach; x <= kReach; ++x) {
-            for (std::int32_t z = -kReach; z <= kReach; ++z) {
-                if (blockPathAt(mob.world, blockOf(mob.mob.x) + x, blockOf(mob.mob.y) + y, blockOf(mob.mob.z) + z) ==
-                    "bamboo") {
-                    return true;
-                }
-            }
-        }
-    }
-    if (sulkOver_ <= mob.mob.tickCount) {
-        mob.mob.pandaUnhappy = kUnhappy;
-        sulkOver_ = mob.mob.tickCount + kSulk;
-    }
-    return false;
-}
-
-bool BreedGoal::canContinueToUse(MobContext& mob) {
-    return partner_ != nullptr && !partner_->removed && mob.mob.loveTicks > 0 && partner_->loveTicks > 0;
-}
-
-void BreedGoal::start(MobContext& /*mob*/) { loveTime_ = 0; }
-
-void BreedGoal::stop(MobContext& mob) {
-    partner_ = nullptr;
-    loveTime_ = 0;
-    navigation::stop(mob.mob);
-}
-
-void BreedGoal::tick(MobContext& mob) {
-    if (partner_ == nullptr) {
-        return;
-    }
-    lookControl::lookAt(mob.mob, partner_->x, partner_->y + partner_->height() * kEyeShare, partner_->z, 10.0F);
-    static_cast<void>(navigation::moveTo(mob.world, mob.mob, partner_->x, partner_->y, partner_->z, speedModifier_));
-    loveTime_++;
-}
-
-FollowParentGoal::FollowParentGoal(double speedModifier) : speedModifier_(speedModifier) {}
-
-bool FollowParentGoal::canUse(MobContext& mob) {
-    constexpr double kFollowRange = 8.0;
-    if (mob.mob.age >= 0) {
-        return false;
-    }
-    parent_ = nullptr;
-    double bestDistance = kFollowRange * kFollowRange;
-    for (ServerEntity* candidate : mob.entities) {
-        if (candidate == nullptr || candidate == &mob.mob || candidate->type() != mob.mob.type() ||
-            candidate->age < 0 || candidate->removed) {
-            continue;
-        }
-        const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
-        if (distance > bestDistance) {
-            continue;
-        }
-        bestDistance = distance;
-        parent_ = candidate;
-    }
-    return parent_ != nullptr;
-}
-
-bool FollowParentGoal::canContinueToUse(MobContext& mob) {
-    constexpr double kFollowRange = 8.0;
-    constexpr double kStopRange = 3.0;
-    if (parent_ == nullptr || mob.mob.age >= 0 || parent_->removed) {
-        return false;
-    }
-    const double distance = mob.distanceSquaredTo(parent_->x, parent_->y, parent_->z);
-    return distance >= kStopRange * kStopRange && distance <= kFollowRange * kFollowRange;
-}
-
-void FollowParentGoal::start(MobContext& /*mob*/) { repathCooldown_ = 0; }
-
-void FollowParentGoal::stop(MobContext& mob) {
-    parent_ = nullptr;
-    navigation::stop(mob.mob);
-}
-
-void FollowParentGoal::tick(MobContext& mob) {
-    bool gate1 = parent_ == nullptr;
-    if (!gate1) {
-        gate1 = --repathCooldown_ > 0;
-    }
-    if (gate1) {
-        return;
-    }
-    repathCooldown_ = adjustedTickDelay(10);
-    static_cast<void>(navigation::moveTo(mob.world, mob.mob, parent_->x, parent_->y, parent_->z, speedModifier_));
 }
 
 bool EatBlockGoal::canUse(MobContext& mob) {

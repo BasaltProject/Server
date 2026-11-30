@@ -1,7 +1,6 @@
 #include <basalt/server/runtime/config/MobsConfig.hpp>
 #include <basalt/server/runtime/entity/Breeding.hpp>
 #include <basalt/server/runtime/entity/Horses.hpp>
-#include <basalt/server/runtime/entity/MobBrain.hpp>
 #include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/Sniffers.hpp>
@@ -103,6 +102,10 @@ bool canMate(const ServerEntity& animal, const ServerEntity& other) {
         (path == "wolf" || path == "cat") && (!animal.owner.has_value() || !other.owner.has_value())) {
         return false;
     }
+    // parity: `Wolf.canMate`, not with one that is sitting.
+    if (animal.type().path() == "wolf" && other.sittingPose) {
+        return false;
+    }
     // parity: `TurtleBreedGoal.canUse`.
     return animal.entityId() != other.entityId() && animal.type() == other.type() && animal.loveTicks > 0 &&
            other.loveTicks > 0 && !carriesEgg(animal);
@@ -119,7 +122,7 @@ void growUp(ServerEntity& animal) {
     }
 }
 
-ServerEntity* tick(ServerEntity& animal, const std::vector<ServerEntity*>& nearby) {
+void tick(ServerEntity& animal) {
     if (animal.breedCooldown > 0) {
         animal.breedCooldown--;
     }
@@ -127,35 +130,13 @@ ServerEntity* tick(ServerEntity& animal, const std::vector<ServerEntity*>& nearb
     if (animal.age != 0) {
         animal.loveTicks = 0;
         growUp(animal);
-        return nullptr;
+        return;
     }
     if (animal.loveTicks <= 0) {
         animal.courtshipTicks = 0;
-        return nullptr;
+        return;
     }
     animal.loveTicks--;
-
-    ServerEntity* partner = nullptr;
-    double bestDistance = 0.0;
-    for (ServerEntity* candidate : nearby) {
-        if (candidate == nullptr || !canMate(animal, *candidate)) {
-            continue;
-        }
-        const double distance = mobBrain::distanceTo(*candidate, animal.x, animal.y, animal.z);
-        if (partner == nullptr || distance < bestDistance) {
-            partner = candidate;
-            bestDistance = distance;
-        }
-    }
-    if (partner == nullptr || bestDistance > kPartnerRange) {
-        animal.courtshipTicks = 0;
-        return nullptr;
-    }
-    animal.courtshipTicks++;
-    if (animal.courtshipTicks < kCourtshipTicks || bestDistance * bestDistance >= kBreedDistanceSquared) {
-        return nullptr;
-    }
-    return partner;
 }
 
 void afterBreeding(ServerEntity& animal, ServerEntity& partner) {

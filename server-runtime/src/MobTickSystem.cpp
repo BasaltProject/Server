@@ -319,10 +319,7 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
         if (entity.tuning != nullptr) {
             actions_->mobPicksUpLoot(world, entity);
         }
-        ServerEntity* partner = entity::breeding::tick(entity, living);
-        if (partner != nullptr) {
-            actions_->breed(world, entity, *partner);
-        }
+        entity::breeding::tick(entity);
     }
     if ((entity.tickKinds() & entity::kinds::kHorse) != 0) {
         actions_->tickHorse(world, entity, random);

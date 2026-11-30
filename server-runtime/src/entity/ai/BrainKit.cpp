@@ -1,4 +1,5 @@
 #include <basalt/server/runtime/entity/BlockRay.hpp>
+#include <basalt/server/runtime/entity/Breeding.hpp>
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobCombat.hpp>
@@ -381,10 +382,13 @@ void chaseTarget(MobContext& mob, Motion& motion, Look& look, float speed) {
 std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed,
                                      std::int32_t closeEnough) {
     if (mob.mob.loveTicks <= 0 || mob.mob.age != 0) {
+        mob.mob.courtshipTicks = 0;
         return std::nullopt;
     }
     ServerEntity* partner = nullptr;
-    double best = 8.0 * 8.0;
+    // parity: the partner comes from what the brain sees, as far as the follow range.
+    const double reach = mob.mob.attributeWithModifiers("minecraft:follow_range");
+    double best = reach * reach;
     for (ServerEntity* other : mob.entities) {
         if (other == &mob.mob || other->removed || other->dying || other->type() != mob.mob.type() ||
             other->loveTicks <= 0 || other->age != 0) {
@@ -397,11 +401,20 @@ std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look
         }
     }
     if (partner == nullptr) {
+        mob.mob.courtshipTicks = 0;
         return std::nullopt;
     }
     look = Look{.entity = partner->entityId()};
     walkTo(motion, {partner->x, partner->y, partner->z}, speed, closeEnough, partner->entityId());
-    return partner->entityId();
+    const std::int32_t found = partner->entityId();
+    // parity: `AnimalMakeLove`, young sixty to a hundred and nine ticks on, if they are within three blocks then.
+    if (mob.mob.courtshipTicks <= 0) {
+        mob.mob.courtshipTicks = breeding::kCourtshipTicks + mob.random.nextInt(50) + 1;
+    }
+    if (--mob.mob.courtshipTicks == 0 && best < breeding::kBreedDistanceSquared) {
+        mob.actions.breed(mob.mob, *partner);
+    }
+    return found;
 }
 
 bool followAdult(MobContext& mob, Motion& motion, Look& look, std::int32_t minRange, std::int32_t maxRange,
