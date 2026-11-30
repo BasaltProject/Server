@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/Bees.hpp>
 #include <basalt/server/runtime/entity/Breeding.hpp>
 #include <basalt/server/runtime/entity/Camels.hpp>
+#include <basalt/server/runtime/entity/CarriedBlockNbt.hpp>
 #include <basalt/server/runtime/entity/EntityNbt.hpp>
 #include <basalt/server/runtime/entity/FireworkRockets.hpp>
 #include <basalt/server/runtime/entity/Frogs.hpp>
@@ -446,6 +447,9 @@ std::unique_ptr<ServerEntity> decode(const NbtCompound& tag, std::int32_t entity
     if (path == "villager") {
         villager::villagerNbt::read(tag, *entity);
         villagers::readOffers(tag, *entity);
+    }
+    if (path == "enderman") {
+        entity->carriedBlock = carriedBlockNbt::read(tag);
     }
     if (projectiles::kindOf(*type) != nullptr) {
         entity->ownerUuid = uuidIn(tag, "Owner");

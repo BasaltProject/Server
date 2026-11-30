@@ -200,6 +200,9 @@ bool mobPersistence::requiresCustomPersistence(const ServerEntity& entity) {
         return data != nullptr && data->getBoolean("FromBucket");
     }
     if (path == "enderman") {
+        if (entity.carriedBlock.has_value()) {
+            return true;
+        }
         // parity: `BlockState.CODEC`, a bare id for a default state and a compound otherwise.
         const wire::nbt::NbtTag* carried = data == nullptr ? nullptr : data->find("carriedBlockState");
         if (carried == nullptr) {

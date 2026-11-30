@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/Bees.hpp>
 #include <basalt/server/runtime/entity/Breeding.hpp>
 #include <basalt/server/runtime/entity/Camels.hpp>
+#include <basalt/server/runtime/entity/CarriedBlockNbt.hpp>
 #include <basalt/server/runtime/entity/EntityNbt.hpp>
 #include <basalt/server/runtime/entity/FireworkRockets.hpp>
 #include <basalt/server/runtime/entity/Frogs.hpp>
@@ -228,6 +229,9 @@ NbtCompound encode(const ServerEntity& entity) {
     neutralAnger::write(entity, tag);
     if (path == "goat") {
         goats::write(entity, tag);
+    }
+    if (path == "enderman") {
+        carriedBlockNbt::write(tag, entity.carriedBlock);
     }
     if (path == "frog") {
         frogs::write(entity, tag);

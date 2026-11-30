@@ -20,6 +20,22 @@ bool teleportTowards(MobContext& mob, double x, double eyeY, double z);
 
 } // namespace endermanGaze
 
+/// parity: `Enderman.EndermanTakeBlockGoal`.
+class EndermanTakeBlockGoal final : public Goal {
+public:
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void tick(MobContext& mob) override;
+};
+
+/// parity: `Enderman.EndermanLeaveBlockGoal`.
+class EndermanLeaveBlockGoal final : public Goal {
+public:
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void tick(MobContext& mob) override;
+};
+
 /// parity: `Enderman.EndermanLookForPlayerGoal`.
 class EndermanLookForPlayerGoal final : public Goal {
 public:

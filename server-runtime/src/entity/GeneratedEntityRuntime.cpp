@@ -32,7 +32,8 @@
 #include <basalt/server/runtime/registry/VanillaRegistryData.hpp>
 #include <basalt/server/runtime/world/Cushions.hpp>
 #include <basalt/server/runtime/world/EndCrystals.hpp>
-#include <basalt/wire/protocol/ProtocolBuffer.hpp>
+#include <basalt/wire/io/ByteBuffer.hpp>
+#include <basalt/wire/protocol/VarInt.hpp>
 #include <basalt/wire/text/ComponentNbt.hpp>
 
 #include <array>
@@ -125,6 +126,16 @@ std::vector<Entry> RuntimeEntityMetadata::changesFrom(const RuntimeEntityMetadat
         (previous != nullptr || frogTongue->has_value())) {
         entries.push_back(Entry{.index = frogs::kTongueTargetDataIndex,
                                 .value = SetEntityDataPacket::OptionalUnsignedIntValue{*frogTongue}});
+    }
+    if (carriedBlock.has_value() && (previous == nullptr || previous->carriedBlock != carriedBlock) &&
+        (previous != nullptr || *carriedBlock != 0)) {
+        // parity: the sixteenth field, an `OPTIONAL_BLOCK_STATE`.
+        wire::io::ByteBuffer state;
+        wire::protocol::varInt::write(state, *carriedBlock);
+        const std::span<const std::uint8_t> bytes = state.readable();
+        entries.push_back(
+            Entry{.index = 16,
+                  .value = SetEntityDataPacket::RawValue{.serializer = 15, .bytes = {bytes.begin(), bytes.end()}}});
     }
     if (fireworkShotAtAngle.has_value() &&
         (previous == nullptr || previous->fireworkShotAtAngle != fireworkShotAtAngle) &&
@@ -616,6 +627,9 @@ RuntimeEntityMetadata runtimeEntityMetadata(const ServerEntity& entity) {
     }
     if (entity.frog != nullptr) {
         live.frogTongue = entity.frog->tongueTarget;
+    }
+    if (entity.type().path() == "enderman") {
+        live.carriedBlock = entity.carriedBlock.value_or(0);
     }
     if (entity.axolotl != nullptr) {
         live.axolotlPlayingDead = axolotls::playingDead(entity);

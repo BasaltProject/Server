@@ -111,6 +111,8 @@ struct RuntimeEntityMetadata {
     /// parity: `Frog.DATA_TONGUE_TARGET_ID`.
     std::optional<std::optional<std::int32_t>> frogTongue;
     std::optional<bool> fireworkShotAtAngle;
+    /// parity: `Enderman.DATA_CARRY_STATE`, zero for empty hands.
+    std::optional<std::int32_t> carriedBlock;
     /// parity: `Bee.DATA_FLAGS_ID` and `DATA_ANGER_END_TIME`.
     std::optional<std::int8_t> beeFlags;
     std::optional<std::int64_t> beeAngerEnd;

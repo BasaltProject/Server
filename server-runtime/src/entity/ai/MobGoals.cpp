@@ -572,12 +572,13 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
         return true;
     }
     if (path == "enderman") {
-        // parity: minus carrying blocks about, which is its own pair of goals.
         add<FloatGoal>(selector, 0);
         add<EndermanFreezeWhenLookedAtGoal>(selector, 1);
         add<TeleportAwayGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 2, 1.0);
         monsterTail(selector, 1.0, 0.0F);
+        add<EndermanLeaveBlockGoal>(selector, 10);
+        add<EndermanTakeBlockGoal>(selector, 11);
         add<EndermanLookForPlayerGoal>(selector, 1);
         add<HurtByTargetGoal>(selector, 2);
         add<NearestAttackableEntityGoal>(selector, 3, Names{"endermite"});

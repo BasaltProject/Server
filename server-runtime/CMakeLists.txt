@@ -803,6 +803,8 @@ basalt_module(server-runtime-core
         src/entity/ai/SunGoals.cpp
         src/entity/ai/BlockRaidGoals.cpp
         src/entity/ai/DrownedGoals.cpp
+        src/entity/ai/EndermanBlockGoals.cpp
+        src/entity/CarriedBlockNbt.cpp
         src/entity/ai/DrownedMoveControl.cpp
         src/entity/ai/PolarBearGoals.cpp
         src/entity/ai/SwimmerGoalRegistration.cpp
