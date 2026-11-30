@@ -57,9 +57,9 @@ void WanderingTraderWanderGoal::tick(MobContext& mob) {
                                          speedModifier_));
 }
 
-MoveTowardsTraderHomeGoal::MoveTowardsTraderHomeGoal(double speedModifier) : speedModifier_(speedModifier) {}
+MoveTowardsRestrictionGoal::MoveTowardsRestrictionGoal(double speedModifier) : speedModifier_(speedModifier) {}
 
-bool MoveTowardsTraderHomeGoal::canUse(MobContext& mob) {
+bool MoveTowardsRestrictionGoal::canUse(MobContext& mob) {
     constexpr std::int32_t kHomeStep = 16;
     constexpr std::int32_t kHomeHeight = 7;
     constexpr double kHalfPi = static_cast<double>(std::numbers::pi_v<float> / 2.0F);
@@ -80,9 +80,9 @@ bool MoveTowardsTraderHomeGoal::canUse(MobContext& mob) {
     return wanted_.has_value();
 }
 
-bool MoveTowardsTraderHomeGoal::canContinueToUse(MobContext& mob) { return !navigation::isDone(mob.mob); }
+bool MoveTowardsRestrictionGoal::canContinueToUse(MobContext& mob) { return !navigation::isDone(mob.mob); }
 
-void MoveTowardsTraderHomeGoal::start(MobContext& mob) {
+void MoveTowardsRestrictionGoal::start(MobContext& mob) {
     if (!wanted_.has_value()) {
         return;
     }
@@ -90,7 +90,7 @@ void MoveTowardsTraderHomeGoal::start(MobContext& mob) {
         navigation::moveTo(mob.world, mob.mob, (*wanted_)[0], (*wanted_)[1], (*wanted_)[2], speedModifier_));
 }
 
-void MoveTowardsTraderHomeGoal::stop(MobContext& mob) {
+void MoveTowardsRestrictionGoal::stop(MobContext& mob) {
     wanted_.reset();
     navigation::stop(mob.mob);
 }

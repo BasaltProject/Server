@@ -35,12 +35,6 @@ void setFlags(MobContext& mob, std::uint8_t bits, bool on) {
     mob.mob.foxFlags = static_cast<std::uint8_t>(on ? mob.mob.foxFlags | bits : mob.mob.foxFlags & ~bits);
 }
 
-/// parity: `Level.canSeeSky`, read off the motion blocking heightmap.
-[[nodiscard]] bool seesSky(MobContext& mob, std::int32_t x, std::int32_t y, std::int32_t z) {
-    const server::world::Chunk* chunk = mob.world.chunkIfLoaded(x >> 4, z >> 4);
-    return chunk != nullptr && chunk->heightAt(x & 15, z & 15, server::world::HeightmapType::MotionBlocking) <= y;
-}
-
 [[nodiscard]] std::optional<world::DroppedItem> itemNear(MobContext& mob) {
     for (const world::DroppedItem& item : mob.world.nearbyItems(mob.mob.x, mob.mob.y, mob.mob.z, 10.0)) {
         if (item.canBePickedUpByMob() && std::abs(item.x - mob.mob.x) <= 8.4 && std::abs(item.y - mob.mob.y) <= 8.7 &&
@@ -230,7 +224,7 @@ bool FoxShelterGoal::canUse(MobContext& mob) {
             return false;
         }
     }
-    if (!seesSky(mob, blockOf(mob.mob.x), blockOf(mob.mob.y), blockOf(mob.mob.z))) {
+    if (!navigation::seesSky(mob.world, blockOf(mob.mob.x), blockOf(mob.mob.y), blockOf(mob.mob.z))) {
         return false;
     }
     // parity: `FleeSunGoal.getHidePos`, ten random tries for a roofed spot.
@@ -238,7 +232,7 @@ bool FoxShelterGoal::canUse(MobContext& mob) {
         const std::int32_t x = blockOf(mob.mob.x) + mob.random.nextInt(20) - 10;
         const std::int32_t y = blockOf(mob.mob.y) + mob.random.nextInt(6) - 3;
         const std::int32_t z = blockOf(mob.mob.z) + mob.random.nextInt(20) - 10;
-        if (!seesSky(mob, x, y, z) && isPassable(mob.world, x, y, z)) {
+        if (!navigation::seesSky(mob.world, x, y, z) && isPassable(mob.world, x, y, z)) {
             wanted_ = {x + 0.5, static_cast<double>(y), z + 0.5};
             return true;
         }

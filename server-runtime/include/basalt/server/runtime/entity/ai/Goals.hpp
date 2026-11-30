@@ -273,7 +273,8 @@ private:
 /// parity: `AvoidEntityGoal`: a creeper walks away from a cat, a skeleton from a wolf.
 class AvoidEntityGoal final : public Goal {
 public:
-    AvoidEntityGoal(std::set<std::string, std::less<>> avoided, double distance, double walkSpeed, double sprintSpeed);
+    AvoidEntityGoal(std::set<std::string, std::less<>> avoided, double distance, double walkSpeed, double sprintSpeed,
+                    bool worriedPandaOnly = false);
 
     /// parity: `AvoidEntityGoal(Player.class, ...)`, by default anyone but a spectator.
     struct PlayersTag {

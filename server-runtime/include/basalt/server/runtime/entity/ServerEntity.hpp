@@ -572,6 +572,7 @@ public:
         bool delayedRecompute = false;
         std::uint64_t shapeChanges = 0;
         std::optional<std::uint64_t> blockVersion;
+        bool avoidsSun = false;
     };
 
     NavigationWatch navigationWatch;

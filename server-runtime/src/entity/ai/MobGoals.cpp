@@ -22,11 +22,13 @@
 #include <basalt/server/runtime/entity/ai/PandaGoals.hpp>
 #include <basalt/server/runtime/entity/ai/ParrotGoals.hpp>
 #include <basalt/server/runtime/entity/ai/PhantomGoals.hpp>
+#include <basalt/server/runtime/entity/ai/PolarBearGoals.hpp>
 #include <basalt/server/runtime/entity/ai/RaiderGoals.hpp>
 #include <basalt/server/runtime/entity/ai/ShulkerGoals.hpp>
 #include <basalt/server/runtime/entity/ai/SilverfishGoals.hpp>
 #include <basalt/server/runtime/entity/ai/SpecialGoals.hpp>
 #include <basalt/server/runtime/entity/ai/StriderGoals.hpp>
+#include <basalt/server/runtime/entity/ai/SunGoals.hpp>
 #include <basalt/server/runtime/entity/ai/TameGoals.hpp>
 #include <basalt/server/runtime/entity/ai/TargetGoals.hpp>
 #include <basalt/server/runtime/entity/ai/TurtleGoals.hpp>
@@ -245,6 +247,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<HurtByTargetGoal>(selector, 1);
         add<TemptGoal>(selector, 4, 1.0, entity::breeding::foodFor(type));
         add<AvoidEntityGoal>(selector, 6, AvoidEntityGoal::PlayersTag{.worriedPandaOnly = true}, 8.0, 2.0, 2.0);
+        add<AvoidEntityGoal>(selector, 6, monsterNames(), 4.0, 2.0, 2.0, true);
         add<PandaSitGoal>(selector, 7);
         add<PandaLieOnBackGoal>(selector, 8);
         add<PandaSneezeGoal>(selector, 8);
@@ -367,8 +370,10 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
         add<RandomStrollGoal>(selector, 5, 1.0);
         add<LookAtPlayerGoal>(selector, 6, kLookNear);
         add<RandomLookAroundGoal>(selector, 7);
-        add<HurtByTargetGoal>(selector, 1);
+        add<HurtByTargetGoal>(selector, 1, HurtByTargetGoal::CubCalls{});
+        add<PolarBearAttackPlayersGoal>(selector, 2);
         add<AngryAtPlayerGoal>(selector, 3);
+        add<NearestAttackableEntityGoal>(selector, 4, Names{"fox"}, NearestAttackableEntityGoal::GrownOnly{});
         add<ResetUniversalAngerTargetGoal>(selector, 5, false);
         return true;
     }
@@ -392,6 +397,7 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
     }
     if (path == "iron_golem") {
         add<MeleeAttackGoal>(selector, 1, 1.0, true);
+        add<MoveTowardsTargetGoal>(selector, 2, 0.9, 32.0);
         add<LookAtPlayerGoal>(selector, 7, kLookNear);
         add<RandomLookAroundGoal>(selector, 8);
         add<HurtByTargetGoal>(selector, 2);
@@ -579,6 +585,8 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
     static const Names kSkeletons{"skeleton", "stray", "bogged", "parched"};
     if (kSkeletons.contains(path)) {
         // parity: `AbstractSkeleton.reassessWeaponGoal`: the bow goal whenever one is held.
+        add<RestrictSunGoal>(selector, 2);
+        add<FleeSunGoal>(selector, 3, 1.0);
         add<AvoidEntityGoal>(selector, 3, Names{"wolf"}, 6.0, 1.0, 1.2);
         add<BowAttackGoal>(selector, 4, 1.0, kBowRange);
         add<MeleeAttackGoal>(selector, 4, 1.2, false, "bow");
@@ -695,6 +703,7 @@ bool buildFlier(GoalSelector& selector, std::string_view path) {
     // parity: `Blaze.registerGoals`, walking with its own slow fall.
     if (path == "blaze") {
         add<BlazeAttackGoal>(selector, 4);
+        add<MoveTowardsRestrictionGoal>(selector, 5, 1.0);
         add<RandomStrollGoal>(selector, 7, 1.0, RandomStrollGoal::AvoidWater{0.0F});
         add<LookAtPlayerGoal>(selector, 8, kLookFar);
         add<RandomLookAroundGoal>(selector, 8);
@@ -758,7 +767,7 @@ bool buildVillage(GoalSelector& selector, std::string_view path) {
         add<AvoidEntityGoal>(selector, 1, Names{"zoglin"}, 10.0, 0.5, 0.5);
         add<PanicGoal>(selector, 1, 0.5);
         add<WanderingTraderWanderGoal>(selector, 2);
-        add<MoveTowardsTraderHomeGoal>(selector, 4);
+        add<MoveTowardsRestrictionGoal>(selector, 4);
         add<RandomStrollGoal>(selector, 8, 0.35, RandomStrollGoal::AvoidWater{});
         // parity: `InteractGoal`, and the look at any mob after it.
         add<LookAtPlayerGoal>(selector, 9, 3.0, 1.0F);

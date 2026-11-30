@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace basalt::server::runtime::entity::ai {
@@ -63,6 +64,14 @@ public:
                                          std::int32_t randomInterval = kDefaultInterval,
                                          std::int32_t unseenMemory = kUnseenMemory, bool wildOnly = false);
 
+    /// parity: `PolarBear`'s fox hunting, which only a grown one does.
+    struct GrownOnly {};
+
+    NearestAttackableEntityGoal(std::set<std::string, std::less<>> targets, GrownOnly)
+        : NearestAttackableEntityGoal(std::move(targets)) {
+        grownOnly_ = true;
+    }
+
     [[nodiscard]] bool canUse(MobContext& mob) override;
 
     void start(MobContext& mob) override;
@@ -73,6 +82,7 @@ private:
     std::int32_t randomInterval_;
     /// parity: `NonTameRandomTargetGoal`.
     bool wildOnly_;
+    bool grownOnly_ = false;
     std::optional<std::int32_t> found_;
 };
 
@@ -128,6 +138,11 @@ public:
     /// parity: `BeeHurtByOtherGoal.alertOther`.
     void alertOnlyInSight() { alertInSight_ = true; }
 
+    /// parity: `PolarBearHurtByTargetGoal`: a hurt cub calls the grown bears over and takes on nobody.
+    struct CubCalls {};
+
+    explicit HurtByTargetGoal(CubCalls) : HurtByTargetGoal() { cubCalls_ = true; }
+
     [[nodiscard]] bool canUse(MobContext& mob) override;
 
     [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
@@ -139,6 +154,7 @@ private:
     bool alertOthers_;
     Types ignoreAlert_;
     bool alertInSight_ = false;
+    bool cubCalls_ = false;
 };
 
 /// parity: `MeleeAttackGoal`.

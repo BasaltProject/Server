@@ -36,6 +36,9 @@ bool follow(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, c
 
 void stop(ServerEntity& mob);
 
+/// parity: `Level.canSeeSky`, read off the motion blocking heightmap.
+[[nodiscard]] bool seesSky(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
 /// parity: `PathNavigation.canUpdatePath`.
 [[nodiscard]] bool canUpdatePath(world::WorldState& world, const ServerEntity& mob);
 

@@ -41,6 +41,25 @@ private:
     std::array<double, 3> wanted_{};
 };
 
+/// parity: `MoveTowardsTargetGoal`, a step towards a target that is near enough.
+class MoveTowardsTargetGoal final : public Goal {
+public:
+    MoveTowardsTargetGoal(double speedModifier, double within) : speedModifier_(speedModifier), within_(within) {}
+
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+private:
+    double speedModifier_;
+    double within_;
+    std::array<double, 3> wanted_{};
+};
+
 /// parity: `OfferFlowerGoal`, the golem holding a poppy out to a villager.
 class OfferFlowerGoal final : public Goal {
 public:

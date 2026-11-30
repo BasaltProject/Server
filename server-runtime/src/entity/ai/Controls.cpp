@@ -155,7 +155,15 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
     if (!route.has_value() || route->nodes.empty()) {
         return std::nullopt;
     }
-    return route->nodes;
+    std::vector<std::array<std::int32_t, 3>> nodes = route->nodes;
+    // parity: `GroundPathNavigation.trimPath` under `setAvoidSun`, for one that is not in the sun already.
+    if (mob.navigationWatch.avoidsSun &&
+        !navigation::seesSky(world, blockOf(mob.x), blockOf(mob.y + 0.5), blockOf(mob.z))) {
+        const auto lit = std::ranges::find_if(
+            nodes, [&world](const auto& node) { return navigation::seesSky(world, node[0], node[1], node[2]); });
+        nodes.erase(lit, nodes.end());
+    }
+    return nodes;
 }
 
 } // namespace
@@ -293,6 +301,11 @@ namespace {
 }
 
 } // namespace
+
+bool seesSky(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const server::world::Chunk* chunk = world.chunkIfLoaded(x >> 4, z >> 4);
+    return chunk != nullptr && chunk->heightAt(x & 15, z & 15, server::world::HeightmapType::MotionBlocking) <= y;
+}
 
 bool canUpdatePath(world::WorldState& world, const ServerEntity& mob) {
     if (isFish(mob) || isGuardian(mob) || mob.type().path() == "dolphin") {

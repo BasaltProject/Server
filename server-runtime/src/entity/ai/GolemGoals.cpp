@@ -182,4 +182,29 @@ void OfferFlowerGoal::tick(MobContext& mob) {
     }
 }
 
+bool MoveTowardsTargetGoal::canUse(MobContext& mob) {
+    const std::optional<TargetView> target = targetOf(mob);
+    if (!target.has_value() || mob.distanceSquaredTo(target->x, target->y, target->z) > within_ * within_) {
+        return false;
+    }
+    constexpr double kHalfPi = static_cast<double>(std::numbers::pi_v<float> / 2.0F);
+    const std::optional<randomPos::Spot> spot =
+        randomPos::defaultPosTowards(mob.world, mob.mob, mob.random, 16, 7, {target->x, target->y, target->z}, kHalfPi);
+    if (!spot.has_value()) {
+        return false;
+    }
+    wanted_ = *spot;
+    return true;
+}
+
+bool MoveTowardsTargetGoal::canContinueToUse(MobContext& mob) {
+    const std::optional<TargetView> target = targetOf(mob);
+    return !navigation::isDone(mob.mob) && target.has_value() &&
+           mob.distanceSquaredTo(target->x, target->y, target->z) < within_ * within_;
+}
+
+void MoveTowardsTargetGoal::start(MobContext& mob) {
+    static_cast<void>(navigation::moveTo(mob.world, mob.mob, wanted_[0], wanted_[1], wanted_[2], speedModifier_));
+}
+
 } // namespace basalt::server::runtime::entity::ai

@@ -213,8 +213,9 @@ void EatBlockGoal::tick(MobContext& mob) {
 }
 
 AvoidEntityGoal::AvoidEntityGoal(std::set<std::string, std::less<>> avoided, double distance, double walkSpeed,
-                                 double sprintSpeed)
+                                 double sprintSpeed, bool worriedPandaOnly)
     : avoided_(std::move(avoided)), distance_(distance), walkSpeed_(walkSpeed), sprintSpeed_(sprintSpeed) {
+    playerRules_.worriedPandaOnly = worriedPandaOnly;
     for (const std::string& name : avoided_) {
         key_ += name;
         key_ += ',';

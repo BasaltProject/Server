@@ -30,10 +30,10 @@ private:
     double speedModifier_;
 };
 
-/// parity: `MoveTowardsRestrictionGoal` for the transient sixteen-block home the spawner installs.
-class MoveTowardsTraderHomeGoal final : public Goal {
+/// parity: `MoveTowardsRestrictionGoal`.
+class MoveTowardsRestrictionGoal final : public Goal {
 public:
-    explicit MoveTowardsTraderHomeGoal(double speedModifier = 0.35);
+    explicit MoveTowardsRestrictionGoal(double speedModifier = 0.35);
 
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
 

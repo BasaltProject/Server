@@ -165,7 +165,7 @@ namespace {
 } // namespace
 
 bool NearestAttackableEntityGoal::canUse(MobContext& mob) {
-    if (wildOnly_ && mob.mob.owner.has_value()) {
+    if ((wildOnly_ && mob.mob.owner.has_value()) || (grownOnly_ && mob.mob.age < 0)) {
         return false;
     }
     if (randomInterval_ > 0 && mob.random.nextInt(reducedTickDelay(randomInterval_)) != 0) {
@@ -356,7 +356,8 @@ void HurtByTargetGoal::start(MobContext& mob) {
     TargetGoal::start(mob);
     mob.mob.targetId = mob.mob.hurtBy;
     mob.mob.hurtBy.reset();
-    if (!alertOthers_ || !mob.mob.targetId.has_value()) {
+    const bool cub = cubCalls_ && mob.mob.age < 0;
+    if ((!alertOthers_ && !cub) || !mob.mob.targetId.has_value()) {
         return;
     }
     // parity: `Mob.hasLineOfSight`, eye to eye within 128 blocks.
@@ -377,7 +378,7 @@ void HurtByTargetGoal::start(MobContext& mob) {
     const double within = followRange(mob);
     for (ServerEntity* other : mob.entities) {
         if (other == &mob.mob || other->removed || other->dying || other->type() != mob.mob.type() ||
-            other->targetId.has_value() || ignoreAlert_.contains(other->type().path())) {
+            other->targetId.has_value() || ignoreAlert_.contains(other->type().path()) || (cub && other->age < 0)) {
             continue;
         }
         if (other->x + (other->width() / 2.0) < mob.mob.x - within ||
@@ -391,6 +392,9 @@ void HurtByTargetGoal::start(MobContext& mob) {
             continue;
         }
         other->targetId = mob.mob.targetId;
+    }
+    if (cub) {
+        mob.mob.targetId.reset();
     }
 }
 
