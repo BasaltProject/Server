@@ -28,6 +28,8 @@ class FloatGoal final : public Goal {
 public:
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Jump}; }
 
+    [[nodiscard]] bool floats() const override { return true; }
+
     [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
 
     [[nodiscard]] bool canUse(MobContext& mob) override;

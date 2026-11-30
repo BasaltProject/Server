@@ -5,6 +5,7 @@
 #include <basalt/server/runtime/entity/BlockRay.hpp>
 #include <basalt/server/runtime/entity/CopperGolem.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/CopperGolemGoals.hpp>
@@ -216,7 +217,8 @@ void writeSlots(MobContext& ctx, const std::vector<Position>& halves, const Slot
                 pathFinder::RouteOptions{.accuracy = 0,
                                          .maxPathLength = kPathLength,
                                          .maxVisited = static_cast<std::int32_t>(kPathLength * 16.0F),
-                                         .openDoors = true});
+                                         .openDoors = true,
+                                         .maluses = pathTypes::of(ctx.mob.type())});
             if (route.has_value() && route->reached && (!best.has_value() || route->nodes.size() < best->size())) {
                 best = std::move(route->nodes);
             }

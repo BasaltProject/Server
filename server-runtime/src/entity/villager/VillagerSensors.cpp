@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobRules.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
@@ -220,12 +221,13 @@ void senseBed(Ctx& ctx) {
     }
     const BlockPos at = look::pathStart(ctx, ctx.self);
     const std::optional<pathFinder::Route> route =
-        targets.empty()
-            ? std::nullopt
-            : pathFinder::findRoute(
-                  ctx.mob.world, at.x, at.y, at.z, targets,
-                  pathFinder::RouteOptions{
-                      .accuracy = 1, .maxPathLength = kPathLength, .maxVisited = kPathNodes, .openDoors = true});
+        targets.empty() ? std::nullopt
+                        : pathFinder::findRoute(ctx.mob.world, at.x, at.y, at.z, targets,
+                                                pathFinder::RouteOptions{.accuracy = 1,
+                                                                         .maxPathLength = kPathLength,
+                                                                         .maxVisited = kPathNodes,
+                                                                         .openDoors = true,
+                                                                         .maluses = pathTypes::of(ctx.self.type())});
     if (route.has_value() && route->reached) {
         const BlockPos bed{route->target[0], route->target[1], route->target[2]};
         if (ctx.poi.type(bed).has_value()) {

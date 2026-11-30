@@ -1,3 +1,5 @@
+#include "PathHeap.hpp"
+
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Blocks.hpp>
@@ -27,8 +29,12 @@ constexpr double kDangerMalus = 16.0;
 constexpr double kAmphibiousWalkableMalus = 6.0;
 constexpr double kAmphibiousWaterBorderMalus = 4.0;
 
-constexpr std::array<registry::BlockFace, 4> kHorizontal{registry::BlockFace::North, registry::BlockFace::South,
-                                                         registry::BlockFace::West, registry::BlockFace::East};
+/// parity: `Direction.Plane.HORIZONTAL`, whose order settles which of two equal ways is found.
+constexpr std::array<registry::BlockFace, 4> kHorizontal{registry::BlockFace::North, registry::BlockFace::East,
+                                                         registry::BlockFace::South, registry::BlockFace::West};
+
+/// Each of those with the one clockwise of it.
+constexpr std::array<std::array<std::int32_t, 2>, 4> kCorners{{{1, -1}, {1, 1}, {-1, 1}, {-1, -1}}};
 
 [[nodiscard]] std::int64_t pack(std::int32_t x, std::int32_t y, std::int32_t z) {
     return ((static_cast<std::int64_t>(x) & 0x3ffffff) << 38) | ((static_cast<std::int64_t>(z) & 0x3ffffff) << 12) |
@@ -140,15 +146,13 @@ struct Neighbours {
         }
     }
     // parity: a corner is walkable only when both its sides are, so a mob cannot cut an inside corner.
-    for (const std::int32_t dx : {-1, 1}) {
-        for (const std::int32_t dz : {-1, 1}) {
-            if (!isOpen(world, x + dx, y, z, doors) || !isOpen(world, x, y, z + dz, doors)) {
-                continue;
-            }
-            const std::optional<Position> landed = step(world, x + dx, y, z + dz, doors, waterNodes);
-            if (landed.has_value()) {
-                found.add(*landed);
-            }
+    for (const auto& [dx, dz] : kCorners) {
+        if (!isOpen(world, x + dx, y, z, doors) || !isOpen(world, x, y, z + dz, doors)) {
+            continue;
+        }
+        const std::optional<Position> landed = step(world, x + dx, y, z + dz, doors, waterNodes);
+        if (landed.has_value()) {
+            found.add(*landed);
         }
     }
     // parity: `AmphibiousNodeEvaluator.getNeighbors`.
@@ -162,92 +166,6 @@ struct Neighbours {
     }
     return found;
 }
-
-struct OpenKey {
-    float f;
-    std::uint32_t order;
-    std::int64_t key;
-
-    bool operator>(const OpenKey& other) const { return f != other.f ? f > other.f : order > other.order; }
-};
-
-struct SearchEntry {
-    std::int64_t key = 0;
-    std::int64_t cameFrom = 0;
-    double cost = 0.0;
-    double score = 0.0;
-    std::uint32_t stamp = 0;
-    bool hasParent = false;
-    bool open = false;
-};
-
-/// Open-addressing table reused by every search on the thread; a stamp stands in for clearing it.
-class SearchTable {
-public:
-    void reset() {
-        if (++stamp_ == 0) {
-            std::ranges::fill(slots_, SearchEntry{});
-            stamp_ = 1;
-        }
-        used_ = 0;
-        if (slots_.empty()) {
-            slots_.resize(kInitialSlots);
-        }
-    }
-
-    [[nodiscard]] SearchEntry* find(std::int64_t key) {
-        const std::size_t mask = slots_.size() - 1;
-        for (std::size_t at = hash(key) & mask;; at = (at + 1) & mask) {
-            SearchEntry& slot = slots_[at];
-            if (slot.stamp != stamp_) {
-                return nullptr;
-            }
-            if (slot.key == key) {
-                return &slot;
-            }
-        }
-    }
-
-    [[nodiscard]] SearchEntry& findOrAdd(std::int64_t key) {
-        if ((used_ + 1) * 2 > slots_.size()) {
-            grow();
-        }
-        const std::size_t mask = slots_.size() - 1;
-        for (std::size_t at = hash(key) & mask;; at = (at + 1) & mask) {
-            SearchEntry& slot = slots_[at];
-            if (slot.stamp != stamp_) {
-                slot = SearchEntry{.key = key, .stamp = stamp_};
-                ++used_;
-                return slot;
-            }
-            if (slot.key == key) {
-                return slot;
-            }
-        }
-    }
-
-private:
-    static constexpr std::size_t kInitialSlots = 4096;
-
-    [[nodiscard]] static std::size_t hash(std::int64_t key) {
-        return static_cast<std::size_t>((static_cast<std::uint64_t>(key) * 0x9E3779B97F4A7C15ULL) >> 32);
-    }
-
-    void grow() {
-        std::vector<SearchEntry> old = std::move(slots_);
-        slots_.assign(old.size() * 2, SearchEntry{});
-        used_ = 0;
-        for (const SearchEntry& entry : old) {
-            if (entry.stamp == stamp_) {
-                findOrAdd(entry.key) = entry;
-            }
-        }
-    }
-
-    std::vector<SearchEntry> slots_;
-    std::uint32_t stamp_ = 0;
-    std::size_t used_ = 0;
-};
 
 } // namespace
 
@@ -297,13 +215,14 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
     }
 
     struct Node {
+        std::int64_t key = 0;
         std::int64_t cameFrom = -1;
         float g = 0.0F;
         float f = 0.0F;
         float walked = 0.0F;
         bool closed = false;
         bool open = false;
-        std::uint32_t order = 0;
+        std::size_t slot = 0;
     };
 
     struct Best {
@@ -322,6 +241,8 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
     // Kept per thread so that a search reuses the buckets of the one before.
     thread_local std::unordered_map<std::int64_t, Node> nodes;
     nodes.clear();
+    thread_local std::unordered_map<std::int64_t, float> costs;
+    costs.clear();
     std::vector<Best> best(targets.size());
     // parity: `getBestH`, which also remembers the node nearest each target.
     const auto bestH = [&](std::int64_t key) {
@@ -340,36 +261,24 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
     const Position from{fromX, fromY, fromZ};
     const std::int64_t start = pack(fromX, fromY, fromZ);
 
-    // The open heap picks the lowest `f` and, among equals, whichever was queued first; a reordered entry goes stale.
-    thread_local std::vector<OpenKey> open;
+    thread_local PathHeap<Node> open;
     open.clear();
-    const auto push = [](float f, std::uint32_t order, std::int64_t key) {
-        open.push_back({f, order, key});
-        std::ranges::push_heap(open, std::greater<>{});
-    };
-    std::uint32_t queued = 0;
     {
         Node& first = nodes[start];
+        first.key = start;
         first.f = bestH(start);
         first.open = true;
-        first.order = queued++;
-        push(first.f, first.order, start);
+        open.insert(first);
     }
     std::int32_t count = 0;
     bool anyReached = false;
     while (!open.empty()) {
-        std::ranges::pop_heap(open, std::greater<>{});
-        const OpenKey top = open.back();
-        open.pop_back();
-        const Node& queuedNode = nodes[top.key];
-        if (queuedNode.closed || queuedNode.f != top.f) {
-            continue;
-        }
+        // parity: `PathFinder.findPath` counts the node before it takes it off the heap.
         if (++count >= options.maxVisited) {
             break;
         }
-        const std::int64_t current = top.key;
-        Node& node = nodes[current];
+        Node& node = open.pop();
+        const std::int64_t current = node.key;
         node.closed = true;
         node.open = false;
         const Position at = unpack(current);
@@ -396,10 +305,22 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
             const std::int64_t next = pack(neighbour[0], neighbour[1], neighbour[2]);
             const float distance = distanceTo(at, neighbour);
             const float nextWalked = walked + distance;
-            const double stepMalus = options.amphibious
-                                         ? amphibiousMalus(world, neighbour[0], neighbour[1], neighbour[2])
-                                         : malus(world, neighbour[0], neighbour[1], neighbour[2]);
-            const float tentative = g + distance + static_cast<float>(stepMalus);
+            float stepMalus = 0.0F;
+            if (options.amphibious) {
+                stepMalus = static_cast<float>(amphibiousMalus(world, neighbour[0], neighbour[1], neighbour[2]));
+            } else {
+                const auto [cost, fresh] = costs.try_emplace(next, 0.0F);
+                if (fresh) {
+                    cost->second =
+                        pathTypes::malusOf(options.maluses, pathTypes::walking(world, neighbour[0], neighbour[1],
+                                                                               neighbour[2], options.openDoors));
+                }
+                stepMalus = cost->second;
+            }
+            if (stepMalus < 0.0F) {
+                continue;
+            }
+            const float tentative = g + distance + stepMalus;
             const auto known = nodes.find(next);
             const bool inOpen = known != nodes.end() && known->second.open;
             if (nextWalked >= options.maxPathLength ||
@@ -407,15 +328,18 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
                 continue;
             }
             Node& entry = nodes[next];
-            if (!inOpen) {
-                entry.order = queued++;
-                entry.open = true;
-            }
+            entry.key = next;
             entry.cameFrom = current;
             entry.g = tentative;
             entry.walked = nextWalked;
-            entry.f = tentative + (bestH(next) * static_cast<float>(kHeuristicWeight));
-            push(entry.f, entry.order, next);
+            const float score = tentative + (bestH(next) * static_cast<float>(kHeuristicWeight));
+            if (inOpen) {
+                open.changeCost(entry, score);
+            } else {
+                entry.f = score;
+                entry.open = true;
+                open.insert(entry);
+            }
         }
     }
     const auto build = [&](std::size_t index) {

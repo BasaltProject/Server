@@ -1,11 +1,14 @@
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/BlockSupport.hpp>
+#include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/entity/PathTypes.hpp>
 
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace basalt::server::runtime::entity::pathTypes {
 namespace {
@@ -164,6 +167,20 @@ using namespace std::string_view_literals;
     return registry::blockSupport::holdsWater(stateId) ? PathType::Water : PathType::Open;
 }
 
+/// Every state classified once: the search asks for the types around each square it looks at.
+[[nodiscard]] PathType typeOf(std::int32_t stateId) {
+    static const std::vector<PathType> kTypes = [] {
+        std::vector<PathType> types;
+        types.reserve(static_cast<std::size_t>(registry::blocks::stateCount()));
+        for (std::int32_t state = 0; state < registry::blocks::stateCount(); ++state) {
+            types.push_back(classify(state));
+        }
+        return types;
+    }();
+    const auto at = static_cast<std::size_t>(stateId);
+    return at < kTypes.size() ? kTypes[at] : PathType::Blocked;
+}
+
 } // namespace
 
 bool isPathfindableOnLand(std::int32_t stateId) {
@@ -178,28 +195,90 @@ const Maluses& defaults() {
     return kDefaults;
 }
 
+namespace {
+
+struct Cost {
+    PathType type;
+    float cost;
+};
+
+/// parity: every `setPathfindingMalus` a mob makes of itself, the ones of `Animal` and `AbstractVillager` first.
+void ownCosts(std::string_view path, Maluses& maluses) {
+    using enum PathType;
+    const auto set = [&maluses](std::initializer_list<Cost> costs) {
+        for (const Cost& entry : costs) {
+            maluses[static_cast<std::size_t>(entry.type)] = entry.cost;
+        }
+    };
+    static constexpr std::array<std::string_view, 33> kAnimals{
+        "cow",          "mooshroom",  "pig",        "sheep",      "chicken",        "rabbit",
+        "wolf",         "cat",        "ocelot",     "fox",        "panda",          "horse",
+        "donkey",       "mule",       "llama",      "camel",      "goat",           "armadillo",
+        "sniffer",      "bee",        "parrot",     "turtle",     "strider",        "hoglin",
+        "frog",         "axolotl",    "nautilus",   "polar_bear", "skeleton_horse", "zombie_horse",
+        "trader_llama", "camel_husk", "happy_ghast"};
+    static constexpr std::array<std::string_view, 12> kSwimmers{
+        "cod",     "salmon",     "tropical_fish", "pufferfish",     "tadpole",  "squid",
+        "dolphin", "glow_squid", "guardian",      "elder_guardian", "nautilus", "zombie_nautilus"};
+    if (std::ranges::contains(kAnimals, path) || path == "zombie_nautilus" || path == "villager" ||
+        path == "wandering_trader" || path == "piglin" || path == "piglin_brute") {
+        set({{FireInNeighbor, 16.0F}, {Fire, -1.0F}});
+    }
+    if (std::ranges::contains(kSwimmers, path) || path == "chicken" || path == "axolotl" || path == "drowned") {
+        set({{Water, 0.0F}});
+    }
+    if (path == "parrot") {
+        set({{FireInNeighbor, -1.0F}, {Fire, -1.0F}, {Cocoa, -1.0F}});
+    } else if (path == "bee") {
+        set({{Fire, -1.0F}, {Water, -1.0F}, {WaterBorder, 16.0F}, {Cocoa, -1.0F}, {Fence, -1.0F}});
+    } else if (path == "turtle") {
+        set({{Water, 0.0F}, {DoorIronClosed, -1.0F}, {DoorWoodClosed, -1.0F}, {DoorOpen, -1.0F}});
+    } else if (path == "frog") {
+        set({{Water, 4.0F}, {Trapdoor, -1.0F}});
+    } else if (path == "fox") {
+        set({{DamagingInNeighbor, 0.0F}, {Damaging, 0.0F}});
+    } else if (path == "wolf" || path == "goat") {
+        set({{PowderSnow, -1.0F}, {OnTopOfPowderSnow, -1.0F}});
+    } else if (path == "sniffer") {
+        set({{Water, -1.0F}, {OnTopOfPowderSnow, -1.0F}, {DamageCautious, -1.0F}});
+    } else if (path == "strider") {
+        set({{Water, -1.0F}, {Lava, 0.0F}, {FireInNeighbor, 0.0F}, {Fire, 0.0F}});
+    } else if (path == "copper_golem") {
+        set({{FireInNeighbor, 16.0F}, {DamagingInNeighbor, 16.0F}, {Fire, -1.0F}});
+    } else if (path == "ravager") {
+        set({{Leaves, 0.0F}});
+    } else if (path == "blaze") {
+        set({{Water, -1.0F}, {Lava, 8.0F}, {FireInNeighbor, 0.0F}, {Fire, 0.0F}});
+    } else if (path == "enderman") {
+        set({{Water, -1.0F}});
+    } else if (path == "zombified_piglin" || path == "wither_skeleton") {
+        set({{Lava, 8.0F}});
+    } else if (path == "breeze") {
+        set({{OnTopOfTrapdoor, -1.0F}, {Fire, -1.0F}});
+    } else if (path == "creaking") {
+        set({{Damaging, 8.0F}, {PowderSnow, 8.0F}, {Lava, 8.0F}, {Fire, 0.0F}, {FireInNeighbor, 0.0F}});
+    } else if (path == "warden") {
+        set({{UnpassableRail, 0.0F},
+             {Damaging, 8.0F},
+             {PowderSnow, 8.0F},
+             {Lava, 8.0F},
+             {Fire, 0.0F},
+             {FireInNeighbor, 0.0F}});
+    }
+}
+
+} // namespace
+
 Maluses of(const wire::common::Identifier& type) {
     Maluses maluses = defaults();
-    const auto set = [&maluses](PathType pathType, float cost) { maluses[static_cast<std::size_t>(pathType)] = cost; };
-    const std::string_view path = type.path();
-    if (path == "parrot") {
-        set(PathType::FireInNeighbor, -1.0F);
-        set(PathType::Fire, -1.0F);
-        set(PathType::Cocoa, -1.0F);
-    } else if (path == "bee") {
-        set(PathType::Fire, -1.0F);
-        set(PathType::Water, -1.0F);
-        set(PathType::WaterBorder, 16.0F);
-        set(PathType::Cocoa, -1.0F);
-        set(PathType::Fence, -1.0F);
-    }
+    ownCosts(type.path(), maluses);
     return maluses;
 }
 
 PathType fromState(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> state = world.blockState(x, y, z);
     // parity: a square not loaded reads as air in `PathNavigationRegion`, which is open.
-    return state.has_value() ? classify(*state) : PathType::Open;
+    return state.has_value() ? typeOf(*state) : PathType::Open;
 }
 
 PathType checkNeighbours(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z,
@@ -227,6 +306,30 @@ PathType checkNeighbours(const world::WorldState& world, std::int32_t x, std::in
         }
     }
     return type;
+}
+
+PathType walking(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, bool opensDoors) {
+    const PathType here = fromState(world, x, y, z);
+    if (here == PathType::DoorWoodClosed && opensDoors) {
+        return PathType::WalkableDoor;
+    }
+    if (here != PathType::Open) {
+        return here;
+    }
+    switch (fromState(world, x, y - 1, z)) {
+    case PathType::Fire:
+        return PathType::Fire;
+    case PathType::Damaging:
+        return PathType::Damaging;
+    case PathType::StickyHoney:
+        return PathType::StickyHoney;
+    case PathType::PowderSnow:
+        return PathType::OnTopOfPowderSnow;
+    case PathType::DamageCautious:
+        return PathType::DamageCautious;
+    default:
+        return checkNeighbours(world, x, y, z, PathType::Walkable);
+    }
 }
 
 PathType flying(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t minY,

@@ -2,6 +2,7 @@
 
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
@@ -78,10 +79,12 @@ routeTo(Ctx& ctx, ServerEntity& mob, const std::vector<std::array<std::int32_t, 
         return std::nullopt;
     }
     const BlockPos from = look::pathStart(ctx, mob);
-    return pathFinder::findRoute(
-        ctx.mob.world, from.x, from.y, from.z, targets,
-        pathFinder::RouteOptions{
-            .accuracy = accuracy, .maxPathLength = kPathLength, .maxVisited = kPathNodes, .openDoors = true});
+    return pathFinder::findRoute(ctx.mob.world, from.x, from.y, from.z, targets,
+                                 pathFinder::RouteOptions{.accuracy = accuracy,
+                                                          .maxPathLength = kPathLength,
+                                                          .maxVisited = kPathNodes,
+                                                          .openDoors = true,
+                                                          .maluses = pathTypes::of(mob.type())});
 }
 
 /// parity: `AcquirePoi.findPathToPois`, reach range the widest of the types.

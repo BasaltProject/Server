@@ -1,5 +1,6 @@
 #pragma once
 
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
 #include <array>
@@ -25,6 +26,8 @@ struct RouteOptions {
     bool openDoors = false;
     bool amphibious = false;
     bool floats = false;
+    /// What each kind of square costs the mob, a negative one closing it; the amphibious search has its own.
+    pathTypes::Maluses maluses = pathTypes::defaults();
 };
 
 struct Route {

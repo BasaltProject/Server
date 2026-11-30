@@ -89,6 +89,9 @@ public:
 
     [[nodiscard]] std::size_t size() const noexcept { return goals_.size(); }
 
+    /// Whether any goal it holds, running or not, answers the predicate.
+    [[nodiscard]] bool holds(const std::function<bool(const Goal&)>& predicate) const;
+
     [[nodiscard]] bool isRunning(const std::function<bool(const Goal&)>& predicate) const;
 
     void tick(MobContext& mob);

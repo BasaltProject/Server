@@ -10,9 +10,12 @@
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/Nautiluses.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/SwimPath.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/entity/ai/Goal.hpp>
+#include <basalt/server/runtime/entity/ai/GoalSelector.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
@@ -114,7 +117,8 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
             pathFinder::RouteOptions{.accuracy = 1,
                                      .maxPathLength = kGolemPathLength,
                                      .maxVisited = static_cast<std::int32_t>(kGolemPathLength * 16.0F),
-                                     .openDoors = true});
+                                     .openDoors = true,
+                                     .maluses = pathTypes::of(mob.type())});
         if (!route.has_value()) {
             return std::nullopt;
         }
@@ -126,7 +130,10 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
     const bool opensDoors =
         mob.navigationOpensDoors.value_or(kind == "villager" || kind == "copper_golem" || breaksDoors) &&
         mob.navigationPassesDoors.value_or(true);
-    const bool floats = mob.navigationFloats.value_or(false);
+    // parity: `Villager` floats without a `FloatGoal`.
+    const bool floats = mob.navigationFloats.value_or(
+        kind == "villager" ||
+        (mob.goals != nullptr && mob.goals->holds([](const Goal& goal) { return goal.floats(); })));
     // parity: `GroundPathNavigation.canUpdatePath`, no new path in mid air.
     if (!mob.onGround && !mob.vehicleId.has_value() && !inLiquid(world, mob)) {
         return std::nullopt;
@@ -143,7 +150,8 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
                                                        .maxPathLength = static_cast<float>(range),
                                                        .maxVisited = static_cast<std::int32_t>(range * 16.0),
                                                        .openDoors = opensDoors,
-                                                       .floats = floats});
+                                                       .floats = floats,
+                                                       .maluses = pathTypes::of(mob.type())});
     if (!route.has_value() || route->nodes.empty()) {
         return std::nullopt;
     }

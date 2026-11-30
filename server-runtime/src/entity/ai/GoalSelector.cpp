@@ -106,6 +106,11 @@ void GoalSelector::sweep(MobContext& mob) {
     std::erase_if(goals_, [](const std::unique_ptr<WrappedGoal>& wrapped) { return wrapped->retired(); });
 }
 
+bool GoalSelector::holds(const std::function<bool(const Goal&)>& predicate) const {
+    return std::ranges::any_of(
+        goals_, [&predicate](const std::unique_ptr<WrappedGoal>& wrapped) { return predicate(wrapped->goal()); });
+}
+
 bool GoalSelector::isRunning(const std::function<bool(const Goal&)>& predicate) const {
     return std::ranges::any_of(goals_, [&predicate](const std::unique_ptr<WrappedGoal>& wrapped) {
         return wrapped->running() && predicate(wrapped->goal());

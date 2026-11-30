@@ -4,6 +4,7 @@
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/LivingMovement.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
@@ -266,9 +267,13 @@ void giveBirth(Ctx& ctx, ServerEntity& other) {
     const BlockPos from = look::pathStart(ctx, ctx.self);
     for (const world::poi::PoiRecord& home : homes) {
         const std::array<std::array<std::int32_t, 3>, 1> target{{{home.pos.x, home.pos.y, home.pos.z}}};
-        const std::optional<pathFinder::Route> route = pathFinder::findRoute(
-            ctx.mob.world, from.x, from.y, from.z, target,
-            pathFinder::RouteOptions{.accuracy = 1, .maxPathLength = 48.0F, .maxVisited = 768, .openDoors = true});
+        const std::optional<pathFinder::Route> route =
+            pathFinder::findRoute(ctx.mob.world, from.x, from.y, from.z, target,
+                                  pathFinder::RouteOptions{.accuracy = 1,
+                                                           .maxPathLength = 48.0F,
+                                                           .maxVisited = 768,
+                                                           .openDoors = true,
+                                                           .maluses = pathTypes::of(ctx.self.type())});
         if (route.has_value() && route->reached) {
             bed = home.pos;
             static_cast<void>(ctx.poi.acquire(home.pos));

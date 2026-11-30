@@ -3,6 +3,7 @@
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/LivingMovement.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
@@ -235,8 +236,11 @@ bool updateSchedule(Ctx& ctx, const Node& /*node*/, NodeState& /*state*/) {
     extra.positions.clear();
     state.i1 = std::bit_cast<std::int32_t>(target.speed);
     const BlockPos from = look::pathStart(ctx, ctx.self);
-    const pathFinder::RouteOptions options{
-        .accuracy = 0, .maxPathLength = kPathLength, .maxVisited = kPathNodes, .openDoors = true};
+    const pathFinder::RouteOptions options{.accuracy = 0,
+                                           .maxPathLength = kPathLength,
+                                           .maxVisited = kPathNodes,
+                                           .openDoors = true,
+                                           .maluses = pathTypes::of(ctx.self.type())};
     const std::array<std::array<std::int32_t, 3>, 1> goals{{{goal->x, goal->y, goal->z}}};
     std::optional<pathFinder::Route> route =
         pathFinder::findRoute(ctx.mob.world, from.x, from.y, from.z, goals, options);

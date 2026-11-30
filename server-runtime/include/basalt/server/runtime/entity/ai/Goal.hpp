@@ -35,6 +35,9 @@ public:
 
     [[nodiscard]] virtual bool panics() const { return false; }
 
+    /// parity: `FloatGoal`, whose constructor tells the navigation that the mob can float.
+    [[nodiscard]] virtual bool floats() const { return false; }
+
     virtual void start(MobContext& /*mob*/) {}
 
     virtual void stop(MobContext& /*mob*/) {}
