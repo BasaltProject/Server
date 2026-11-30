@@ -6,8 +6,13 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/plugins/HookEvents.hpp>
+#include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
+#include <basalt/server/runtime/world/MobSpawnChecks.hpp>
+#include <basalt/wire/common/Mth.hpp>
 #include <basalt/wire/protocol/play/EntityPackets.hpp>
+
+#include <limits>
 
 namespace basalt::server::runtime {
 
@@ -65,6 +70,27 @@ bool MobActionSystem::breakDoor(ServerEntity& mob, std::int32_t x, std::int32_t 
         broadcaster_->notifyAround(*world, watchers, x, y, z, door);
     }
     return true;
+}
+
+float MobActionSystem::walkTargetValue(const ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) {
+    world::LoadedWorld* world = worldOf(mob);
+    if (world == nullptr) {
+        return 0.0F;
+    }
+    const world::SpawnRuleFacts facts{
+        .blockTagged = [this](std::string_view tag, const wire::common::Identifier& block) {
+            return blockTagged(tag, block).value_or(false);
+        }};
+    const float value = world::mobSpawnChecks::walkTargetValue(*world, mob.type(), x, y, z, facts);
+    // parity: `Strider.getWalkTargetValue`, nothing outside the lava suits one that is in it.
+    if (mob.type().path() == "strider" && value <= 0.0F) {
+        const std::optional<std::int32_t> feet = world->state().blockState(
+            wire::common::mth::floor(mob.x), wire::common::mth::floor(mob.y), wire::common::mth::floor(mob.z));
+        if (feet.has_value() && world::fluids::of(*feet) == world::Submersion::Lava) {
+            return -std::numeric_limits<float>::infinity();
+        }
+    }
+    return value;
 }
 
 bool MobActionSystem::hardDifficulty(const ServerEntity& mob) {

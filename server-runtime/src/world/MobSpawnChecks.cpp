@@ -200,14 +200,28 @@ MobFamily familyOf(const Identifier& type) {
     return holds(kPlainMobs, path) ? MobFamily::Mob : MobFamily::NotMob;
 }
 
+float walkTargetValue(LoadedWorld& world, const Identifier& type, std::int32_t x, std::int32_t y, std::int32_t z,
+                      const SpawnRuleFacts& facts) {
+    switch (familyOf(type)) {
+    case MobFamily::Monster:
+        return monsterWalkTarget(world, type.path(), x, y, z);
+    case MobFamily::Animal:
+        return animalWalkTarget(world, type.path(), x, y, z, facts);
+    case MobFamily::NotMob:
+    case MobFamily::Mob:
+    case MobFamily::Pathfinder:
+        break;
+    }
+    return 0.0F;
+}
+
 bool checkSpawnRules(LoadedWorld& world, const Identifier& type, std::int32_t x, std::int32_t y, std::int32_t z,
                      const SpawnRuleFacts& facts) {
     // parity: `PathfinderMob.checkSpawnRules`, `getWalkTargetValue(blockPosition()) >= 0`.
     switch (familyOf(type)) {
     case MobFamily::Monster:
-        return monsterWalkTarget(world, type.path(), x, y, z) >= 0.0F;
     case MobFamily::Animal:
-        return animalWalkTarget(world, type.path(), x, y, z, facts) >= 0.0F;
+        return walkTargetValue(world, type, x, y, z, facts) >= 0.0F;
     case MobFamily::NotMob:
     case MobFamily::Mob:
     case MobFamily::Pathfinder:

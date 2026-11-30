@@ -26,7 +26,7 @@ bool buildHorse(GoalSelector& selector, std::string_view path) {
         add<BreedGoal>(selector, 4, 1.0);
         add<TemptGoal>(selector, 5, 1.25, Names{"hay_block"});
         add<FollowParentGoal>(selector, 6, 1.0);
-        add<RandomStrollGoal>(selector, 7, 0.7);
+        add<RandomStrollGoal>(selector, 7, 0.7, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 8, kLookNear);
         add<RandomLookAroundGoal>(selector, 9);
         add<LlamaHurtByTargetGoal>(selector, 1);
@@ -46,7 +46,7 @@ bool buildHorse(GoalSelector& selector, std::string_view path) {
     add<RunAroundLikeCrazyGoal>(selector, 1, 1.2);
     add<BreedGoal>(selector, 2, 1.0);
     add<FollowParentGoal>(selector, 4, 1.0);
-    add<RandomStrollGoal>(selector, 6, 0.7);
+    add<RandomStrollGoal>(selector, 6, 0.7, RandomStrollGoal::AvoidWater{});
     add<LookAtPlayerGoal>(selector, 7, kLookNear);
     add<RandomLookAroundGoal>(selector, 8);
     add<RandomStandGoal>(selector, 9);

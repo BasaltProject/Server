@@ -7,11 +7,8 @@
 #include <basalt/server/runtime/entity/ai/BreakDoorGoal.hpp>
 #include <basalt/server/runtime/entity/ai/CatGoals.hpp>
 #include <basalt/server/runtime/entity/ai/CopperGolemGoals.hpp>
-#include <basalt/server/runtime/entity/ai/DolphinGoals.hpp>
-#include <basalt/server/runtime/entity/ai/DolphinItemGoals.hpp>
 #include <basalt/server/runtime/entity/ai/EndermanGoals.hpp>
 #include <basalt/server/runtime/entity/ai/FelineGoals.hpp>
-#include <basalt/server/runtime/entity/ai/FishGoals.hpp>
 #include <basalt/server/runtime/entity/ai/FlyingGoals.hpp>
 #include <basalt/server/runtime/entity/ai/FoxGoals.hpp>
 #include <basalt/server/runtime/entity/ai/GoalSelector.hpp>
@@ -47,9 +44,6 @@ namespace {
 
 /// parity: the three blocks an illager stands off at to look you in the eye.
 constexpr double kLookMeet = 3.0;
-
-/// parity: `AbstractFish`, which pushes itself along more gently than a squid.
-constexpr double kFishPush = 0.1;
 
 /// parity: `AbstractSkeleton`'s own bow goal.
 constexpr double kBowRange = 15.0;
@@ -107,13 +101,18 @@ void farmAnimal(GoalSelector& selector, const wire::common::Identifier& type, do
     add<BreedGoal>(selector, 2, 1.0);
     add<TemptGoal>(selector, 3, tempt, entity::breeding::foodFor(type));
     add<FollowParentGoal>(selector, 4, follow);
-    add<RandomStrollGoal>(selector, 5, stroll);
+    add<RandomStrollGoal>(selector, 5, stroll, RandomStrollGoal::AvoidWater{});
     add<LookAtPlayerGoal>(selector, 6, kLookNear);
     add<RandomLookAroundGoal>(selector, 7);
 }
 
-void monsterTail(GoalSelector& selector, double strollSpeed = 1.0) {
-    add<RandomStrollGoal>(selector, 7, strollSpeed);
+/// A `waterChance` of nothing is the plain `RandomStrollGoal`.
+void monsterTail(GoalSelector& selector, double strollSpeed = 1.0, std::optional<float> waterChance = 0.001F) {
+    if (waterChance.has_value()) {
+        add<RandomStrollGoal>(selector, 7, strollSpeed, RandomStrollGoal::AvoidWater{*waterChance});
+    } else {
+        add<RandomStrollGoal>(selector, 7, strollSpeed);
+    }
     add<LookAtPlayerGoal>(selector, 8, kLookFar);
     add<RandomLookAroundGoal>(selector, 8);
 }
@@ -131,8 +130,6 @@ bool buildIllager(GoalSelector& selector, std::string_view path);
 bool buildFlier(GoalSelector& selector, std::string_view path);
 
 bool buildVillage(GoalSelector& selector, std::string_view path);
-
-bool buildSwimmer(GoalSelector& selector, std::string_view path);
 
 } // namespace
 
@@ -217,7 +214,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<FoxPerchGoal>(selector, 13);
         add<FoxDefendTrustedGoal>(selector, 3);
         add<LeapAtTargetGoal>(selector, 10, 0.4);
-        add<RandomStrollGoal>(selector, 11, 1.0);
+        add<RandomStrollGoal>(selector, 11, 1.0, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 12, 24.0);
         add<NearestAttackableEntityGoal>(selector, 4, Names{"chicken", "rabbit"}, false);
         add<HatchlingTargetGoal>(selector, 4, false);
@@ -240,7 +237,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<RandomLookAroundGoal>(selector, 10);
         add<PandaRollGoal>(selector, 12);
         add<FollowParentGoal>(selector, 13, 1.25);
-        add<RandomStrollGoal>(selector, 14, 1.0);
+        add<RandomStrollGoal>(selector, 14, 1.0, RandomStrollGoal::AvoidWater{});
         return true;
     }
     if (path == "sheep") {
@@ -250,7 +247,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<TemptGoal>(selector, 3, 1.1, entity::breeding::foodFor(type));
         add<FollowParentGoal>(selector, 4, 1.1);
         add<EatBlockGoal>(selector, 5);
-        add<RandomStrollGoal>(selector, 6, 1.0);
+        add<RandomStrollGoal>(selector, 6, 1.0, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 7, kLookNear);
         add<RandomLookAroundGoal>(selector, 8);
         return true;
@@ -263,7 +260,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<AvoidEntityGoal>(selector, 4, AvoidEntityGoal::PlayersTag{.survivalOnly = true}, 8.0, 2.2, 2.2);
         add<AvoidEntityGoal>(selector, 4, Names{"wolf"}, 10.0, 2.2, 2.2);
         add<AvoidEntityGoal>(selector, 4, monsterNames(), 4.0, 2.2, 2.2);
-        add<RandomStrollGoal>(selector, 6, 0.6);
+        add<RandomStrollGoal>(selector, 6, 0.6, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 11, 10.0);
         return true;
     }
@@ -280,7 +277,7 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
         add<MeleeAttackGoal>(selector, 5, 1.0, true);
         add<FollowOwnerGoal>(selector, 6, 1.0);
         add<BreedGoal>(selector, 7, 1.0);
-        add<RandomStrollGoal>(selector, 8, 1.0);
+        add<RandomStrollGoal>(selector, 8, 1.0, RandomStrollGoal::AvoidWater{});
         add<BegGoal>(selector, 9, 8.0, wolfBegItems());
         add<LookAtPlayerGoal>(selector, 10, kLookFar);
         add<RandomLookAroundGoal>(selector, 10);
@@ -311,7 +308,7 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
         add<FollowOwnerGoal>(selector, 6, 1.0, 10.0, 5.0);
         add<CatSitOnBlockGoal>(selector, 7, 0.8);
         add<BreedGoal>(selector, 10, 0.8);
-        add<RandomStrollGoal>(selector, 11, 0.8);
+        add<RandomStrollGoal>(selector, 11, 0.8, RandomStrollGoal::AvoidWater{0.00001F});
         add<LookAtPlayerGoal>(selector, 12, 10.0);
         add<LeapAtTargetGoal>(selector, 8, 0.3);
         add<OcelotAttackGoal>(selector, 9);
@@ -329,7 +326,7 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
                              0.8, 1.33);
         add<FollowOwnerGoal>(selector, 5, 1.0);
         add<BreedGoal>(selector, 7, 0.8);
-        add<RandomStrollGoal>(selector, 8, 0.8);
+        add<RandomStrollGoal>(selector, 8, 0.8, RandomStrollGoal::AvoidWater{0.00001F});
         add<LookAtPlayerGoal>(selector, 10, 10.0);
         add<RandomLookAroundGoal>(selector, 11);
         // parity: `Ocelot.registerGoals`, which hunts chickens.
@@ -374,7 +371,7 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
     // parity: `SnowGolem.registerGoals`.
     if (path == "snow_golem") {
         add<RangedAttackGoal>(selector, 1, 1.25, kSnowballInterval, kSnowballInterval, kSnowballRange);
-        add<RandomStrollGoal>(selector, 2, 1.0);
+        add<RandomStrollGoal>(selector, 2, 1.0, RandomStrollGoal::AvoidWater{0.00001F});
         add<LookAtPlayerGoal>(selector, 3, kLookNear);
         add<RandomLookAroundGoal>(selector, 4);
         add<NearestAttackableEntityGoal>(selector, 1, enemyNames());
@@ -407,7 +404,11 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         // parity: `Zombie.registerGoals`, the attack goal included.
         add<BreakDoorGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 3, 1.0);
-        monsterTail(selector);
+        if (path == "drowned") {
+            monsterTail(selector, 1.0, std::nullopt);
+        } else {
+            monsterTail(selector);
+        }
         if (path == "drowned") {
             add<HurtByTargetGoal>(selector, 1, Names{"drowned"}, true, Names{"zombified_piglin"});
         } else {
@@ -448,7 +449,14 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         }
         add<FloatGoal>(selector, 0);
         add<MeleeAttackGoal>(selector, 4, 1.0, path == "ravager");
-        monsterTail(selector);
+        if (path == "vindicator") {
+            monsterTail(selector, 0.6, std::nullopt);
+        } else if (path == "zoglin") {
+            // parity: `ZoglinAi`'s `RandomStroll.stroll(0.4F)`.
+            monsterTail(selector, 0.4, 0.0F);
+        } else {
+            monsterTail(selector, path == "ravager" ? 0.4 : 1.0);
+        }
         if (path == "vindicator" || path == "ravager") {
             add<HurtByTargetGoal>(selector, 1, raiderNames(), true);
         } else {
@@ -491,7 +499,7 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
             add<SilverfishWakeGoal>(selector, 3);
             add<SilverfishMergeGoal>(selector, 3);
         } else {
-            add<RandomStrollGoal>(selector, 3, 1.0);
+            add<RandomStrollGoal>(selector, 3, 1.0, RandomStrollGoal::AvoidWater{});
         }
         add<LookAtPlayerGoal>(selector, 7, kLookFar);
         add<RandomLookAroundGoal>(selector, 8);
@@ -508,7 +516,7 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
         add<MeleeAttackGoal>(selector, 4, 1.0, true, std::string_view{}, true);
         // parity: `Spider.registerGoals`, which keeps clear of armadillos.
         add<AvoidEntityGoal>(selector, 2, Names{"armadillo"}, 6.0, 1.0, 1.2);
-        add<RandomStrollGoal>(selector, 5, 0.8);
+        add<RandomStrollGoal>(selector, 5, 0.8, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 6, kLookFar);
         add<RandomLookAroundGoal>(selector, 6);
         add<HurtByTargetGoal>(selector, 1);
@@ -523,7 +531,7 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
         add<EndermanFreezeWhenLookedAtGoal>(selector, 1);
         add<TeleportAwayGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 2, 1.0);
-        monsterTail(selector);
+        monsterTail(selector, 1.0, 0.0F);
         add<EndermanLookForPlayerGoal>(selector, 1);
         add<HurtByTargetGoal>(selector, 2);
         add<NearestAttackableEntityGoal>(selector, 3, Names{"endermite"});
@@ -535,7 +543,7 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
         add<SwellGoal>(selector, 2);
         add<AvoidEntityGoal>(selector, 3, Names{"ocelot", "cat"}, 6.0, 1.0, 1.2);
         add<MeleeAttackGoal>(selector, 4, 1.0);
-        add<RandomStrollGoal>(selector, 5, 0.8);
+        add<RandomStrollGoal>(selector, 5, 0.8, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 6, kLookFar);
         add<RandomLookAroundGoal>(selector, 6);
         add<NearestAttackablePlayerGoal>(selector, 1);
@@ -548,7 +556,7 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
         add<AvoidEntityGoal>(selector, 3, Names{"wolf"}, 6.0, 1.0, 1.2);
         add<BowAttackGoal>(selector, 4, 1.0, kBowRange);
         add<MeleeAttackGoal>(selector, 4, 1.2, false, "bow");
-        add<RandomStrollGoal>(selector, 5, 1.0);
+        add<RandomStrollGoal>(selector, 5, 1.0, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 6, kLookFar);
         add<RandomLookAroundGoal>(selector, 6);
         add<HurtByTargetGoal>(selector, 1);
@@ -577,7 +585,7 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
         addRaiderGoals(selector);
         add<FloatGoal>(selector, 0);
         add<ThrowPotionGoal>(selector, 2);
-        add<RandomStrollGoal>(selector, 3, 1.0);
+        add<RandomStrollGoal>(selector, 3, 1.0, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 3, kLookFar);
         add<RandomLookAroundGoal>(selector, 4);
         add<HurtByTargetGoal>(selector, 1, raiderNames());
@@ -657,7 +665,7 @@ bool buildFlier(GoalSelector& selector, std::string_view path) {
     // parity: `Blaze.registerGoals`, walking with its own slow fall.
     if (path == "blaze") {
         add<BlazeAttackGoal>(selector, 4);
-        add<RandomStrollGoal>(selector, 7, 1.0);
+        add<RandomStrollGoal>(selector, 7, 1.0, RandomStrollGoal::AvoidWater{0.0F});
         add<LookAtPlayerGoal>(selector, 8, kLookFar);
         add<RandomLookAroundGoal>(selector, 8);
         add<HurtByTargetGoal>(selector, 1, Names{}, true);
@@ -720,66 +728,10 @@ bool buildVillage(GoalSelector& selector, std::string_view path) {
         add<PanicGoal>(selector, 1, 0.5);
         add<WanderingTraderWanderGoal>(selector, 2);
         add<MoveTowardsTraderHomeGoal>(selector, 4);
-        add<RandomStrollGoal>(selector, 8, 0.35);
+        add<RandomStrollGoal>(selector, 8, 0.35, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 10, kLookFar);
         return true;
     }
-    return false;
-}
-
-bool buildSwimmer(GoalSelector& selector, std::string_view path) {
-    // parity: `Squid.SquidRandomMovementGoal` and `AbstractFish.FishSwimGoal` push about in water without a path.
-    if (path == "squid" || path == "glow_squid") {
-        add<SwimAboutGoal>(selector, 0);
-        add<SquidFleeGoal>(selector, 1);
-        return true;
-    }
-    static const Names kFish{"cod", "salmon", "tropical_fish", "pufferfish", "tadpole"};
-    if (kFish.contains(path)) {
-        // parity: `AbstractFish.FishSwimGoal`; a tadpole keeps the random push.
-        if (path == "tadpole") {
-            add<SwimAboutGoal>(selector, 4, kFishPush, true);
-        } else {
-            // parity: `AbstractFish.registerGoals`, panic, then avoid players, then swim.
-            add<PanicGoal>(selector, 0, 1.25);
-            add<AvoidEntityGoal>(selector, 2, AvoidEntityGoal::PlayersTag{}, 8.0, 1.6, 1.4);
-            add<RandomSwimmingGoal>(selector, 4, 1.0, 40, true);
-        }
-        if (path == "cod" || path == "salmon" || path == "tropical_fish") {
-            add<FollowFlockLeaderGoal>(selector, 5);
-        }
-        return true;
-    }
-    // parity: `Dolphin.registerGoals`.
-    if (path == "dolphin") {
-        add<BreathAirGoal>(selector, 0);
-        add<TryFindWaterGoal>(selector, 0);
-        add<DolphinSwimToTreasureGoal>(selector, 1);
-        add<DolphinSwimWithPlayerGoal>(selector, 2, 4.0);
-        add<RandomSwimmingGoal>(selector, 4, 1.0, 10);
-        add<RandomLookAroundGoal>(selector, 4);
-        add<LookAtPlayerGoal>(selector, 5, 6.0);
-        add<DolphinJumpGoal>(selector, 5, 10);
-        add<MeleeAttackGoal>(selector, 6, static_cast<double>(1.2F), true);
-        add<DolphinMoveToItemGoal>(selector, 7);
-        add<DolphinPlayWithItemsGoal>(selector, 8);
-        add<FollowRiddenBoatGoal>(selector, 8);
-        add<AvoidEntityGoal>(selector, 9, Names{"guardian", "elder_guardian"}, 8.0, 1.0, 1.0);
-        add<HurtByTargetGoal>(selector, 1, Names{"guardian", "elder_guardian"}, true);
-        return true;
-    }
-    if (path == "guardian" || path == "elder_guardian") {
-        add<BeamAttackGoal>(selector, 4);
-        // parity: Guardian.registerGoals `RandomStrollGoal(this, 1.0, 80)`, one DefaultRandomPos pick with no water
-        // check.
-        add<RandomStrollGoal>(selector, 7, 1.0, 80, true);
-        add<LookAtPlayerGoal>(selector, 8, kLookFar);
-        add<RandomLookAroundGoal>(selector, 9);
-        // parity: Guardian.registerGoals, NearestAttackableTargetGoal with GuardianAttackSelector.
-        add<GuardianTargetGoal>(selector, 1);
-        return true;
-    }
-    // parity: a boss runs on its own phases rather than goals, and neither exists yet.
     return false;
 }
 

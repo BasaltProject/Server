@@ -40,11 +40,18 @@ class RandomStrollGoal : public Goal {
 public:
     static constexpr std::int32_t kDefaultInterval = 120;
 
-    /// `defaultPos` swaps the land picker for `DefaultRandomPos.getPos(mob, 10, 7)` and adds the Look flag.
-    explicit RandomStrollGoal(double speedModifier, std::int32_t interval = kDefaultInterval, bool defaultPos = false);
+    /// parity: `WaterAvoidingRandomStrollGoal`, `probability` being how often it picks as the plain goal does.
+    struct AvoidWater {
+        float probability = 0.001F;
+    };
+
+    /// `looks` adds the Look flag, as `Guardian.registerGoals` does.
+    explicit RandomStrollGoal(double speedModifier, std::int32_t interval = kDefaultInterval, bool looks = false);
+
+    RandomStrollGoal(double speedModifier, AvoidWater avoidWater);
 
     [[nodiscard]] std::set<GoalFlag> flags() const override {
-        if (defaultPos_) {
+        if (looks_) {
             return {GoalFlag::Move, GoalFlag::Look};
         }
         return {GoalFlag::Move};
@@ -59,9 +66,12 @@ public:
     void stop(MobContext& mob) override;
 
 private:
+    [[nodiscard]] std::optional<std::array<double, 3>> position(MobContext& mob) const;
+
     double speedModifier_;
     std::int32_t interval_;
-    bool defaultPos_;
+    bool looks_ = false;
+    std::optional<AvoidWater> avoidWater_;
     std::optional<std::array<double, 3>> wanted_;
 };
 

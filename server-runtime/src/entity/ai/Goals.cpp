@@ -97,35 +97,6 @@ void FloatGoal::tick(MobContext& mob) {
     }
 }
 
-RandomStrollGoal::RandomStrollGoal(double speedModifier, std::int32_t interval, bool defaultPos)
-    : speedModifier_(speedModifier), interval_(interval), defaultPos_(defaultPos) {}
-
-bool RandomStrollGoal::canUse(MobContext& mob) {
-    const mobMisc::State* held = mobMisc::peek(mob.mob);
-    const bool triggered = held != nullptr && held->strollTriggered;
-    // parity: a mob nobody has been near for five seconds stops wandering.
-    if (!triggered && (mob.mob.idleTicks >= 100 || mob.random.nextInt(reducedTickDelay(interval_)) != 0)) {
-        return false;
-    }
-    if (triggered) {
-        mobMisc::of(mob.mob).strollTriggered = false;
-    }
-    wanted_ = defaultPos_ ? randomPos::defaultPos(mob.world, mob.mob, mob.random, 10, 7)
-                          : mobBrain::strollTarget(mob.world, mob.mob, mob.random);
-    return wanted_.has_value();
-}
-
-bool RandomStrollGoal::canContinueToUse(MobContext& mob) { return !navigation::isDone(mob.mob); }
-
-void RandomStrollGoal::start(MobContext& mob) {
-    if (wanted_.has_value()) {
-        static_cast<void>(
-            navigation::moveTo(mob.world, mob.mob, (*wanted_)[0], (*wanted_)[1], (*wanted_)[2], speedModifier_));
-    }
-}
-
-void RandomStrollGoal::stop(MobContext& mob) { navigation::stop(mob.mob); }
-
 LookAtPlayerGoal::LookAtPlayerGoal(double lookDistance, float probability)
     : lookDistance_(lookDistance), probability_(probability) {}
 

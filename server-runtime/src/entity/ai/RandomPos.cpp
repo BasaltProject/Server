@@ -73,14 +73,14 @@ constexpr double kQuarterTurn = static_cast<double>(static_cast<float>(std::numb
     return state.has_value() && !reg::blockShapes::isSolidRender(*state);
 }
 
-/// parity: `GoalUtils.hasMalus`. `waterMob`: `Guardian`/`WaterAnimal` `setPathfindingMalus(WATER, 0)`.
-[[nodiscard]] bool hasMalus(world::WorldState& world, const Block& pos, bool waterMob = false) {
+/// parity: `GoalUtils.hasMalus`; `freeWater` and `freeLava` are the mobs that set that malus to zero.
+[[nodiscard]] bool hasMalus(world::WorldState& world, const Block& pos, bool freeWater = false, bool freeLava = false) {
     const std::optional<std::int32_t> state = world.blockState(pos[0], pos[1], pos[2]);
     if (!state.has_value()) {
         return true;
     }
     const std::string_view path = pathAt(world, pos);
-    if ((path == "water" && !waterMob) || path == "lava" || path == "fire" || path == "soul_fire" ||
+    if ((path == "water" && !freeWater) || (path == "lava" && !freeLava) || path == "fire" || path == "soul_fire" ||
         path == "powder_snow" || path == "sweet_berry_bush" || path == "cobweb") {
         return true;
     }
@@ -130,6 +130,12 @@ constexpr double kQuarterTurn = static_cast<double>(static_cast<float>(std::numb
     return {floorOf(x + mob.x), floorOf(static_cast<double>(offset[1]) + mob.y), floorOf(z + mob.z)};
 }
 
+/// parity: `Chicken`, `Drowned` and the water creatures that are no fish zero the water malus too.
+[[nodiscard]] bool freeWater(const ServerEntity& mob) {
+    const std::string_view path = mob.type().path();
+    return path == "chicken" || path == "drowned" || path == "dolphin" || path == "squid" || path == "glow_squid";
+}
+
 /// parity: `generateRandomPosTowardDirection` of both classes.
 [[nodiscard]] std::optional<Block> accept(world::WorldState& world, const ServerEntity& mob, double horizontal,
                                           bool restrict, const Block& offset, random::RandomSource& random,
@@ -152,7 +158,7 @@ constexpr double kQuarterTurn = static_cast<double>(static_cast<float>(std::numb
           : amphibian || turtle || frog ? overSomething()
           : waterMob                    ? stableInWater(world, pos)
                                         : stable(world, pos)) ||
-        (checkMalus && hasMalus(world, pos, waterMob))) {
+        (checkMalus && hasMalus(world, pos, waterMob || freeWater(mob), mob.type().path() == "strider"))) {
         return std::nullopt;
     }
     return pos;

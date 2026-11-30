@@ -797,6 +797,8 @@ basalt_module(server-runtime-core
         src/entity/ai/TameGoals.cpp
         src/entity/ai/TargetGoals.cpp
         src/entity/ai/RandomPos.cpp
+        src/entity/ai/RandomStrollGoal.cpp
+        src/entity/ai/SwimmerGoalRegistration.cpp
         src/entity/villager/BrainTables.cpp
         src/entity/villager/CoreBehaviors.cpp
         src/entity/villager/Gossips.cpp

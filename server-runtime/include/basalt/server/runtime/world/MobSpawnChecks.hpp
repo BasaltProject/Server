@@ -31,6 +31,10 @@ namespace mobSpawnChecks {
 [[nodiscard]] bool checkSpawnRules(LoadedWorld& world, const wire::common::Identifier& type, std::int32_t x,
                                    std::int32_t y, std::int32_t z, const SpawnRuleFacts& facts);
 
+/// parity: `PathfinderMob.getWalkTargetValue` and its overrides.
+[[nodiscard]] float walkTargetValue(LoadedWorld& world, const wire::common::Identifier& type, std::int32_t x,
+                                    std::int32_t y, std::int32_t z, const SpawnRuleFacts& facts);
+
 /// parity: `Mob.checkSpawnObstruction`.
 [[nodiscard]] bool checkSpawnObstruction(LoadedWorld& world, const wire::common::Identifier& type,
                                          const entity::Aabb& box, double x, double y, double z,

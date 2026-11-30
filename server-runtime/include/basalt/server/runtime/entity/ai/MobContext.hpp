@@ -296,6 +296,12 @@ public:
     /// parity: `BeeGrowCropGoal.tick` on one square below the bee.
     virtual bool growBeeCrop(ServerEntity& /*bee*/, const std::array<std::int32_t, 3>& /*pos*/) { return false; }
 
+    /// parity: `PathfinderMob.getWalkTargetValue`.
+    [[nodiscard]] virtual float walkTargetValue(const ServerEntity& /*mob*/, std::int32_t /*x*/, std::int32_t /*y*/,
+                                                std::int32_t /*z*/) {
+        return 0.0F;
+    }
+
     [[nodiscard]] virtual std::optional<bool> blockTagged(std::string_view /*tag*/,
                                                           const wire::common::Identifier& /*block*/) const {
         return std::nullopt;
