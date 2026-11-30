@@ -18,11 +18,6 @@ inline constexpr std::int32_t kMaxDrop = 3;
 /// How many nodes one search may open before it gives up. parity: `PathFinder`'s own 200.
 inline constexpr std::int32_t kMaxNodes = 200;
 
-[[nodiscard]] std::optional<std::vector<std::array<std::int32_t, 3>>> find(world::WorldState& world, std::int32_t fromX,
-                                                                           std::int32_t fromY, std::int32_t fromZ,
-                                                                           std::int32_t toX, std::int32_t toY,
-                                                                           std::int32_t toZ);
-
 struct RouteOptions {
     std::int32_t accuracy = 0;
     float maxPathLength = 16.0F;

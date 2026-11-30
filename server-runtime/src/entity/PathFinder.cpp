@@ -62,15 +62,6 @@ constexpr std::array<registry::BlockFace, 4> kHorizontal{registry::BlockFace::No
     return isOpen(world, x, y, z, doors) && isOpen(world, x, y + 1, z, doors);
 }
 
-/// parity: `Node.distanceTo`, the straight line the heuristic uses.
-[[nodiscard]] double distance(std::int32_t fromX, std::int32_t fromY, std::int32_t fromZ, std::int32_t toX,
-                              std::int32_t toY, std::int32_t toZ) {
-    const auto dx = static_cast<double>(toX - fromX);
-    const auto dy = static_cast<double>(toY - fromY);
-    const auto dz = static_cast<double>(toZ - fromZ);
-    return std::sqrt((dx * dx) + (dy * dy) + (dz * dz));
-}
-
 /// parity: the cost a mob pays for walking through something it would rather not.
 [[nodiscard]] double malus(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> stateId = world.blockState(x, y, z);
@@ -257,24 +248,6 @@ private:
     std::uint32_t stamp_ = 0;
     std::size_t used_ = 0;
 };
-
-[[nodiscard]] std::vector<Position> reconstruct(SearchTable& table, std::int64_t goal) {
-    std::vector<Position> path;
-    std::int64_t current = goal;
-    while (true) {
-        path.push_back(Position{unpackX(current), unpackY(current), unpackZ(current)});
-        const SearchEntry* found = table.find(current);
-        if (found == nullptr || !found->hasParent) {
-            break;
-        }
-        current = found->cameFrom;
-    }
-    std::ranges::reverse(path);
-    if (!path.empty()) {
-        path.erase(path.begin());
-    }
-    return path;
-}
 
 } // namespace
 
@@ -473,77 +446,6 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
         }
     }
     return chosen;
-}
-
-std::optional<std::vector<Position>> find(world::WorldState& world, std::int32_t fromX, std::int32_t fromY,
-                                          std::int32_t fromZ, std::int32_t toX, std::int32_t toY, std::int32_t toZ) {
-    const world::WorldState::BlockReadScope readScope{world};
-    if (!canStandAt(world, fromX, fromY, fromZ)) {
-        return std::nullopt;
-    }
-    const std::int64_t start = pack(fromX, fromY, fromZ);
-    const std::int64_t goal = pack(toX, toY, toZ);
-    if (start == goal) {
-        return std::vector<Position>{};
-    }
-
-    thread_local SearchTable table;
-    thread_local std::vector<std::int64_t> open;
-    table.reset();
-    open.clear();
-    {
-        SearchEntry& first = table.findOrAdd(start);
-        first.cost = 0.0;
-        first.score = distance(fromX, fromY, fromZ, toX, toY, toZ);
-        first.open = true;
-    }
-    open.push_back(start);
-
-    const auto scoreOf = [](const SearchEntry* entry) {
-        return entry == nullptr ? std::numeric_limits<double>::max() : entry->score;
-    };
-
-    std::int32_t examined = 0;
-    while (!open.empty()) {
-        if (examined++ >= kMaxNodes) {
-            break;
-        }
-        // A plain scan for the cheapest open node: a path this short never pays for a heap.
-        const auto cheapest = std::ranges::min_element(open, [&](std::int64_t one, std::int64_t other) {
-            return scoreOf(table.find(one)) < scoreOf(table.find(other));
-        });
-        const std::int64_t current = *cheapest;
-        open.erase(cheapest);
-        table.find(current)->open = false;
-        if (current == goal) {
-            return reconstruct(table, current);
-        }
-
-        const std::int32_t x = unpackX(current);
-        const std::int32_t y = unpackY(current);
-        const std::int32_t z = unpackZ(current);
-        for (const Position& neighbour : neighbours(world, x, y, z)) {
-            const std::int64_t next = pack(neighbour[0], neighbour[1], neighbour[2]);
-            const double stepCost = table.find(current)->cost +
-                                    distance(x, y, z, neighbour[0], neighbour[1], neighbour[2]) +
-                                    malus(world, neighbour[0], neighbour[1], neighbour[2]);
-            const SearchEntry* known = table.find(next);
-            if (known != nullptr && stepCost >= known->cost) {
-                continue;
-            }
-            SearchEntry& entry = table.findOrAdd(next);
-            entry.cameFrom = current;
-            entry.hasParent = true;
-            entry.cost = stepCost;
-            entry.score =
-                stepCost + (distance(neighbour[0], neighbour[1], neighbour[2], toX, toY, toZ) * kHeuristicWeight);
-            if (!entry.open) {
-                entry.open = true;
-                open.push_back(next);
-            }
-        }
-    }
-    return std::nullopt;
 }
 
 } // namespace basalt::server::runtime::entity::pathFinder

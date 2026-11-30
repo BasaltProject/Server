@@ -5,7 +5,6 @@
 #include <basalt/server/runtime/config/MobsConfig.hpp>
 #include <basalt/server/runtime/entity/FoxTrust.hpp>
 #include <basalt/server/runtime/entity/LivingMovement.hpp>
-#include <basalt/server/runtime/entity/MobBrain.hpp>
 #include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/Pandas.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>

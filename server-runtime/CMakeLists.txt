@@ -775,7 +775,6 @@ basalt_module(server-runtime-core
         src/plugins/MobMoreOps.cpp
         src/entity/CopperGolem.cpp
         src/entity/EntityCombat.cpp
-        src/entity/MobBrain.cpp
         src/entity/MobCombat.cpp
         src/entity/ai/Controls.cpp
         src/entity/ai/FlyingGoals.cpp

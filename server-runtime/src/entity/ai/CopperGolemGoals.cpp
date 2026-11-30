@@ -4,12 +4,12 @@
 #include <basalt/server/runtime/entity/Aabb.hpp>
 #include <basalt/server/runtime/entity/BlockRay.hpp>
 #include <basalt/server/runtime/entity/CopperGolem.hpp>
-#include <basalt/server/runtime/entity/MobBrain.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/CopperGolemGoals.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/entity/ai/RandomPos.hpp>
 #include <basalt/server/runtime/world/BlockInventory.hpp>
 #include <basalt/server/runtime/world/DoubleChests.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
@@ -37,6 +37,9 @@ constexpr std::int32_t kChestSize = 27;
 constexpr double kUnits = 16.0;
 /// parity: `RandomStroll.stroll(1.0, 2, 2)` and `DoNothing(30, 60)`.
 constexpr std::int32_t kStrollRange = 2;
+
+/// parity: how far the golem's navigation reaches.
+constexpr float kPathLength = 48.0F;
 constexpr std::int32_t kWaitMin = 30;
 constexpr std::int32_t kWaitMax = 60;
 /// parity: `CLOSE_ENOUGH_TO_START_INTERACTING_WITH_TARGET_DISTANCE` and its path-end twin.
@@ -207,10 +210,15 @@ void writeSlots(MobContext& ctx, const std::vector<Position>& halves, const Slot
             if (stand == from) {
                 return std::vector<Position>{};
             }
-            std::optional<std::vector<Position>> path =
-                pathFinder::find(ctx.world, from[0], from[1], from[2], stand[0], stand[1], stand[2]);
-            if (path.has_value() && (!best.has_value() || path->size() < best->size())) {
-                best = std::move(path);
+            const std::array<Position, 1> goal{stand};
+            std::optional<pathFinder::Route> route = pathFinder::findRoute(
+                ctx.world, from[0], from[1], from[2], goal,
+                pathFinder::RouteOptions{.accuracy = 0,
+                                         .maxPathLength = kPathLength,
+                                         .maxVisited = static_cast<std::int32_t>(kPathLength * 16.0F),
+                                         .openDoors = true});
+            if (route.has_value() && route->reached && (!best.has_value() || route->nodes.size() < best->size())) {
+                best = std::move(route->nodes);
             }
         }
     }
@@ -618,7 +626,7 @@ void CopperGolemIdleGoal::start(MobContext& mob) {
     // parity: `RunOne` shuffles its two choices evenly.
     if (mob.random.nextBoolean()) {
         const std::optional<std::array<double, 3>> spot =
-            mobBrain::strollTarget(mob.world, mob.mob, mob.random, kStrollRange, kStrollRange);
+            randomPos::landPos(mob.world, mob.mob, mob.random, kStrollRange, kStrollRange);
         if (spot.has_value() && navigation::moveTo(mob.world, mob.mob, (*spot)[0], (*spot)[1], (*spot)[2], 1.0)) {
             return;
         }

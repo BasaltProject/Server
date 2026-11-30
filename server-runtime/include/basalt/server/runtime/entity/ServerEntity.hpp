@@ -327,8 +327,6 @@ public:
     std::int32_t boardingCooldown = 0;
 
     std::int32_t attackCooldown = 0;
-    /// parity: `MeleeAttackGoal.ticksUntilNextPathRecalculation`.
-    std::int32_t repathCooldown = 0;
 
     std::optional<std::string> owner;
     bool sitting = false;

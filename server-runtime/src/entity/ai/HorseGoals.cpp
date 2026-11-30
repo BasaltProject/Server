@@ -1,9 +1,9 @@
 #include <basalt/server/runtime/entity/Horses.hpp>
-#include <basalt/server/runtime/entity/MobBrain.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/HorseGoals.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/entity/ai/RandomPos.hpp>
 
 namespace basalt::server::runtime::entity::ai {
 namespace {
@@ -24,7 +24,7 @@ bool RunAroundLikeCrazyGoal::canUse(MobContext& mob) {
         return false;
     }
     // parity: `DefaultRandomPos.getPos(horse, 5, 4)`.
-    wanted_ = mobBrain::strollTarget(mob.world, mob.mob, mob.random, 5, 4);
+    wanted_ = randomPos::defaultPos(mob.world, mob.mob, mob.random, 5, 4);
     return wanted_.has_value();
 }
 

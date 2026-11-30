@@ -10,7 +10,6 @@
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/FlyingMovement.hpp>
 #include <basalt/server/runtime/entity/Horses.hpp>
-#include <basalt/server/runtime/entity/MobBrain.hpp>
 #include <basalt/server/runtime/entity/MobCategory.hpp>
 #include <basalt/server/runtime/entity/MobRules.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
@@ -399,7 +398,7 @@ void MobTickSystem::despawnCheck(world::LoadedWorld& world, ServerEntity& entity
     for (const PlayerSession* player : watchers) {
         const double distance = mobs.despawnCylinder
                                     ? std::hypot(player->x - entity.x, player->z - entity.z)
-                                    : entity::mobBrain::distanceTo(entity, player->x, player->y, player->z);
+                                    : std::hypot(entity.x - player->x, entity.y - player->y, entity.z - player->z);
         if (!nearest.has_value() || distance < *nearest) {
             nearest = distance;
         }

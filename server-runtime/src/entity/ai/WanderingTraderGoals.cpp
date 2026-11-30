@@ -1,11 +1,12 @@
-#include <basalt/server/runtime/entity/MobBrain.hpp>
 #include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/entity/ai/RandomPos.hpp>
 #include <basalt/server/runtime/entity/ai/WanderingTraderGoals.hpp>
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 namespace basalt::server::runtime::entity::ai {
 namespace {
@@ -61,7 +62,7 @@ MoveTowardsTraderHomeGoal::MoveTowardsTraderHomeGoal(double speedModifier) : spe
 bool MoveTowardsTraderHomeGoal::canUse(MobContext& mob) {
     constexpr std::int32_t kHomeStep = 16;
     constexpr std::int32_t kHomeHeight = 7;
-    constexpr std::int32_t kCandidatePasses = 4;
+    constexpr double kHalfPi = static_cast<double>(std::numbers::pi_v<float> / 2.0F);
 
     if (!mob.mob.homePosition.has_value() || mob.mob.homeRadius <= 0) {
         return false;
@@ -74,20 +75,9 @@ bool MoveTowardsTraderHomeGoal::canUse(MobContext& mob) {
     if ((dx * dx) + (dy * dy) + (dz * dz) <= radius * radius) {
         return false;
     }
-    for (std::int32_t pass = 0; pass < kCandidatePasses; pass++) {
-        const std::optional<std::array<double, 3>> candidate =
-            mobBrain::strollTarget(mob.world, mob.mob, mob.random, kHomeStep, kHomeHeight);
-        if (!candidate.has_value()) {
-            continue;
-        }
-        const double towardX = home[0] + 0.5 - mob.mob.x;
-        const double towardZ = home[2] + 0.5 - mob.mob.z;
-        if ((((*candidate)[0] - mob.mob.x) * towardX) + (((*candidate)[2] - mob.mob.z) * towardZ) > 0.0) {
-            wanted_ = candidate;
-            return true;
-        }
-    }
-    return false;
+    wanted_ = randomPos::defaultPosTowards(mob.world, mob.mob, mob.random, kHomeStep, kHomeHeight,
+                                           {home[0] + 0.5, static_cast<double>(home[1]), home[2] + 0.5}, kHalfPi);
+    return wanted_.has_value();
 }
 
 bool MoveTowardsTraderHomeGoal::canContinueToUse(MobContext& mob) { return !navigation::isDone(mob.mob); }
