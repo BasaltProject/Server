@@ -127,6 +127,8 @@ bool pathTo(world::WorldState& world, ServerEntity& mob, double x, double y, dou
     mob.walkTarget = std::array<double, 3>{x, y, z};
     mob.path = path;
     mob.pathIndex = 0;
+    mob.navigationWatch.goal = mob.walkTarget;
+    mob.navigationWatch.blockVersion.reset();
     return true;
 }
 

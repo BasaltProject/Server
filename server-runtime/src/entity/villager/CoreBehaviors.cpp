@@ -283,7 +283,7 @@ void moveFollow(Ctx& ctx, NodeState& state) {
     ctx.mem.path.set(true);
     const bool moving =
         ai::navigation::follow(ctx.self, std::move(nodes), {goal.x + 0.5, static_cast<double>(goal.y), goal.z + 0.5},
-                               static_cast<double>(std::bit_cast<float>(state.i1)));
+                               static_cast<double>(std::bit_cast<float>(state.i1)), 0);
     if (!moving) {
         ai::navigation::stop(ctx.self);
     }

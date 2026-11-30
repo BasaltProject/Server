@@ -161,17 +161,9 @@ namespace {
     return width > 0.75 ? width / 2.0 : 0.75 - width / 2.0;
 }
 
-/// parity: `PathNavigation.resetStuckTimeout`.
-void resetStuckTimeout(ServerEntity& mob) {
-    mob.navigationWatch.timeoutNode = {};
-    mob.navigationWatch.timeoutTimer = 0;
-    mob.navigationWatch.timeoutLimit = 0.0;
-    mob.navigationWatch.stuck = false;
-}
-
 /// parity: `moveTo(Path, speed)`.
 bool start(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, const std::array<double, 3>& target,
-           double speedModifier) {
+           double speedModifier, std::int32_t reachRange) {
     if (nodes.empty()) {
         return false;
     }
@@ -179,6 +171,9 @@ bool start(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, co
     mob.path = std::move(nodes);
     mob.pathIndex = 0;
     mob.walkTarget = target;
+    mob.navigationWatch.goal = target;
+    mob.navigationWatch.reachRange = reachRange;
+    mob.navigationWatch.blockVersion.reset();
     mob.moveSpeed = speedModifier;
     mob.navigationWatch.lastStuckCheck = mob.navigationWatch.tick;
     mob.navigationWatch.lastStuckCheckPos = {mob.x, mob.y, mob.z};
@@ -186,6 +181,13 @@ bool start(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, co
 }
 
 } // namespace
+
+void resetStuckTimeout(ServerEntity& mob) {
+    mob.navigationWatch.timeoutNode = {};
+    mob.navigationWatch.timeoutTimer = 0;
+    mob.navigationWatch.timeoutLimit = 0.0;
+    mob.navigationWatch.stuck = false;
+}
 
 bool moveTo(world::WorldState& world, ServerEntity& mob, double x, double y, double z, double speedModifier,
             std::int32_t reachRange) {
@@ -197,7 +199,7 @@ bool moveTo(world::WorldState& world, ServerEntity& mob, double x, double y, dou
     if (!path.has_value() || path->empty()) {
         return false;
     }
-    return start(mob, std::move(*path), {x, y, z}, speedModifier);
+    return start(mob, std::move(*path), {x, y, z}, speedModifier, reachRange);
 }
 
 bool canReach(world::WorldState& world, ServerEntity& mob, double x, double y, double z) {
@@ -212,8 +214,8 @@ std::vector<std::array<std::int32_t, 3>> findPath(world::WorldState& world, Serv
 }
 
 bool follow(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, const std::array<double, 3>& target,
-            double speedModifier) {
-    return start(mob, std::move(nodes), target, speedModifier);
+            double speedModifier, std::int32_t reachRange) {
+    return start(mob, std::move(nodes), target, speedModifier, reachRange);
 }
 
 bool isDone(const ServerEntity& mob) {
@@ -284,6 +286,14 @@ namespace {
 
 } // namespace
 
+bool canUpdatePath(world::WorldState& world, const ServerEntity& mob) {
+    if (isFish(mob) || isGuardian(mob) || mob.type().path() == "dolphin") {
+        return inLiquid(world, mob);
+    }
+    return swimsSmoothly(mob) || usesAmphibiousNavigation(mob) || flyingMovement::usesFlyingPath(mob.type()) ||
+           mob.onGround || mob.vehicleId.has_value() || inLiquid(world, mob);
+}
+
 void detectStuck(ServerEntity& mob, const std::array<double, 3>& position, std::int64_t time) {
     ServerEntity::NavigationWatch& watch = mob.navigationWatch;
     if (watch.tick - watch.lastStuckCheck > 100) {
@@ -326,6 +336,7 @@ void tick(world::WorldState& world, ServerEntity& mob) {
         return;
     }
     mob.navigationWatch.tick++;
+    followBlockChanges(world, mob);
     if (!mob.path.has_value()) {
         return;
     }

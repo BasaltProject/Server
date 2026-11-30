@@ -193,13 +193,14 @@ Route plan(MobContext& mob, const Block& target, std::int32_t accuracy, float vi
     Route route{.nodes = flyingPathFinder::find(mob.world, size, from, target, maxNodes, range, flier),
                 .target = target};
     route.reaches = manhattan(route.nodes.empty() ? from : route.nodes.back(), target) <= accuracy;
+    route.accuracy = accuracy;
     return route;
 }
 
 bool follow(MobContext& mob, const Route& route, double speed) {
     return navigation::follow(mob.mob, route.nodes,
                               {route.target[0] + 0.5, static_cast<double>(route.target[1]), route.target[2] + 0.5},
-                              speed);
+                              speed, route.accuracy);
 }
 
 void hopTowards(MobContext& mob, const Block& target) {

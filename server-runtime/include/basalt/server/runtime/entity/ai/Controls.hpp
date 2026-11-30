@@ -32,9 +32,20 @@ bool moveTo(world::WorldState& world, ServerEntity& mob, double x, double y, dou
 
 /// parity: `PathNavigation.moveTo(Path, speed)`, a path already worked out.
 bool follow(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, const std::array<double, 3>& target,
-            double speedModifier);
+            double speedModifier, std::int32_t reachRange = 1);
 
 void stop(ServerEntity& mob);
+
+/// parity: `PathNavigation.canUpdatePath`.
+[[nodiscard]] bool canUpdatePath(world::WorldState& world, const ServerEntity& mob);
+
+void resetStuckTimeout(ServerEntity& mob);
+
+/// parity: `PathNavigation.shouldRecomputePath`.
+[[nodiscard]] bool shouldRecompute(const ServerEntity& mob, const std::array<std::int32_t, 3>& changed);
+
+/// Draws the path again when a block that changed shape lies close to what is left of it.
+void followBlockChanges(world::WorldState& world, ServerEntity& mob);
 
 /// parity: `PathNavigation.tick` over `followThePath`.
 void tick(world::WorldState& world, ServerEntity& mob);

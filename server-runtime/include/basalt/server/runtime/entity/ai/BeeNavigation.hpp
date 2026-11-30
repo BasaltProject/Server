@@ -19,6 +19,7 @@ struct Route {
     std::vector<Block> nodes;
     Block target{};
     bool reaches = false;
+    std::int32_t accuracy = 1;
 };
 
 /// parity: `createPath(pos, accuracy)` with the navigation's `maxVisitedNodesMultiplier`.

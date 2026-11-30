@@ -420,7 +420,7 @@ bool MeleeAttackGoal::canContinueToUse(MobContext& mob) {
 void MeleeAttackGoal::start(MobContext& mob) {
     if (const std::optional<TargetView> target = targetOf(mob); target.has_value() && !path_.empty()) {
         static_cast<void>(
-            navigation::follow(mob.mob, std::move(path_), {target->x, target->y, target->z}, speedModifier_));
+            navigation::follow(mob.mob, std::move(path_), {target->x, target->y, target->z}, speedModifier_, 0));
     }
     path_.clear();
     pathedTarget_ = {};

@@ -177,6 +177,9 @@ bool HoverWanderGoal::canUse(MobContext& mob) {
     mob.mob.pathIndex = 0;
     mob.mob.walkTarget =
         std::array<double, 3>{(*target)[0] + 0.5, static_cast<double>((*target)[1]), (*target)[2] + 0.5};
+    mob.mob.navigationWatch.goal = mob.mob.walkTarget;
+    mob.mob.navigationWatch.reachRange = 1;
+    mob.mob.navigationWatch.blockVersion.reset();
     mob.mob.moveSpeed = 1.0;
     return true;
 }

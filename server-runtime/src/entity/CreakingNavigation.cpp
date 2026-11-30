@@ -243,22 +243,6 @@ void followThePath(ServerEntity& creaking, const creakings::CreakingState& state
     return mob;
 }
 
-/// parity: `PathNavigation.shouldRecomputePath`.
-[[nodiscard]] bool shouldRecompute(const ServerEntity& creaking, const Block& changed) {
-    if (!creaking.path.has_value() || ai::navigation::isDone(creaking) || creaking.path->empty()) {
-        return false;
-    }
-    const Block& end = creaking.path->back();
-    const double midX = (end[0] + creaking.x) / 2.0;
-    const double midY = (end[1] + creaking.y) / 2.0;
-    const double midZ = (end[2] + creaking.z) / 2.0;
-    const double dx = changed[0] + 0.5 - midX;
-    const double dy = changed[1] + 0.5 - midY;
-    const double dz = changed[2] + 0.5 - midZ;
-    const auto left = static_cast<double>(creaking.path->size() - static_cast<std::size_t>(creaking.pathIndex));
-    return (dx * dx) + (dy * dy) + (dz * dz) < left * left;
-}
-
 void clearPath(ServerEntity& creaking, creakings::CreakingState& state) {
     ai::navigation::stop(creaking);
     state.pathNodeTypes.clear();
@@ -357,7 +341,7 @@ void noticeShapeChanges(world::WorldState& world, ServerEntity& creaking, creaki
         return;
     }
     for (const Block& at : changed) {
-        if (shouldRecompute(creaking, at)) {
+        if (ai::navigation::shouldRecompute(creaking, at)) {
             recomputePath(world, creaking, state);
             return;
         }

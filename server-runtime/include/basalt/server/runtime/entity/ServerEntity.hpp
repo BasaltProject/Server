@@ -568,6 +568,12 @@ public:
         double timeoutLimit = 0.0;
         std::int64_t lastTimeoutCheck = 0;
         bool stuck = false;
+        std::optional<std::array<double, 3>> goal;
+        std::int32_t reachRange = 1;
+        std::int32_t lastRecompute = -21;
+        bool delayedRecompute = false;
+        std::uint64_t shapeChanges = 0;
+        std::optional<std::uint64_t> blockVersion;
     };
 
     NavigationWatch navigationWatch;

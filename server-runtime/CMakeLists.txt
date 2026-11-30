@@ -824,6 +824,7 @@ basalt_module(server-runtime-core
         src/entity/FoxTrust.cpp
         src/entity/ai/GolemGoals.cpp
         src/entity/ai/PanicGoal.cpp
+        src/entity/ai/PathRecompute.cpp
         src/entity/ai/HorseGoalRegistration.cpp
         src/entity/ai/SilverfishGoals.cpp
         src/entity/ai/StriderGoals.cpp
