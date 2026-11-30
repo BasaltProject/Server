@@ -10,6 +10,7 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/entity/ai/DrownedGoals.hpp>
 #include <basalt/server/runtime/entity/ai/TargetGoals.hpp>
 #include <basalt/server/runtime/entity/ai/Visibility.hpp>
 
@@ -74,6 +75,12 @@ constexpr std::int32_t kDarkness = 8;
 
 bool TargetGoal::canContinueToUse(MobContext& mob) {
     const std::optional<TargetView> target = targetOf(mob);
+    if (mob.mob.type().path() == "drowned" && target.has_value()) {
+        const PlayerView* swimmer = target->playerId.has_value() ? mob.playerById(*target->playerId) : nullptr;
+        mob.mob.targetInWater =
+            swimmer != nullptr ? swimmer->inWater : target->entity != nullptr && inWater(mob.world, *target->entity);
+        mob.mob.targetAbove = target->y > mob.mob.y;
+    }
     if (!target.has_value() || (target->entity != nullptr && target->entity->health <= 0.0)) {
         return false;
     }
@@ -113,6 +120,13 @@ bool NearestAttackablePlayerGoal::canUse(MobContext& mob) {
         return false;
     }
     found_ = nearestVisiblePlayer(mob, followRange(mob));
+    // parity: `Drowned.okTarget` as the selector of its player goal.
+    if (found_.has_value() && mob.mob.type().path() == "drowned" && mob.skyDarken < 4) {
+        const PlayerView* player = mob.playerById(*found_);
+        if (player == nullptr || !player->inWater) {
+            found_.reset();
+        }
+    }
     return found_.has_value();
 }
 
@@ -413,7 +427,19 @@ bool MeleeAttackGoal::withinReach(const MobContext& mob, const TargetView& targe
            target.y + target.height >= mob.mob.y;
 }
 
+namespace {
+
+/// parity: `DrownedAttackGoal`, which only goes for fair game.
+[[nodiscard]] bool spares(const MobContext& mob) {
+    return mob.mob.type().path() == "drowned" && !drowned::fairGame(mob);
+}
+
+} // namespace
+
 bool MeleeAttackGoal::canUse(MobContext& mob) {
+    if (spares(mob)) {
+        return false;
+    }
     // parity: `Fox.FoxMeleeAttackGoal`, never from a crouch, a pounce or its sleep.
     if (mob.mob.type().path() == "fox" && (mob.mob.sleeping || (mob.mob.foxFlags & (4 | 16)) != 0)) {
         return false;
@@ -434,6 +460,9 @@ bool MeleeAttackGoal::canUse(MobContext& mob) {
 }
 
 bool MeleeAttackGoal::canContinueToUse(MobContext& mob) {
+    if (spares(mob)) {
+        return false;
+    }
     // parity: `Spider.SpiderAttackGoal`, where a brightness of a half or more is a light level of twelve.
     constexpr std::int32_t kBright = 12;
     if (letsGoInLight_ && mob.lightLevel() >= kBright && mob.random.nextInt(100) == 0) {

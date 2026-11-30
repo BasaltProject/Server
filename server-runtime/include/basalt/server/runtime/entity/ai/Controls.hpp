@@ -73,6 +73,9 @@ void stop(ServerEntity& mob);
 
 void tick(world::WorldState& world, ServerEntity& mob, double speed);
 
+/// parity: `Drowned.DrownedMoveControl` while it swims; false when the ordinary control is to run.
+bool tickDrowned(world::WorldState& world, ServerEntity& mob, double speed);
+
 /// parity: `RabbitMoveControl` with `RabbitJumpControl`, which only gets anywhere by hopping.
 void tickRabbit(world::WorldState& world, ServerEntity& mob, double speed);
 

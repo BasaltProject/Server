@@ -35,6 +35,11 @@ void recompute(world::WorldState& world, ServerEntity& mob) {
 
 } // namespace
 
+bool seesSky(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const server::world::Chunk* chunk = world.chunkIfLoaded(x >> 4, z >> 4);
+    return chunk != nullptr && chunk->heightAt(x & 15, z & 15, server::world::HeightmapType::MotionBlocking) <= y;
+}
+
 bool shouldRecompute(const ServerEntity& mob, const std::array<std::int32_t, 3>& changed) {
     if (isDone(mob) || mob.path->empty()) {
         return false;

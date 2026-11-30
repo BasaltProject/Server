@@ -8,6 +8,7 @@
 #include <basalt/server/runtime/entity/ai/BreakDoorGoal.hpp>
 #include <basalt/server/runtime/entity/ai/CatGoals.hpp>
 #include <basalt/server/runtime/entity/ai/CopperGolemGoals.hpp>
+#include <basalt/server/runtime/entity/ai/DrownedGoals.hpp>
 #include <basalt/server/runtime/entity/ai/EndermanGoals.hpp>
 #include <basalt/server/runtime/entity/ai/FelineGoals.hpp>
 #include <basalt/server/runtime/entity/ai/FlyingGoals.hpp>
@@ -420,22 +421,31 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
 
 bool buildUndead(GoalSelector& selector, std::string_view path) {
     // parity: `Giant` registers no goals at all.
-    static const Names kZombies{"zombie", "husk", "drowned", "zombie_villager"};
+    if (path == "drowned") {
+        // parity: `Zombie.registerGoals` with `Drowned.addBehaviourGoals`.
+        add<DrownedGoToWaterGoal>(selector, 1);
+        add<RangedAttackGoal>(selector, 2, 1.0, 40, 40, 10.0, "trident");
+        add<MeleeAttackGoal>(selector, 2, 1.0);
+        add<TrampleTurtleEggGoal>(selector, 4);
+        add<DrownedGoToBeachGoal>(selector, 5);
+        add<DrownedSwimUpGoal>(selector, 6);
+        monsterTail(selector, 1.0, std::nullopt);
+        add<HurtByTargetGoal>(selector, 1, Names{"drowned"}, true, Names{"zombified_piglin"});
+        add<NearestAttackablePlayerGoal>(selector, 2);
+        add<NearestAttackableEntityGoal>(selector, 3, Names{"villager", "wandering_trader"}, false);
+        add<NearestAttackableEntityGoal>(selector, 3, Names{"iron_golem"});
+        add<NearestAttackableEntityGoal>(selector, 3, Names{"axolotl"});
+        add<HatchlingTargetGoal>(selector, 5, true);
+        return true;
+    }
+    static const Names kZombies{"zombie", "husk", "zombie_villager"};
     if (kZombies.contains(path)) {
         // parity: `Zombie.registerGoals`, the attack goal included.
         add<TrampleTurtleEggGoal>(selector, 4);
         add<BreakDoorGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 3, 1.0);
-        if (path == "drowned") {
-            monsterTail(selector, 1.0, std::nullopt);
-        } else {
-            monsterTail(selector);
-        }
-        if (path == "drowned") {
-            add<HurtByTargetGoal>(selector, 1, Names{"drowned"}, true, Names{"zombified_piglin"});
-        } else {
-            add<HurtByTargetGoal>(selector, 1, Names{}, true, Names{"zombified_piglin"});
-        }
+        monsterTail(selector);
+        add<HurtByTargetGoal>(selector, 1, Names{}, true, Names{"zombified_piglin"});
         add<NearestAttackablePlayerGoal>(selector, 2);
         // parity: `Zombie.addBehaviourGoals` needs to see a golem but not a villager.
         add<NearestAttackableEntityGoal>(selector, 3, Names{"villager", "wandering_trader"}, false);

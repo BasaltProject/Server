@@ -1,5 +1,6 @@
 #include <basalt/server/plugins/PluginEventTypes.hpp>
 #include <basalt/server/plugins/PluginHookEventTypes.hpp>
+#include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/World.hpp>
 #include <basalt/server/runtime/entity/Aabb.hpp>
 #include <basalt/server/runtime/entity/EntityCollision.hpp>
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 
 namespace basalt::server::runtime::entity::livingMovement {
 namespace {
@@ -212,6 +214,7 @@ void travel(world::WorldState& world, ServerEntity& entity, double forward, doub
 void travelInWater(world::WorldState& world, ServerEntity& entity, double forward, double strafe) {
     const world::WorldState::BlockReadScope readScope{world};
     addInput(entity, forward, strafe, kWaterInput);
+    const double before = entity.y;
 
     const Aabb box = Aabb::of(entity.x, entity.y, entity.z, entity.width(), entity.height());
     const std::array<double, 3> moved =
@@ -237,6 +240,20 @@ void travelInWater(world::WorldState& world, ServerEntity& entity, double forwar
     entity.velocityZ *= kWaterDrag;
     // parity: `getFluidFallingAdjustedMovement`, a sixteenth of the gravity while sinking.
     entity.velocityY = (entity.velocityY * kVerticalWaterDrag) - (kGravity / kSinkShare);
+    // parity: `LivingEntity.travelInWater` hops against a bank there is room on top of.
+    if (entity.horizontallyBlocked) {
+        const double rise = entity.velocityY + 0.6 - entity.y + before;
+        const Aabb above = Aabb::of(entity.x + entity.velocityX, entity.y + rise, entity.z + entity.velocityZ,
+                                    entity.width(), entity.height());
+        const std::optional<std::int32_t> there =
+            world.blockState(static_cast<std::int32_t>(std::floor(entity.x + entity.velocityX)),
+                             static_cast<std::int32_t>(std::floor(entity.y + rise)),
+                             static_cast<std::int32_t>(std::floor(entity.z + entity.velocityZ)));
+        if (!entityCollision::collides(blocksOf(world), above) &&
+            !(there.has_value() && registry::blockFluids::hasWaterFluid(*there))) {
+            entity.velocityY = 0.3;
+        }
+    }
 }
 
 void moveByVelocity(world::WorldState& world, ServerEntity& entity) {

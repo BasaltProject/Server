@@ -22,6 +22,8 @@ struct State {
     bool turtleLaying = false;
     /// parity: `RandomStrollGoal.trigger`.
     bool strollTriggered = false;
+    /// parity: `Drowned.searchingForLand`.
+    bool searchingForLand = false;
     /// parity: `Rabbit.moreCarrotTicks`, until it wants carrots again.
     std::int32_t moreCarrotTicks = 0;
     float turtleSpeed = 0.0F;

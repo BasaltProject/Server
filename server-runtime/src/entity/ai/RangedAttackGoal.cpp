@@ -1,3 +1,4 @@
+#include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
@@ -14,11 +15,13 @@ constexpr double kEyeShare = 0.85;
 } // namespace
 
 RangedAttackGoal::RangedAttackGoal(double speedModifier, std::int32_t attackIntervalMin, std::int32_t attackIntervalMax,
-                                   double attackRadius)
+                                   double attackRadius, std::string_view onlyHolding)
     : speedModifier_(speedModifier), attackIntervalMin_(attackIntervalMin), attackIntervalMax_(attackIntervalMax),
-      attackRadius_(attackRadius) {}
+      attackRadius_(attackRadius), onlyHolding_(onlyHolding) {}
 
-bool RangedAttackGoal::canUse(MobContext& mob) { return targetOf(mob).has_value(); }
+bool RangedAttackGoal::canUse(MobContext& mob) {
+    return targetOf(mob).has_value() && (onlyHolding_.empty() || mobEquipment::holds(mob.mob, onlyHolding_));
+}
 
 bool RangedAttackGoal::canContinueToUse(MobContext& mob) {
     return targetOf(mob).has_value() || !navigation::isDone(mob.mob);

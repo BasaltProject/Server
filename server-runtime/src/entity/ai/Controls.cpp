@@ -66,7 +66,8 @@ constexpr double kDegrees = 180.0 / std::numbers::pi;
 [[nodiscard]] std::optional<std::vector<std::array<std::int32_t, 3>>>
 pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, double z, std::int32_t reachRange = 1) {
     // parity: `AmphibiousPathNavigation`.
-    if (const std::string_view path = mob.type().path(); path == "frog" || path == "axolotl" || path == "turtle") {
+    if (const std::string_view path = mob.type().path();
+        path == "frog" || path == "axolotl" || path == "turtle" || path == "drowned") {
         const double range = mob.attributeWithModifiers("minecraft:follow_range");
         const std::array<std::int32_t, 3> start =
             pathFinder::amphibiousStartOf(world, mob.x, mob.y, mob.z, mob.width(), mob.onGround, inWater(world, mob));
@@ -254,7 +255,7 @@ namespace {
 /// parity: `AmphibiousPathNavigation`, which measures from the box centre too.
 [[nodiscard]] bool usesAmphibiousNavigation(const ServerEntity& mob) {
     const std::string_view path = mob.type().path();
-    return path == "frog" || path == "axolotl" || path == "turtle";
+    return path == "frog" || path == "axolotl" || path == "turtle" || path == "drowned";
 }
 
 /// parity: `PathNavigation.shouldTargetNextNodeInDirection` and both water `canMoveDirectly`.
@@ -301,11 +302,6 @@ namespace {
 }
 
 } // namespace
-
-bool seesSky(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
-    const server::world::Chunk* chunk = world.chunkIfLoaded(x >> 4, z >> 4);
-    return chunk != nullptr && chunk->heightAt(x & 15, z & 15, server::world::HeightmapType::MotionBlocking) <= y;
-}
 
 bool canUpdatePath(world::WorldState& world, const ServerEntity& mob) {
     if (isFish(mob) || isGuardian(mob) || mob.type().path() == "dolphin") {
@@ -560,9 +556,25 @@ void tick(world::WorldState& world, ServerEntity& mob, double speed) {
     if (isGuardian(mob)) {
         mob.guardianMoving = false;
     }
-    // parity: `LivingEntity.travel` picks the fluid path first.
+    if (mob.type().path() == "drowned" && tickDrowned(world, mob, speed)) {
+        return;
+    }
+    // parity: `LivingEntity.travel` picks the fluid path first, with whatever `MoveControl` asked for.
     if (inWater(world, mob)) {
-        livingMovement::travelInWater(world, mob, 0.0, 0.0);
+        double ahead = 0.0;
+        const double dx = mob.wantedX - mob.x;
+        const double dy = mob.wantedY - mob.y;
+        const double dz = mob.wantedZ - mob.z;
+        if (mob.moving && (dx * dx) + (dy * dy) + (dz * dz) >= kArrived) {
+            mob.yaw = rotlerp(mob.yaw, static_cast<float>(std::atan2(dz, dx) * kDegrees) - 90.0F, kTurnRate);
+            ahead = speed * mob.moveSpeed;
+            mob.aiSpeed = static_cast<float>(ahead);
+            // parity: `jumpInLiquid` for the step `MoveControl` wants to jump.
+            if (dy > livingMovement::kStepHeight && (dx * dx) + (dz * dz) < std::max(1.0, mob.width())) {
+                mob.velocityY += static_cast<double>(0.04F);
+            }
+        }
+        livingMovement::travelInWater(world, mob, ahead, 0.0);
         mob.moving = false;
         return;
     }

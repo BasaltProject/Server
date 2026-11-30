@@ -802,6 +802,8 @@ basalt_module(server-runtime-core
         src/entity/ai/LookAtPlayerGoal.cpp
         src/entity/ai/SunGoals.cpp
         src/entity/ai/BlockRaidGoals.cpp
+        src/entity/ai/DrownedGoals.cpp
+        src/entity/ai/DrownedMoveControl.cpp
         src/entity/ai/PolarBearGoals.cpp
         src/entity/ai/SwimmerGoalRegistration.cpp
         src/entity/villager/BrainTables.cpp

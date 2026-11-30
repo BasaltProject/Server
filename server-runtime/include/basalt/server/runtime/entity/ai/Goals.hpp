@@ -354,7 +354,7 @@ public:
 class RangedAttackGoal final : public Goal {
 public:
     RangedAttackGoal(double speedModifier, std::int32_t attackIntervalMin, std::int32_t attackIntervalMax,
-                     double attackRadius);
+                     double attackRadius, std::string_view onlyHolding = {});
 
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move, GoalFlag::Look}; }
 
@@ -375,6 +375,8 @@ private:
     double attackRadius_;
     std::int32_t seeTime_ = 0;
     std::int32_t attackTime_ = -1;
+    /// parity: `DrownedTridentAttackGoal`, which needs the trident in hand.
+    std::string_view onlyHolding_;
 };
 
 /// parity: `Squid.SquidRandomMovementGoal`.

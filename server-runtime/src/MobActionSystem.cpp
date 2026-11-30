@@ -657,7 +657,10 @@ void MobActionSystem::shootArrow(ServerEntity& mob, double targetX, double targe
         throwSnowball(*world, mob, targetX, targetY, targetZ);
         return;
     }
-    const entity::projectiles::Kind& kind = entity::projectiles::arrow();
+    // parity: `Drowned.performRangedAttack`, a trident at 1.6 on the same arc.
+    const bool drowned = mob.type().path() == "drowned";
+    const entity::projectiles::Kind& kind =
+        drowned ? *entity::projectiles::kindOf(Identifier::vanilla("trident")) : entity::projectiles::arrow();
     const server::registry::EntityTypeEntry* entry = server::registry::entityTypes::of(kind.type);
     if (entry == nullptr) {
         return;
@@ -695,6 +698,11 @@ void MobActionSystem::shootArrow(ServerEntity& mob, double targetX, double targe
         if (levels != nullptr) {
             arrow.pierceLevel = static_cast<std::int8_t>(std::clamp(levels->getInt("minecraft:piercing"), 0, 127));
         }
+    }
+    if (drowned) {
+        arrow.heldItem = "trident";
+        playSound(*world, mob, "entity.drowned.shoot", 1.0F, 1.0F, wire::protocol::play::SoundSource::Hostile);
+        return;
     }
     playSound(*world, mob, kSoundSkeletonShoot);
 }

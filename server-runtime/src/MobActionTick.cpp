@@ -660,7 +660,10 @@ entity::ai::MobContext MobActionSystem::mobContext(world::LoadedWorld& world, Se
                                   .skyDarken = world.skyDarken(),
                                   .hasSkylight = config::dimensionFacts(world.declaration().dimension).hasSkylight,
                                   .ambientLight = config::dimensionFacts(world.declaration().dimension).ambientLight,
-                                  .seaLevel = config::dimensionFacts(world.declaration().dimension).seaLevel,
+                                  // parity: `FlatLevelSource.getSeaLevel`.
+                                  .seaLevel = world.declaration().type == config::WorldType::Flat
+                                                  ? -63
+                                                  : config::dimensionFacts(world.declaration().dimension).seaLevel,
                                   .minY = config::dimensionFacts(world.declaration().dimension).chunkHeight.minY()};
 }
 
