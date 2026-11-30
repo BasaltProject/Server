@@ -62,6 +62,8 @@ bool buildSwimmer(GoalSelector& selector, std::string_view path) {
         // parity: Guardian.registerGoals `RandomStrollGoal(this, 1.0, 80)`, no water check.
         add<RandomStrollGoal>(selector, 7, 1.0, 80, true);
         add<LookAtPlayerGoal>(selector, 8, kLookFar);
+        // parity: `Guardian.registerGoals` also watches other guardians from twelve blocks.
+        add<LookAtPlayerGoal>(selector, 8, 12.0, 0.01F, LookAtPlayerGoal::Mobs{"guardian"});
         add<RandomLookAroundGoal>(selector, 9);
         // parity: Guardian.registerGoals, NearestAttackableTargetGoal with GuardianAttackSelector.
         add<GuardianTargetGoal>(selector, 1);

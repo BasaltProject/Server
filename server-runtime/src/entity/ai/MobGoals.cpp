@@ -45,6 +45,9 @@ namespace {
 /// parity: the three blocks an illager stands off at to look you in the eye.
 constexpr double kLookMeet = 3.0;
 
+/// parity: `Pillager.registerGoals` watches from fifteen blocks.
+constexpr double kPillagerLook = 15.0;
+
 /// parity: `AbstractSkeleton`'s own bow goal.
 constexpr double kBowRange = 15.0;
 
@@ -167,6 +170,8 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<RandomStrollGoal>(selector, 7, 1.0, 60);
         add<LookAtPlayerGoal>(selector, 8, kLookFar);
         add<RandomLookAroundGoal>(selector, 8);
+        add<LookAtPlayerGoal>(selector, 9, kLookFar, LookAtPlayerGoal::kDefaultProbability,
+                              LookAtPlayerGoal::Mobs{"strider"});
         return true;
     }
     // parity: `Turtle.registerGoals`.
@@ -187,7 +192,17 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         return true;
     }
     if (path == "pig") {
-        farmAnimal(selector, type, 1.25, 1.2, 1.1);
+        // parity: `Pig.registerGoals`, which follows the carrot on a stick too.
+        Names tempts = entity::breeding::foodFor(type);
+        tempts.insert("carrot_on_a_stick");
+        add<FloatGoal>(selector, 0);
+        add<PanicGoal>(selector, 1, 1.25);
+        add<BreedGoal>(selector, 3, 1.0);
+        add<TemptGoal>(selector, 4, 1.2, std::move(tempts));
+        add<FollowParentGoal>(selector, 5, 1.1);
+        add<RandomStrollGoal>(selector, 6, 1.0, RandomStrollGoal::AvoidWater{});
+        add<LookAtPlayerGoal>(selector, 7, kLookNear);
+        add<RandomLookAroundGoal>(selector, 8);
         return true;
     }
     if (path == "chicken") {
@@ -320,15 +335,12 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
     }
     if (path == "ocelot") {
         add<FloatGoal>(selector, 1);
-        add<SitWhenOrderedToGoal>(selector, 2);
         add<TemptGoal>(selector, 3, 0.6, entity::breeding::foodFor(type));
         add<AvoidEntityGoal>(selector, 4, AvoidEntityGoal::PlayersTag{.survivalOnly = true, .onlyWild = true}, 16.0,
                              0.8, 1.33);
-        add<FollowOwnerGoal>(selector, 5, 1.0);
-        add<BreedGoal>(selector, 7, 0.8);
-        add<RandomStrollGoal>(selector, 8, 0.8, RandomStrollGoal::AvoidWater{0.00001F});
-        add<LookAtPlayerGoal>(selector, 10, 10.0);
-        add<RandomLookAroundGoal>(selector, 11);
+        add<BreedGoal>(selector, 9, 0.8);
+        add<RandomStrollGoal>(selector, 10, 0.8, RandomStrollGoal::AvoidWater{0.00001F});
+        add<LookAtPlayerGoal>(selector, 11, 10.0);
         // parity: `Ocelot.registerGoals`, which hunts chickens.
         add<LeapAtTargetGoal>(selector, 7, 0.3);
         add<OcelotAttackGoal>(selector, 8);
@@ -338,6 +350,7 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
     }
     // parity: `Parrot.registerGoals`, less following other mobs.
     if (path == "parrot") {
+        add<PanicGoal>(selector, 0, 1.25);
         add<FloatGoal>(selector, 0);
         add<LookAtPlayerGoal>(selector, 1, kLookFar);
         add<SitWhenOrderedToGoal>(selector, 2);
@@ -448,14 +461,25 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
             addRaiderGoals(selector);
         }
         add<FloatGoal>(selector, 0);
-        add<MeleeAttackGoal>(selector, 4, 1.0, path == "ravager");
+        add<MeleeAttackGoal>(selector, path == "vindicator" ? 5 : 4, 1.0, path == "ravager");
         if (path == "vindicator") {
-            monsterTail(selector, 0.6, std::nullopt);
+            // parity: `Vindicator.registerGoals`.
+            add<AvoidEntityGoal>(selector, 1, Names{"creaking"}, 8.0, 1.0, 1.2);
+            add<RandomStrollGoal>(selector, 8, 0.6);
+            add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);
+            add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability,
+                                  LookAtPlayerGoal::Mobs{});
+        } else if (path == "ravager") {
+            // parity: `Ravager.registerGoals`.
+            add<RandomStrollGoal>(selector, 5, 0.4, RandomStrollGoal::AvoidWater{});
+            add<LookAtPlayerGoal>(selector, 6, kLookNear);
+            add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability,
+                                  LookAtPlayerGoal::Mobs{});
         } else if (path == "zoglin") {
             // parity: `ZoglinAi`'s `RandomStroll.stroll(0.4F)`.
             monsterTail(selector, 0.4, 0.0F);
         } else {
-            monsterTail(selector, path == "ravager" ? 0.4 : 1.0);
+            monsterTail(selector);
         }
         if (path == "vindicator" || path == "ravager") {
             add<HurtByTargetGoal>(selector, 1, raiderNames(), true);
@@ -494,15 +518,17 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
     }
     if (path == "silverfish" || path == "endermite") {
         add<FloatGoal>(selector, 1);
-        add<MeleeAttackGoal>(selector, 2, 1.0);
         if (path == "silverfish") {
+            // parity: `Silverfish.registerGoals`, which watches nobody.
             add<SilverfishWakeGoal>(selector, 3);
-            add<SilverfishMergeGoal>(selector, 3);
+            add<MeleeAttackGoal>(selector, 4, 1.0);
+            add<SilverfishMergeGoal>(selector, 5);
         } else {
+            add<MeleeAttackGoal>(selector, 2, 1.0);
             add<RandomStrollGoal>(selector, 3, 1.0, RandomStrollGoal::AvoidWater{});
+            add<LookAtPlayerGoal>(selector, 7, kLookFar);
+            add<RandomLookAroundGoal>(selector, 8);
         }
-        add<LookAtPlayerGoal>(selector, 7, kLookFar);
-        add<RandomLookAroundGoal>(selector, 8);
         add<HurtByTargetGoal>(selector, 1, Names{}, true);
         add<NearestAttackablePlayerGoal>(selector, 2);
         return true;
@@ -585,9 +611,9 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
         addRaiderGoals(selector);
         add<FloatGoal>(selector, 0);
         add<ThrowPotionGoal>(selector, 2);
-        add<RandomStrollGoal>(selector, 3, 1.0, RandomStrollGoal::AvoidWater{});
+        add<RandomStrollGoal>(selector, 2, 1.0, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 3, kLookFar);
-        add<RandomLookAroundGoal>(selector, 4);
+        add<RandomLookAroundGoal>(selector, 3);
         add<HurtByTargetGoal>(selector, 1, raiderNames());
         add<NearestAttackablePlayerGoal>(selector, 2);
         return true;
@@ -595,10 +621,12 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
     if (path == "pillager") {
         addRaiderGoals(selector);
         add<FloatGoal>(selector, 0);
+        add<AvoidEntityGoal>(selector, 1, Names{"creaking"}, 8.0, 1.0, 1.2);
         add<CrossbowAttackGoal>(selector, 3, 1.0, kCrossbowRange);
         add<RandomStrollGoal>(selector, 8, 0.6);
         add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);
-        add<RandomLookAroundGoal>(selector, 10);
+        add<LookAtPlayerGoal>(selector, 10, kPillagerLook, LookAtPlayerGoal::kDefaultProbability,
+                              LookAtPlayerGoal::Mobs{});
         add<HurtByTargetGoal>(selector, 1, raiderNames(), true);
         add<NearestAttackablePlayerGoal>(selector, 2);
         add<NearestAttackableEntityGoal>(selector, 3, Names{"villager", "wandering_trader"}, false);
@@ -608,6 +636,7 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
     if (path == "evoker") {
         addRaiderGoals(selector);
         add<FloatGoal>(selector, 0);
+        add<AvoidEntityGoal>(selector, 3, Names{"creaking"}, 8.0, 0.6, 1.0);
         add<CastingSpellGoal>(selector, 1);
         add<AvoidEntityGoal>(selector, 2, AvoidEntityGoal::PlayersTag{.survivalOnly = true}, 8.0, 0.6, 1.0);
         // parity: `Evoker.registerGoals`, the fangs before the vexes.
@@ -616,7 +645,7 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
         add<WololoSpellGoal>(selector, 6);
         add<RandomStrollGoal>(selector, 8, 0.6);
         add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);
-        add<RandomLookAroundGoal>(selector, 10);
+        add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability, LookAtPlayerGoal::Mobs{});
         add<HurtByTargetGoal>(selector, 1, raiderNames(), true);
         add<NearestAttackablePlayerGoal>(selector, 2, NearestAttackablePlayerGoal::kDefaultInterval, false,
                                          kIllagerMemory);
@@ -627,13 +656,14 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
     if (path == "illusioner") {
         addRaiderGoals(selector);
         add<FloatGoal>(selector, 0);
+        add<AvoidEntityGoal>(selector, 3, Names{"creaking"}, 8.0, 1.0, 1.2);
         add<CastingSpellGoal>(selector, 1);
         add<CastSpellGoal>(selector, 4, CastSpellGoal::Spell::Blindness, kBlindCast, kBlindCooldown);
         // parity: `RangedBowAttackGoal(this, 0.5, 20, 15.0F)`.
         add<BowAttackGoal>(selector, 5, 0.5, kBowRange, kIllusionerBowInterval);
         add<RandomStrollGoal>(selector, 8, 0.6);
         add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);
-        add<RandomLookAroundGoal>(selector, 10);
+        add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability, LookAtPlayerGoal::Mobs{});
         add<HurtByTargetGoal>(selector, 1, raiderNames(), true);
         add<NearestAttackablePlayerGoal>(selector, 2, NearestAttackablePlayerGoal::kDefaultInterval, false,
                                          kIllagerMemory);
@@ -685,6 +715,7 @@ bool buildFlier(GoalSelector& selector, std::string_view path) {
         add<VexChargeGoal>(selector, 4);
         add<VexRandomMoveGoal>(selector, 8);
         add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);
+        add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability, LookAtPlayerGoal::Mobs{});
         add<HurtByTargetGoal>(selector, 1, raiderNames(), true);
         add<CopyOwnerTargetGoal>(selector, 2);
         add<NearestAttackablePlayerGoal>(selector, 3);
@@ -729,7 +760,9 @@ bool buildVillage(GoalSelector& selector, std::string_view path) {
         add<WanderingTraderWanderGoal>(selector, 2);
         add<MoveTowardsTraderHomeGoal>(selector, 4);
         add<RandomStrollGoal>(selector, 8, 0.35, RandomStrollGoal::AvoidWater{});
-        add<LookAtPlayerGoal>(selector, 10, kLookFar);
+        // parity: `InteractGoal`, and the look at any mob after it.
+        add<LookAtPlayerGoal>(selector, 9, 3.0, 1.0F);
+        add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability, LookAtPlayerGoal::Mobs{});
         return true;
     }
     return false;

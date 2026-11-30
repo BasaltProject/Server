@@ -95,47 +95,6 @@ void FloatGoal::tick(MobContext& mob) {
     }
 }
 
-LookAtPlayerGoal::LookAtPlayerGoal(double lookDistance, float probability)
-    : lookDistance_(lookDistance), probability_(probability) {}
-
-bool LookAtPlayerGoal::canUse(MobContext& mob) {
-    if (mob.random.nextFloat() >= probability_) {
-        return false;
-    }
-    // parity: `LookAtPlayerGoal.lookAtContext`: any player in sight but a spectator.
-    lookAt_.reset();
-    double best = lookDistance_ * lookDistance_;
-    for (const PlayerView& player : mob.players) {
-        const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
-        if (!player.spectator && distance <= best && mob.canSee(player)) {
-            best = distance;
-            lookAt_ = player.entityId;
-        }
-    }
-    return lookAt_.has_value();
-}
-
-bool LookAtPlayerGoal::canContinueToUse(MobContext& mob) {
-    const PlayerView* player = lookAt_.has_value() ? mob.playerById(*lookAt_) : nullptr;
-    if (player == nullptr || mob.distanceSquaredTo(player->x, player->y, player->z) > lookDistance_ * lookDistance_) {
-        return false;
-    }
-    return lookTime_ > 0;
-}
-
-void LookAtPlayerGoal::start(MobContext& mob) { lookTime_ = adjustedTickDelay(40 + mob.random.nextInt(40)); }
-
-void LookAtPlayerGoal::stop(MobContext& /*mob*/) { lookAt_.reset(); }
-
-void LookAtPlayerGoal::tick(MobContext& mob) {
-    const PlayerView* player = lookAt_.has_value() ? mob.playerById(*lookAt_) : nullptr;
-    if (player == nullptr) {
-        return;
-    }
-    lookControl::lookAt(mob.mob, player->x, player->y + kPlayerEye, player->z);
-    lookTime_--;
-}
-
 bool RandomLookAroundGoal::canUse(MobContext& mob) { return mob.random.nextFloat() < 0.02F; }
 
 bool RandomLookAroundGoal::canContinueToUse(MobContext& /*mob*/) { return lookTime_ >= 0; }

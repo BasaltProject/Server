@@ -84,6 +84,13 @@ public:
 
     explicit LookAtPlayerGoal(double lookDistance, float probability = kDefaultProbability);
 
+    /// parity: `LookAtPlayerGoal` over another mob class: a type, or any mob when the name is empty.
+    struct Mobs {
+        std::string_view type{};
+    };
+
+    LookAtPlayerGoal(double lookDistance, float probability, Mobs mobs);
+
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Look}; }
 
     [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
@@ -99,8 +106,12 @@ public:
     void tick(MobContext& mob) override;
 
 private:
+    /// Where the one it watches stands and how high its eyes are, while it can still be looked at.
+    [[nodiscard]] std::optional<std::array<double, 3>> watched(MobContext& mob) const;
+
     double lookDistance_;
     float probability_;
+    std::optional<Mobs> mobs_;
     std::optional<std::int32_t> lookAt_;
     std::int32_t lookTime_ = 0;
 };
