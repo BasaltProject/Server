@@ -3,6 +3,7 @@
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/BlockChangeBroadcaster.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
+#include <basalt/server/runtime/entity/MobOverrides.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/plugins/HookEvents.hpp>
@@ -76,6 +77,28 @@ bool MobActionSystem::breakDoor(ServerEntity& mob, std::int32_t x, std::int32_t 
 bool MobActionSystem::allied(const ServerEntity& mob, std::string_view member) const {
     const scoreboard::Team* own = options_.teams != nullptr ? options_.teams->teamOf(mob.uuid().toString()) : nullptr;
     return own != nullptr && own == options_.teams->teamOf(member);
+}
+
+bool MobActionSystem::griefs(const ServerEntity& mob) {
+    const world::LoadedWorld* world = worldOf(mob);
+    return world != nullptr &&
+           entity::mobOverrides::griefing(mob, world->gameRules().get(world::gameRules::kMobGriefing));
+}
+
+void MobActionSystem::changeBlock(ServerEntity& mob, const std::array<std::int32_t, 3>& at, std::int32_t stateId) {
+    world::LoadedWorld* world = worldOf(mob);
+    if (world == nullptr) {
+        return;
+    }
+    const std::optional<std::int32_t> before = world->state().blockState(at[0], at[1], at[2]);
+    if (!before.has_value() ||
+        !plugins::hookEvents::changeBlockAllowed(world->events(), world->name(), mob, at[0], at[1], at[2], *before,
+                                                 stateId, "mob_griefing") ||
+        !world->state().setBlockState(at[0], at[1], at[2], stateId)) {
+        return;
+    }
+    broadcaster_->announceBlock(watchersOf(*world),
+                                world::BlockChange{.x = at[0], .y = at[1], .z = at[2], .stateId = stateId});
 }
 
 float MobActionSystem::walkTargetValue(const ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) {

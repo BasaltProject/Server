@@ -3,6 +3,7 @@
 #include <basalt/server/runtime/entity/Breeding.hpp>
 #include <basalt/server/runtime/entity/CopperGolem.hpp>
 #include <basalt/server/runtime/entity/ai/BeeGoals.hpp>
+#include <basalt/server/runtime/entity/ai/BlockRaidGoals.hpp>
 #include <basalt/server/runtime/entity/ai/BowAttackGoal.hpp>
 #include <basalt/server/runtime/entity/ai/BreakDoorGoal.hpp>
 #include <basalt/server/runtime/entity/ai/CatGoals.hpp>
@@ -278,6 +279,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<AvoidEntityGoal>(selector, 4, AvoidEntityGoal::PlayersTag{.survivalOnly = true}, 8.0, 2.2, 2.2);
         add<AvoidEntityGoal>(selector, 4, Names{"wolf"}, 10.0, 2.2, 2.2);
         add<AvoidEntityGoal>(selector, 4, monsterNames(), 4.0, 2.2, 2.2);
+        add<RaidGardenGoal>(selector, 5);
         add<RandomStrollGoal>(selector, 6, 0.6, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 11, 10.0);
         return true;
@@ -421,6 +423,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
     static const Names kZombies{"zombie", "husk", "drowned", "zombie_villager"};
     if (kZombies.contains(path)) {
         // parity: `Zombie.registerGoals`, the attack goal included.
+        add<TrampleTurtleEggGoal>(selector, 4);
         add<BreakDoorGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 3, 1.0);
         if (path == "drowned") {
@@ -442,6 +445,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
     }
     if (path == "zombified_piglin") {
         // parity: `ZombifiedPiglin.addBehaviourGoals`.
+        add<TrampleTurtleEggGoal>(selector, 4);
         add<BreakDoorGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 2, 1.0);
         monsterTail(selector);

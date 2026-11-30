@@ -304,6 +304,13 @@ public:
     /// parity: `Entity.isAlliedTo`, the mob's team holding that member too.
     [[nodiscard]] virtual bool allied(const ServerEntity& /*mob*/, std::string_view /*member*/) const { return false; }
 
+    /// parity: the mob griefing rule as this mob is held to it.
+    [[nodiscard]] virtual bool griefs(const ServerEntity& /*mob*/) { return false; }
+
+    /// The mob puts a state where a block stands, if nothing forbids it.
+    virtual void changeBlock(ServerEntity& /*mob*/, const std::array<std::int32_t, 3>& /*at*/,
+                             std::int32_t /*stateId*/) {}
+
     /// parity: `PathfinderMob.getWalkTargetValue`.
     [[nodiscard]] virtual float walkTargetValue(const ServerEntity& /*mob*/, std::int32_t /*x*/, std::int32_t /*y*/,
                                                 std::int32_t /*z*/) {

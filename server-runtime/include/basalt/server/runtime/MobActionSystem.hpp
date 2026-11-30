@@ -113,6 +113,8 @@ public:
 
     bool hardDifficulty(const entity::ServerEntity& mob) override;
     bool allied(const entity::ServerEntity& mob, std::string_view member) const override;
+    bool griefs(const entity::ServerEntity& mob) override;
+    void changeBlock(entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at, std::int32_t stateId) override;
     float walkTargetValue(const entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
 
     bool pluginGoal(entity::ServerEntity& mob, std::string_view key, entity::ai::PluginGoalPhase phase) override;

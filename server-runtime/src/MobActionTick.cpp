@@ -528,6 +528,12 @@ void MobActionSystem::travelMob(world::LoadedWorld& world, ServerEntity& mob, do
     }
     entity::ai::moveControl::tick(world.state(), mob, speed);
     entity::ai::lookControl::tick(mob);
+    // parity: `Rabbit.customServerAiStep` runs the carrot wait down by up to two a tick.
+    if (mob.misc != nullptr && mob.misc->moreCarrotTicks > 0) {
+        random::RandomSource scratch = freshRandom();
+        mob.misc->moreCarrotTicks =
+            std::max(mob.misc->moreCarrotTicks - (random != nullptr ? *random : scratch).nextInt(3), 0);
+    }
     if (mob.misc != nullptr && mob.misc->rabbitHopped) {
         // parity: `Rabbit.jumpFromGround`, entity event 1 for the hop the client draws.
         mob.misc->rabbitHopped = false;

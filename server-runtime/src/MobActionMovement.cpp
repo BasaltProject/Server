@@ -28,8 +28,10 @@
 #include <basalt/wire/protocol/play/EntityPackets.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace basalt::server::runtime {
@@ -132,10 +134,12 @@ void MobActionSystem::landMob(world::LoadedWorld& world, ServerEntity& mob) {
             }
         }
     }
-    // parity: `TurtleEggBlock.fallOn`, one in three, for any living mob but a turtle, a bat or a zombie.
+    // parity: `TurtleEggBlock.fallOn`, one in three, for any living mob but a turtle, a bat or a `Zombie`.
+    static constexpr std::array<std::string_view, 5> kZombies{"zombie", "husk", "drowned", "zombie_villager",
+                                                              "zombified_piglin"};
     if (const wire::common::Identifier* nest = server::registry::blockStateDefinitions::blockOf(onState);
         nest != nullptr && nest->path() == "turtle_egg" && mob.type().path() != "turtle" &&
-        mob.type().path() != "bat" && mob.type().path() != "zombie" && mob.livingType() &&
+        mob.type().path() != "bat" && !std::ranges::contains(kZombies, mob.type().path()) && mob.livingType() &&
         config::GameplayRules::resolve(world.state().gameplay().blocks.turtleEggMobGriefingOverride,
                                        world.gameRules().get(world::gameRules::kMobGriefing))) {
         random::RandomSource random = freshRandom();

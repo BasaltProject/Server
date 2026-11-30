@@ -49,13 +49,14 @@ protected:
 
     std::int32_t verticalSearchStart_ = 0;
 
-private:
     [[nodiscard]] bool findNearestBlock(MobContext& mob);
 
+    std::int32_t nextStartTick_ = 0;
+
+private:
     double speedModifier_;
     std::int32_t searchRange_;
     std::int32_t verticalSearchRange_;
-    std::int32_t nextStartTick_ = 0;
     std::int32_t tryTicks_ = 0;
     std::int32_t maxStayTicks_ = 0;
     std::array<std::int32_t, 3> blockPos_{};
