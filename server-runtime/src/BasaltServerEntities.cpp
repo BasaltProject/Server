@@ -330,6 +330,10 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
             const bool disguised =
                 headItem.has_value() &&
                 world::realItemTags::contains(vanillaData_.itemTags, "minecraft:gaze_disguise_equipment", *headItem);
+            std::int32_t armorPieces = 0;
+            for (std::int32_t slot = 0; slot < 4; ++slot) {
+                armorPieces += player->inventory.at(player::PlayerInventory::kArmourStart + slot).has_value() ? 1 : 0;
+            }
             std::vector<std::string> effects;
             effects.reserve(player->effects.size());
             for (const auto& [effect, active] : player->effects) {
@@ -360,7 +364,10 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
                 .flying = player->flying,
                 .inWater = feetInWater(world, *player),
                 .health = static_cast<double>(player->health()),
-                .effects = std::move(effects)});
+                .effects = std::move(effects),
+                .name = player->name(),
+                .armorPieces = armorPieces,
+                .headItem = headItem.has_value() && head.has_value() ? std::string{headItem->path()} : std::string{}});
         }
     }
 

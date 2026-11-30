@@ -11,6 +11,7 @@
 #include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/TargetGoals.hpp>
+#include <basalt/server/runtime/entity/ai/Visibility.hpp>
 
 #include <algorithm>
 #include <array>
@@ -37,13 +38,23 @@ constexpr std::int32_t kDarkness = 8;
     return mob.mob.attributeWithModifiers("minecraft:follow_range");
 }
 
-/// parity: `TargetingConditions.test` for combat: the sneaking visibility share, then line of sight.
-[[nodiscard]] bool attackable(const MobContext& mob, const PlayerView& player, double range, bool mustSee) {
-    constexpr double kSneakVisibility = 0.8;
+/// parity: `TargetingConditions.test` squared, the range cut by how visible the target is but never under two.
+[[nodiscard]] double noticed(double range, double visibility) {
     constexpr double kLeastVisible = 2.0;
-    const double visible = std::max(player.sneaking ? range * kSneakVisibility : range, kLeastVisible);
-    return player.targetable && mob.distanceSquaredTo(player.x, player.y, player.z) <= visible * visible &&
-           (!mustSee || mob.canSee(player));
+    const double visible = std::max(range * visibility, kLeastVisible);
+    return visible * visible;
+}
+
+/// parity: `TargetingConditions.test` for combat against a player.
+[[nodiscard]] bool attackable(const MobContext& mob, const PlayerView& player, double range, bool mustSee) {
+    return player.targetable &&
+           mob.distanceSquaredTo(player.x, player.y, player.z) <= noticed(range, visibility(mob.mob, player)) &&
+           !mob.actions.allied(mob.mob, player.name) && (!mustSee || mob.canSee(player));
+}
+
+[[nodiscard]] bool attackable(const MobContext& mob, const ServerEntity& target, double range) {
+    return mob.distanceSquaredTo(target.x, target.y, target.z) <= noticed(range, visibility(mob.mob, target)) &&
+           !mob.actions.allied(mob.mob, target.uuid().toString());
 }
 
 [[nodiscard]] std::optional<std::int32_t> nearestVisiblePlayer(const MobContext& mob, double range) {
@@ -70,10 +81,15 @@ bool TargetGoal::canContinueToUse(MobContext& mob) {
     if (mob.distanceSquaredTo(target->x, target->y, target->z) > range * range) {
         return false;
     }
+    // parity: `TargetGoal.canContinueToUse` lets go of a team mate.
+    const PlayerView* player = target->playerId.has_value() ? mob.playerById(*target->playerId) : nullptr;
+    if (player != nullptr ? mob.actions.allied(mob.mob, player->name)
+                          : mob.actions.allied(mob.mob, target->entity->uuid().toString())) {
+        return false;
+    }
     if (!mustSee_) {
         return true;
     }
-    const PlayerView* player = target->playerId.has_value() ? mob.playerById(*target->playerId) : nullptr;
     if (player != nullptr ? mob.canSee(*player) : mob.canSee(*target->entity)) {
         unseenTicks_ = 0;
         return true;
@@ -137,7 +153,7 @@ namespace {
             continue;
         }
         const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
-        if (distance > bestDistance || (mustSee && !mob.canSee(*candidate))) {
+        if (distance > bestDistance || !attackable(mob, *candidate, range) || (mustSee && !mob.canSee(*candidate))) {
             continue;
         }
         bestDistance = distance;
@@ -182,7 +198,7 @@ bool HatchlingTargetGoal::canUse(MobContext& mob) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(turtle->x, turtle->y, turtle->z);
-        if (distance <= best && (!mustSee() || mob.canSee(*turtle))) {
+        if (distance <= best && attackable(mob, *turtle, range) && (!mustSee() || mob.canSee(*turtle))) {
             best = distance;
             found_ = turtle->entityId();
         }
@@ -213,18 +229,16 @@ constexpr double kGuardianMinDistanceSquared = 9.0;
             continue;
         }
         const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
-        if (distance > best || distance <= kGuardianMinDistanceSquared || !mob.canSee(*candidate)) {
+        if (distance > best || distance <= kGuardianMinDistanceSquared || !attackable(mob, *candidate, range) ||
+            !mob.canSee(*candidate)) {
             continue;
         }
         best = distance;
         found = candidate->entityId();
     }
     for (const PlayerView& player : mob.players) {
-        if (!player.targetable) {
-            continue;
-        }
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
-        if (distance > best || distance <= kGuardianMinDistanceSquared || !mob.canSee(player)) {
+        if (distance > best || distance <= kGuardianMinDistanceSquared || !attackable(mob, player, range, true)) {
             continue;
         }
         best = distance;
@@ -265,7 +279,7 @@ namespace {
         if (candidate == nullptr || candidate == &mob.mob || candidate->removed || candidate->health <= 0.0 ||
             !candidate->livingType() || candidate->type().path() == "armor_stand" ||
             (zoglin && (candidate->type().path() == "zoglin" || candidate->type().path() == "creeper")) ||
-            !mob.canSee(*candidate)) {
+            !attackable(mob, *candidate, range) || !mob.canSee(*candidate)) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
@@ -274,9 +288,11 @@ namespace {
             found = candidate->entityId();
         }
     }
-    if (const PlayerView* player = mob.nearestPlayer(range); player != nullptr && mob.canSee(*player)) {
-        if (mob.distanceSquaredTo(player->x, player->y, player->z) <= best) {
-            found = player->entityId;
+    for (const PlayerView& player : mob.players) {
+        const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
+        if (distance <= best && attackable(mob, player, range, true)) {
+            best = distance;
+            found = player.entityId;
         }
     }
     return found;
@@ -303,6 +319,15 @@ bool HurtByTargetGoal::canUse(MobContext& mob) {
     }
     if (const PlayerView* player = mob.playerById(*mob.mob.hurtBy); player != nullptr && !player->targetable) {
         mob.mob.hurtBy.reset();
+        return false;
+    }
+    // parity: `TargetingConditions.forCombat` spares a team mate, however visible.
+    if (const PlayerView* player = mob.playerById(*mob.mob.hurtBy); player != nullptr) {
+        if (mob.actions.allied(mob.mob, player->name)) {
+            return false;
+        }
+    } else if (const ServerEntity* by = mob.entityById(*mob.mob.hurtBy);
+               by != nullptr && mob.actions.allied(mob.mob, by->uuid().toString())) {
         return false;
     }
     // parity: under `universal_anger` a player's hit is left to `ResetUniversalAngerTargetGoal`.

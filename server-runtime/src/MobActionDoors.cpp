@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/plugins/HookEvents.hpp>
+#include <basalt/server/runtime/scoreboard/Teams.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/MobSpawnChecks.hpp>
@@ -70,6 +71,11 @@ bool MobActionSystem::breakDoor(ServerEntity& mob, std::int32_t x, std::int32_t 
         broadcaster_->notifyAround(*world, watchers, x, y, z, door);
     }
     return true;
+}
+
+bool MobActionSystem::allied(const ServerEntity& mob, std::string_view member) const {
+    const scoreboard::Team* own = options_.teams != nullptr ? options_.teams->teamOf(mob.uuid().toString()) : nullptr;
+    return own != nullptr && own == options_.teams->teamOf(member);
 }
 
 float MobActionSystem::walkTargetValue(const ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) {

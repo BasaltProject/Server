@@ -55,6 +55,11 @@ struct PlayerView {
     double health = 20.0;
     /// The paths of the effects on the player, empty for most.
     std::vector<std::string> effects{};
+    /// The name its team knows it by.
+    std::string name{};
+    std::int32_t armorPieces = 0;
+    /// The path of what it wears on its head.
+    std::string headItem{};
 };
 
 enum class PluginGoalPhase : std::uint8_t { CanUse, CanContinue, Start, Stop, Tick };
@@ -295,6 +300,9 @@ public:
 
     /// parity: `BeeGrowCropGoal.tick` on one square below the bee.
     virtual bool growBeeCrop(ServerEntity& /*bee*/, const std::array<std::int32_t, 3>& /*pos*/) { return false; }
+
+    /// parity: `Entity.isAlliedTo`, the mob's team holding that member too.
+    [[nodiscard]] virtual bool allied(const ServerEntity& /*mob*/, std::string_view /*member*/) const { return false; }
 
     /// parity: `PathfinderMob.getWalkTargetValue`.
     [[nodiscard]] virtual float walkTargetValue(const ServerEntity& /*mob*/, std::int32_t /*x*/, std::int32_t /*y*/,

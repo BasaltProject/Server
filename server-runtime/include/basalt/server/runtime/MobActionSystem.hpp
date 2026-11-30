@@ -112,6 +112,7 @@ public:
     bool breakDoor(entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
 
     bool hardDifficulty(const entity::ServerEntity& mob) override;
+    bool allied(const entity::ServerEntity& mob, std::string_view member) const override;
     float walkTargetValue(const entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
 
     bool pluginGoal(entity::ServerEntity& mob, std::string_view key, entity::ai::PluginGoalPhase phase) override;
