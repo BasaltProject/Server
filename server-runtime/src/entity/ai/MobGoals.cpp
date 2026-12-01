@@ -7,6 +7,7 @@
 #include <basalt/server/runtime/entity/ai/BowAttackGoal.hpp>
 #include <basalt/server/runtime/entity/ai/BreakDoorGoal.hpp>
 #include <basalt/server/runtime/entity/ai/CatGoals.hpp>
+#include <basalt/server/runtime/entity/ai/CompanionGoals.hpp>
 #include <basalt/server/runtime/entity/ai/CopperGolemGoals.hpp>
 #include <basalt/server/runtime/entity/ai/DrownedGoals.hpp>
 #include <basalt/server/runtime/entity/ai/EndermanGoals.hpp>
@@ -136,8 +137,6 @@ bool buildIllager(GoalSelector& selector, std::string_view path);
 
 bool buildFlier(GoalSelector& selector, std::string_view path);
 
-bool buildVillage(GoalSelector& selector, std::string_view path);
-
 } // namespace
 
 std::unique_ptr<GoalSelector> mobGoals::forType(const wire::common::Identifier& type) {
@@ -215,6 +214,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
     }
     // parity: `Fox.registerGoals`.
     if (path == "fox") {
+        add<ClimbPowderSnowGoal>(selector, 0);
         add<FloatGoal>(selector, 0);
         add<PanicGoal>(selector, 2, 2.2);
         add<BreedGoal>(selector, 3, 1.0);
@@ -273,6 +273,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         return true;
     }
     if (path == "rabbit") {
+        add<ClimbPowderSnowGoal>(selector, 1);
         add<FloatGoal>(selector, 1);
         add<PanicGoal>(selector, 1, 2.2);
         add<BreedGoal>(selector, 2, 0.8);
@@ -354,10 +355,11 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
         add<HatchlingTargetGoal>(selector, 1, false);
         return true;
     }
-    // parity: `Parrot.registerGoals`, less following other mobs.
+    // parity: `Parrot.registerGoals`.
     if (path == "parrot") {
         add<PanicGoal>(selector, 0, 1.25);
         add<FloatGoal>(selector, 0);
+        add<FollowMobGoal>(selector, 3);
         add<LookAtPlayerGoal>(selector, 1, kLookFar);
         add<SitWhenOrderedToGoal>(selector, 2);
         add<FollowOwnerGoal>(selector, 2, 1.0, 5.0, 1.0);
@@ -534,10 +536,12 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
         add<RandomLookAroundGoal>(selector, 8);
         add<HurtByTargetGoal>(selector, 1);
         add<ShulkerTargetGoal>(selector, 2);
+        add<ShulkerDefenseGoal>(selector, 3);
         return true;
     }
     if (path == "silverfish" || path == "endermite") {
         add<FloatGoal>(selector, 1);
+        add<ClimbPowderSnowGoal>(selector, 1);
         if (path == "silverfish") {
             // parity: `Silverfish.registerGoals`, which watches nobody.
             add<SilverfishWakeGoal>(selector, 3);
@@ -763,30 +767,6 @@ bool buildFlier(GoalSelector& selector, std::string_view path) {
     }
     if (path == "bee") {
         beeGoals::registerGoals(selector);
-        return true;
-    }
-    return false;
-}
-
-bool buildVillage(GoalSelector& selector, std::string_view path) {
-    if (path == "wandering_trader") {
-        add<FloatGoal>(selector, 0);
-        add<TraderUseItemGoal>(selector, 0, true);
-        add<TraderUseItemGoal>(selector, 0, false);
-        add<AvoidEntityGoal>(selector, 1, Names{"zombie"}, 8.0, 0.5, 0.5);
-        add<AvoidEntityGoal>(selector, 1, Names{"evoker"}, 12.0, 0.5, 0.5);
-        add<AvoidEntityGoal>(selector, 1, Names{"vindicator"}, 8.0, 0.5, 0.5);
-        add<AvoidEntityGoal>(selector, 1, Names{"vex"}, 8.0, 0.5, 0.5);
-        add<AvoidEntityGoal>(selector, 1, Names{"pillager"}, 15.0, 0.5, 0.5);
-        add<AvoidEntityGoal>(selector, 1, Names{"illusioner"}, 12.0, 0.5, 0.5);
-        add<AvoidEntityGoal>(selector, 1, Names{"zoglin"}, 10.0, 0.5, 0.5);
-        add<PanicGoal>(selector, 1, 0.5);
-        add<WanderingTraderWanderGoal>(selector, 2);
-        add<MoveTowardsRestrictionGoal>(selector, 4);
-        add<RandomStrollGoal>(selector, 8, 0.35, RandomStrollGoal::AvoidWater{});
-        // parity: `InteractGoal`, and the look at any mob after it.
-        add<LookAtPlayerGoal>(selector, 9, 3.0, 1.0F);
-        add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability, LookAtPlayerGoal::Mobs{});
         return true;
     }
     return false;

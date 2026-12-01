@@ -33,4 +33,7 @@ bool buildHorse(GoalSelector& selector, std::string_view path);
 /// parity: the `registerGoals` of the water creatures; false for anything else.
 bool buildSwimmer(GoalSelector& selector, std::string_view path);
 
+/// parity: `WanderingTrader.registerGoals`; false for anything else.
+bool buildVillage(GoalSelector& selector, std::string_view path);
+
 } // namespace basalt::server::runtime::entity::ai

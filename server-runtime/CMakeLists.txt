@@ -802,12 +802,14 @@ basalt_module(server-runtime-core
         src/entity/ai/LookAtPlayerGoal.cpp
         src/entity/ai/SunGoals.cpp
         src/entity/ai/BlockRaidGoals.cpp
+        src/entity/ai/CompanionGoals.cpp
         src/entity/ai/DrownedGoals.cpp
         src/entity/ai/EndermanBlockGoals.cpp
         src/entity/CarriedBlockNbt.cpp
         src/entity/ai/DrownedMoveControl.cpp
         src/entity/ai/PolarBearGoals.cpp
         src/entity/ai/SwimmerGoalRegistration.cpp
+        src/entity/ai/VillageGoalRegistration.cpp
         src/entity/villager/BrainTables.cpp
         src/entity/villager/CoreBehaviors.cpp
         src/entity/villager/Gossips.cpp
