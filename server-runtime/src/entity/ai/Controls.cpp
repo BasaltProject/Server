@@ -219,11 +219,6 @@ bool moveTo(world::WorldState& world, ServerEntity& mob, double x, double y, dou
     return start(mob, std::move(*path), {x, y, z}, speedModifier, reachRange);
 }
 
-bool canReach(world::WorldState& world, ServerEntity& mob, double x, double y, double z) {
-    const std::optional<std::vector<std::array<std::int32_t, 3>>> path = pathFor(world, mob, x, y, z);
-    return path.has_value() && !path->empty();
-}
-
 std::vector<std::array<std::int32_t, 3>> findPath(world::WorldState& world, ServerEntity& mob, double x, double y,
                                                   double z, std::int32_t reachRange) {
     std::optional<std::vector<std::array<std::int32_t, 3>>> path = pathFor(world, mob, x, y, z, reachRange);

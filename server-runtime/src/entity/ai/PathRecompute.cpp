@@ -1,9 +1,13 @@
+#include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdlib>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -38,6 +42,23 @@ void recompute(world::WorldState& world, ServerEntity& mob) {
 bool seesSky(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const server::world::Chunk* chunk = world.chunkIfLoaded(x >> 4, z >> 4);
     return chunk != nullptr && chunk->heightAt(x & 15, z & 15, server::world::HeightmapType::MotionBlocking) <= y;
+}
+
+bool canReach(world::WorldState& world, ServerEntity& mob, double x, double y, double z) {
+    const std::vector<std::array<std::int32_t, 3>> path = findPath(world, mob, x, y, z);
+    if (path.empty()) {
+        return false;
+    }
+    const std::array<std::int32_t, 3> target{static_cast<std::int32_t>(std::floor(x)),
+                                             static_cast<std::int32_t>(std::floor(y)),
+                                             static_cast<std::int32_t>(std::floor(z))};
+    const std::array<std::int32_t, 3>& end = path.back();
+    const std::int32_t aside = std::abs(end[0] - target[0]) + std::abs(end[2] - target[2]);
+    const std::int32_t up = end[1] - target[1];
+    // parity: `Path.canReach`; a target in the air is brought down to the ground first.
+    const std::optional<std::int32_t> there = world.blockState(target[0], target[1], target[2]);
+    const bool dropped = up < 0 && there.has_value() && server::registry::blocks::isAir(*there);
+    return aside + (dropped ? 0 : std::abs(up)) <= 1;
 }
 
 bool shouldRecompute(const ServerEntity& mob, const std::array<std::int32_t, 3>& changed) {
