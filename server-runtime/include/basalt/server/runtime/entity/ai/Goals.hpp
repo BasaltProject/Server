@@ -146,6 +146,9 @@ public:
     /// parity: `timed` is `AnimalPanic`, which runs on for a hundred to a hundred and twenty ticks.
     explicit PanicGoal(double speedModifier, Causes causes = Causes::Any, bool timed = false);
 
+    /// parity: `DamageTypeTags.PANIC_ENVIRONMENTAL_CAUSES`, under the cause names callers use.
+    [[nodiscard]] static bool environmental(std::string_view cause);
+
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
 
     [[nodiscard]] bool panics() const override { return true; }

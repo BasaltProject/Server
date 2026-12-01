@@ -137,6 +137,11 @@ bool GhastlingGoal::canUse(MobContext& mob) {
     if (mob.mob.panicTicks > 0 && panicLeft_ <= 0) {
         panicLeft_ = 100 + mob.random.nextInt(21);
     }
+    // parity: the baby's navigation ends once it gets there, so that it can pick the next way.
+    if (mob.mob.moving && mob.distanceSquaredTo(mob.mob.wantedX, mob.mob.wantedY, mob.mob.wantedZ) < 2.25) {
+        mob.mob.moving = false;
+        approaching_ = false;
+    }
     // parity: `MoveToTargetSink`, the walk to somebody is over three blocks short of them.
     const auto arrived = [this, &mob](double x, double y, double z) {
         if (mob.distanceSquaredTo(x, y, z) > 9.0) {

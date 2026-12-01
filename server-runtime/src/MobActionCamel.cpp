@@ -1,3 +1,4 @@
+#include <basalt/server/registry/Entities.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
 #include <basalt/server/runtime/entity/Aabb.hpp>
 #include <basalt/server/runtime/entity/Camels.hpp>
@@ -31,8 +32,10 @@ using camels::CamelState;
     const entity::entityCollision::BlockAt blockAt = [&world](std::int32_t x, std::int32_t y, std::int32_t z) {
         return world.blockState(x, y, z);
     };
+    // parity: the box it would have standing up, not the one it sits in.
     return !entity::entityCollision::collides(
-        blockAt, entity::Aabb::of(camel.x, camel.y, camel.z, camel.width(), camel.height()));
+        blockAt, entity::Aabb::of(camel.x, camel.y, camel.z, camel.width(),
+                                  server::registry::entityTypeShapes::heightOf(camel.type())));
 }
 
 } // namespace
@@ -174,6 +177,12 @@ void MobActionSystem::tickCamel(world::LoadedWorld& world, entity::ai::MobContex
     }
     kit::moveToTarget(context, state.motion);
     kit::lookAtTarget(context, state.look);
+    // parity: `CamelMoveControl` gets a settled sitting camel up when it has somewhere to go.
+    if (camels::sitting(state) && !entity::ai::navigation::isDone(camel) && !camel.leashHolderId.has_value() &&
+        camels::poseTime(state, now) >= camels::kSitDownTicks && canChangePose(context.world, camel, state)) {
+        sound("stand");
+        poseChange(now);
+    }
     // parity: `Camel.travel`: on the ground and not standing, it goes nowhere.
     if (camels::refusesToMove(state, now) && camel.onGround) {
         camel.velocityX = 0.0;

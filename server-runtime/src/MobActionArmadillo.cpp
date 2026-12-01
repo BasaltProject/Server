@@ -2,6 +2,7 @@
 #include <basalt/server/runtime/entity/Armadillos.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/entity/ai/Goals.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/player/PlayerRegistry.hpp>
 #include <basalt/server/runtime/plugins/HookEvents.hpp>
@@ -176,7 +177,9 @@ void MobActionSystem::tickArmadillo(world::LoadedWorld& world, entity::ai::MobCo
         armadillo.velocityY += 0.04;
     }
     const bool wasPanicking = state.panicTicks > 0;
-    const bool panicking = kit::panic(context, state.motion, state.panicTicks, 2.0F);
+    // parity: `ArmadilloPanic` answers only to what the surroundings do to it.
+    const bool panicking = (state.panicTicks > 0 || entity::ai::PanicGoal::environmental(armadillo.lastDamageCause)) &&
+                           kit::panic(context, state.motion, state.panicTicks, 2.0F);
     if (panicking && !wasPanicking) {
         rollOut();
     }
@@ -251,7 +254,7 @@ void MobActionSystem::tickArmadillo(world::LoadedWorld& world, entity::ai::MobCo
     }
     armadilloBallsUp(world, context, state);
     // parity: `customServerAiStep`'s scute, shed every five to ten minutes.
-    bool gate1 = armadillo.health > 0.0;
+    bool gate1 = armadillo.health > 0.0 && armadillo.age >= 0;
     if (gate1) {
         gate1 = --*state.scuteTime <= 0;
     }
