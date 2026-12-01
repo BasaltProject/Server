@@ -330,7 +330,7 @@ private:
         }
         state_.approachEnd = path.back();
         const Position end = path.back();
-        static_cast<void>(navigation::moveTo(ctx_.world, ctx_.mob, end[0] + 0.5, end[1], end[2] + 0.5, 1.0));
+        static_cast<void>(navigation::moveTo(ctx_.world, ctx_.mob, end[0] + 0.5, end[1], end[2] + 0.5, 1.0, 0));
     }
 
     /// parity: `getTransportTarget`, the nearest wanted chest in the loaded chunks around.

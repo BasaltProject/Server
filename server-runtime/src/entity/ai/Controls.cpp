@@ -115,7 +115,7 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         const std::array<std::array<std::int32_t, 3>, 1> targets{{{blockOf(x), blockOf(y), blockOf(z)}}};
         const std::optional<pathFinder::Route> route = pathFinder::findRoute(
             world, start[0], start[1], start[2], targets,
-            pathFinder::RouteOptions{.accuracy = 1,
+            pathFinder::RouteOptions{.accuracy = reachRange,
                                      .maxPathLength = kGolemPathLength,
                                      .maxVisited = static_cast<std::int32_t>(kGolemPathLength * 16.0F),
                                      .openDoors = true,
