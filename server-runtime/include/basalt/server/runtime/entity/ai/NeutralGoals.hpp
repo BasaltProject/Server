@@ -30,6 +30,7 @@ public:
 
 private:
     std::optional<std::int32_t> found_;
+    std::int32_t unseen_ = 0;
 };
 
 /// parity: `ResetUniversalAngerTargetGoal`.

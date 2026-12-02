@@ -86,7 +86,8 @@ bool ShulkerTargetGoal::canUse(MobContext& mob) {
     const PlayerView* best = nullptr;
     double bestDistance = range * range;
     for (const PlayerView& player : mob.players) {
-        if (!player.targetable || std::abs(player.x - mob.mob.x) > reach[0] + 0.5 + (player.width / 2.0) ||
+        if (!player.targetable || !mob.canSee(player) ||
+            std::abs(player.x - mob.mob.x) > reach[0] + 0.5 + (player.width / 2.0) ||
             player.y > mob.mob.y + 1.0 + reach[1] || player.y + player.height < mob.mob.y - reach[1] ||
             std::abs(player.z - mob.mob.z) > reach[2] + 0.5 + (player.width / 2.0)) {
             continue;

@@ -70,8 +70,15 @@ bool LookAtPlayerGoal::canUse(MobContext& mob) {
 
 bool LookAtPlayerGoal::canContinueToUse(MobContext& mob) {
     const std::optional<std::array<double, 3>> at = watched(mob);
-    return at.has_value() && lookTime_ > 0 &&
-           mob.distanceSquaredTo((*at)[0], mob.mob.y, (*at)[2]) <= lookDistance_ * lookDistance_;
+    if (!at.has_value() || lookTime_ <= 0) {
+        return false;
+    }
+    // parity: the distance between the two entities, height and all, from feet to feet.
+    double feet = (*at)[1] - kPlayerEye;
+    if (mobs_.has_value()) {
+        feet = mob.entityById(*lookAt_)->y;
+    }
+    return mob.distanceSquaredTo((*at)[0], feet, (*at)[2]) <= lookDistance_ * lookDistance_;
 }
 
 void LookAtPlayerGoal::start(MobContext& mob) { lookTime_ = adjustedTickDelay(40 + mob.random.nextInt(40)); }

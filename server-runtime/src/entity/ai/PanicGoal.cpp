@@ -29,8 +29,8 @@ bool PanicGoal::environmental(std::string_view cause) {
     return std::ranges::find(kCauses, cause) != kCauses.end();
 }
 
-std::optional<std::array<double, 3>> PanicGoal::waterNear(world::WorldState& world, const ServerEntity& mob) {
-    constexpr std::int32_t kAcross = 5;
+std::optional<std::array<double, 3>> PanicGoal::waterNear(world::WorldState& world, const ServerEntity& mob,
+                                                          std::int32_t across) {
     const std::int32_t x = blockOf(mob.x);
     const std::int32_t y = blockOf(mob.y);
     const std::int32_t z = blockOf(mob.z);
@@ -38,11 +38,11 @@ std::optional<std::array<double, 3>> PanicGoal::waterNear(world::WorldState& wor
         !here.has_value() || !reg::blockShapes::isEmptyShape(*here)) {
         return std::nullopt;
     }
-    for (std::int32_t distance = 0; distance <= (2 * kAcross) + 1; ++distance) {
-        for (std::int32_t dx = -kAcross; dx <= kAcross; ++dx) {
+    for (std::int32_t distance = 0; distance <= (2 * across) + 1; ++distance) {
+        for (std::int32_t dx = -across; dx <= across; ++dx) {
             for (std::int32_t dy = -1; dy <= 1; ++dy) {
                 const std::int32_t rest = distance - std::abs(dx) - std::abs(dy);
-                if (rest < 0 || rest > kAcross) {
+                if (rest < 0 || rest > across) {
                     continue;
                 }
                 for (const std::int32_t dz : {rest, -rest}) {
@@ -69,8 +69,11 @@ bool PanicGoal::canUse(MobContext& mob) {
         !environmental(mob.mob.lastDamageCause)) {
         return false;
     }
-    if (mob.mob.fireTicks > 0) {
-        if (const std::optional<std::array<double, 3>> water = waterNear(mob.world, mob.mob); water.has_value()) {
+    // parity: `Turtle.TurtlePanicGoal` looks for water burning or not, seven blocks out.
+    const bool turtle = mob.mob.type().path() == "turtle";
+    if (mob.mob.fireTicks > 0 || turtle) {
+        if (const std::optional<std::array<double, 3>> water = waterNear(mob.world, mob.mob, turtle ? 7 : 5);
+            water.has_value()) {
             wanted_ = water;
             return true;
         }

@@ -30,7 +30,7 @@ const PlayerView* nearestAngeringPlayer(MobContext& mob) {
     const PlayerView* best = nullptr;
     double bestDistance = range * range;
     for (const PlayerView& player : mob.players) {
-        if (!angryAtPlayer(mob, player)) {
+        if (!angryAtPlayer(mob, player) || !mob.canSee(player)) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
@@ -57,10 +57,18 @@ bool AngryAtPlayerGoal::canUse(MobContext& mob) {
 bool AngryAtPlayerGoal::canContinueToUse(MobContext& mob) {
     const std::optional<TargetView> target = targetOf(mob);
     const double range = mob.mob.attributeWithModifiers("minecraft:follow_range");
-    return target.has_value() && mob.distanceSquaredTo(target->x, target->y, target->z) <= range * range;
+    if (!target.has_value() || mob.distanceSquaredTo(target->x, target->y, target->z) > range * range) {
+        return false;
+    }
+    // parity: `TargetGoal.canContinueToUse`, sixty ticks without sight and it lets go.
+    unseen_ = sees(mob, *target) ? 0 : unseen_ + 1;
+    return unseen_ <= reducedTickDelay(60);
 }
 
-void AngryAtPlayerGoal::start(MobContext& mob) { mob.mob.targetId = found_; }
+void AngryAtPlayerGoal::start(MobContext& mob) {
+    mob.mob.targetId = found_;
+    unseen_ = 0;
+}
 
 void AngryAtPlayerGoal::stop(MobContext& mob) { mob.mob.targetId.reset(); }
 

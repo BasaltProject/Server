@@ -57,6 +57,10 @@ void swimUpOrJump(MobContext& mob) {
 
 } // namespace
 
+bool sees(const MobContext& mob, const TargetView& target) {
+    return target.playerId.has_value() ? mob.canSee(*mob.playerById(*target.playerId)) : mob.canSee(*target.entity);
+}
+
 std::optional<TargetView> targetOf(const MobContext& mob) {
     if (!mob.mob.targetId.has_value()) {
         return std::nullopt;
@@ -148,6 +152,10 @@ TemptGoal::TemptGoal(double speedModifier, std::set<std::string, std::less<>> it
     : speedModifier_(speedModifier), items_(std::move(items)), stopDistance_(stopDistance) {}
 
 bool TemptGoal::canUse(MobContext& mob) {
+    // parity: `Cat.CatTemptGoal`, which a tamed cat never takes up.
+    if (mob.mob.type().path() == "cat" && mob.mob.owner.has_value()) {
+        return false;
+    }
     if (calmDown_ > 0) {
         --calmDown_;
         return false;
@@ -264,7 +272,10 @@ bool AvoidEntityGoal::canUse(MobContext& mob) {
     if (playerRules_.worriedPandaOnly && (pandas::variant(mob.mob) != "worried" || !pandas::canAct(mob.mob))) {
         return false;
     }
-    if (playerRules_.onlyWild && mob.mob.owner.has_value()) {
+    // parity: `Ocelot.reassessTrustingGoals`, a trusting one runs from nobody.
+    const bool trusting =
+        mob.mob.type().path() == "ocelot" && mob.mob.sourceNbt.has_value() && mob.mob.sourceNbt->getBoolean("Trusting");
+    if (playerRules_.onlyWild && (mob.mob.owner.has_value() || trusting)) {
         return false;
     }
     if (players_) {

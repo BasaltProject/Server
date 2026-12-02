@@ -127,6 +127,7 @@ public:
 private:
     std::int32_t attackTime_ = 0;
     std::int32_t attackStep_ = 0;
+    std::int32_t lastSeen_ = 0;
 };
 
 /// parity: `Vex.VexChargeAttackGoal`.

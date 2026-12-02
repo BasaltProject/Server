@@ -229,7 +229,8 @@ bool PhantomTargetGoal::canUse(MobContext& mob) {
     std::vector<const PlayerView*> near;
     const double halfWidth = mob.mob.width() / 2.0;
     for (const PlayerView& player : mob.players) {
-        if (!player.targetable || std::abs(player.x - mob.mob.x) > 16.0 + halfWidth + (player.width / 2.0) ||
+        if (!player.targetable || !mob.canSee(player) ||
+            std::abs(player.x - mob.mob.x) > 16.0 + halfWidth + (player.width / 2.0) ||
             std::abs(player.z - mob.mob.z) > 16.0 + halfWidth + (player.width / 2.0) ||
             player.y > mob.mob.y + mob.mob.height() + 64.0 || player.y + player.height < mob.mob.y - 64.0) {
             continue;

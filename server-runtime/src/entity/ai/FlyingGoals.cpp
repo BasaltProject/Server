@@ -340,7 +340,13 @@ void BlazeAttackGoal::tick(MobContext& mob) {
     }
     const double distance = mob.distanceSquaredTo(target->x, target->y, target->z);
     const double follow = mob.mob.attributeWithModifiers("minecraft:follow_range");
+    // parity: `BlazeAttackGoal.tick`, which strikes and shoots only what it sees.
+    const bool sighted = sees(mob, *target);
+    lastSeen_ = sighted ? 0 : lastSeen_ + 1;
     if (distance < kMeleeSquared) {
+        if (!sighted) {
+            return;
+        }
         if (attackTime_ <= 0) {
             attackTime_ = kMeleeInterval;
             strike(mob, *target);
@@ -348,7 +354,7 @@ void BlazeAttackGoal::tick(MobContext& mob) {
         moveControl::setWanted(mob.mob, target->x, target->y, target->z, 1.0);
         return;
     }
-    if (distance < follow * follow) {
+    if (distance < follow * follow && sighted) {
         if (attackTime_ <= 0) {
             attackStep_++;
             if (attackStep_ == 1) {
@@ -368,8 +374,9 @@ void BlazeAttackGoal::tick(MobContext& mob) {
         lookControl::lookAt(mob.mob, target->x, target->y + (target->height / 2.0), target->z, kBlazeLook, kBlazeLook);
         return;
     }
-    // parity: out of range it closes in, as it does while it has seen the target in the last five.
-    moveControl::setWanted(mob.mob, target->x, target->y, target->z, 1.0);
+    if (lastSeen_ < 5) {
+        moveControl::setWanted(mob.mob, target->x, target->y, target->z, 1.0);
+    }
 }
 
 bool VexChargeGoal::canUse(MobContext& mob) {

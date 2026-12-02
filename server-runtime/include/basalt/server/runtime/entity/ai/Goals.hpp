@@ -23,6 +23,9 @@ struct TargetView {
 
 [[nodiscard]] std::optional<TargetView> targetOf(const MobContext& mob);
 
+/// parity: `Sensing.hasLineOfSight` of whatever the mob is after.
+[[nodiscard]] bool sees(const MobContext& mob, const TargetView& target);
+
 /// parity: `FloatGoal`, which is why a mob in water bobs instead of drowning.
 class FloatGoal final : public Goal {
 public:
@@ -150,8 +153,8 @@ public:
     [[nodiscard]] static bool environmental(std::string_view cause);
 
     /// parity: `PanicGoal.lookForWater`, the nearest water by Manhattan distance, five across and one up or down.
-    [[nodiscard]] static std::optional<std::array<double, 3>> waterNear(world::WorldState& world,
-                                                                        const ServerEntity& mob);
+    [[nodiscard]] static std::optional<std::array<double, 3>>
+    waterNear(world::WorldState& world, const ServerEntity& mob, std::int32_t across = 5);
 
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
 
