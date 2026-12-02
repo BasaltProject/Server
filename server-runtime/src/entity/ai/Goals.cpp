@@ -142,7 +142,10 @@ bool TemptGoal::canUse(MobContext& mob) {
     double bestDistance = kTemptRange * kTemptRange;
     for (const PlayerView& player : mob.players) {
         // parity: `TemptGoal.TEMPT_TARGETING` is not combat, so a creative player tempts too.
-        if (player.spectator || !player.heldItem.has_value() || !temptedBy(items_, mob.mob, *player.heldItem)) {
+        const auto tempting = [this, &mob](const wire::common::Identifier& item) {
+            return temptedBy(items_, mob.mob, item);
+        };
+        if (player.spectator || !player.holding(tempting)) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
@@ -158,7 +161,10 @@ bool TemptGoal::canUse(MobContext& mob) {
 bool TemptGoal::canContinueToUse(MobContext& mob) {
     const double kTemptRange = temptRangeOf(mob.mob);
     const PlayerView* holder = player_.has_value() ? mob.playerById(*player_) : nullptr;
-    if (holder == nullptr || !holder->heldItem.has_value() || !temptedBy(items_, mob.mob, *holder->heldItem)) {
+    const auto tempting = [this, &mob](const wire::common::Identifier& item) {
+        return temptedBy(items_, mob.mob, item);
+    };
+    if (holder == nullptr || !holder->holding(tempting)) {
         return false;
     }
     return mob.distanceSquaredTo(holder->x, holder->y, holder->z) <= kTemptRange * kTemptRange;

@@ -324,6 +324,9 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
                     heldItem = *parsed;
                 }
             }
+            const std::optional<storage::StoredItemStack>& other =
+                player->inventory.at(player::PlayerInventory::kOffhandSlot);
+            const auto offhand = wire::common::Identifier::parse(other.has_value() ? other->id : std::string{});
             const std::optional<storage::StoredItemStack>& head =
                 player->inventory.at(player::PlayerInventory::kArmourStart);
             const auto headItem = wire::common::Identifier::parse(head.has_value() ? head->id : std::string{});
@@ -367,7 +370,8 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
                 .effects = std::move(effects),
                 .name = player->name(),
                 .armorPieces = armorPieces,
-                .headItem = headItem.has_value() && head.has_value() ? std::string{headItem->path()} : std::string{}});
+                .headItem = headItem.has_value() && head.has_value() ? std::string{headItem->path()} : std::string{},
+                .offhandItem = other.has_value() && offhand.has_value() ? std::optional{*offhand} : std::nullopt});
         }
     }
 

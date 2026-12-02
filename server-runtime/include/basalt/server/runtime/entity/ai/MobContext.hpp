@@ -60,6 +60,13 @@ struct PlayerView {
     std::int32_t armorPieces = 0;
     /// The path of what it wears on its head.
     std::string headItem{};
+    std::optional<wire::common::Identifier> offhandItem{};
+
+    /// parity: `TemptGoal.shouldFollow` and `PlayerTemptation`, either hand.
+    template <typename Predicate>
+    [[nodiscard]] bool holding(const Predicate& wanted) const {
+        return (heldItem.has_value() && wanted(*heldItem)) || (offhandItem.has_value() && wanted(*offhandItem));
+    }
 };
 
 enum class PluginGoalPhase : std::uint8_t { CanUse, CanContinue, Start, Stop, Tick };

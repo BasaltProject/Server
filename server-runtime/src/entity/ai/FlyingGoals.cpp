@@ -97,8 +97,8 @@ bool HappyGhastTemptGoal::canUse(MobContext& mob) {
     player_.reset();
     for (const PlayerView& player : mob.players) {
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
-        if (!player.spectator && distance <= best && player.heldItem.has_value() &&
-            temptsHappyGhast(mob, *player.heldItem)) {
+        const auto tempting = [&mob](const wire::common::Identifier& item) { return temptsHappyGhast(mob, item); };
+        if (!player.spectator && distance <= best && player.holding(tempting)) {
             best = distance;
             player_ = player.entityId;
         }
@@ -164,7 +164,8 @@ bool GhastlingGoal::canUse(MobContext& mob) {
     }
     // parity: `FollowTemptation`, up to three blocks off whoever holds a snowball.
     for (const PlayerView& player : mob.players) {
-        if (!player.spectator && player.heldItem.has_value() && player.heldItem->path() == "snowball" &&
+        const auto snowball = [](const wire::common::Identifier& item) { return item.path() == "snowball"; };
+        if (!player.spectator && player.holding(snowball) &&
             mob.distanceSquaredTo(player.x, player.y, player.z) <= 256.0) {
             wanted_ = {player.x, player.y + 1.0, player.z};
             if (arrived(player.x, player.y, player.z) || mob.mob.moving) {

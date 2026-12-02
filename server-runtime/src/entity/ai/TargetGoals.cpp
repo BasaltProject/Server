@@ -1,4 +1,5 @@
 #include <basalt/server/registry/Entities.hpp>
+#include <basalt/server/runtime/entity/Axolotls.hpp>
 #include <basalt/server/runtime/entity/BlockRay.hpp>
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/Hoglins.hpp>
@@ -88,6 +89,9 @@ bool TargetGoal::canContinueToUse(MobContext& mob) {
     if (mob.distanceSquaredTo(target->x, target->y, target->z) > range * range) {
         return false;
     }
+    if (target->entity != nullptr && target->entity->axolotl != nullptr && axolotls::playingDead(*target->entity)) {
+        return false;
+    }
     // parity: `TargetGoal.canContinueToUse` lets go of a team mate.
     const PlayerView* player = target->playerId.has_value() ? mob.playerById(*target->playerId) : nullptr;
     if (player != nullptr ? mob.actions.allied(mob.mob, player->name)
@@ -148,9 +152,10 @@ NearestAttackableEntityGoal::NearestAttackableEntityGoal(std::set<std::string, s
 
 namespace {
 
-/// parity: `LivingEntity.canBeSeenAsEnemy`, which nobody invulnerable is.
+/// parity: `LivingEntity.canBeSeenAsEnemy`, which nobody invulnerable is, nor an axolotl playing dead.
 [[nodiscard]] bool invulnerable(const ServerEntity& entity) {
-    return entity.sourceNbt.has_value() && entity.sourceNbt->getBoolean("Invulnerable");
+    return (entity.axolotl != nullptr && axolotls::playingDead(entity)) ||
+           (entity.sourceNbt.has_value() && entity.sourceNbt->getBoolean("Invulnerable"));
 }
 
 [[nodiscard]] std::optional<std::int32_t> nearestOf(MobContext& mob, const std::set<std::string, std::less<>>& targets,

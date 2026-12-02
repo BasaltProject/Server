@@ -182,8 +182,10 @@ void MobActionSystem::nautilusCharges(world::LoadedWorld& world, entity::ai::Mob
         const double y = seen.player != nullptr ? seen.player->y : seen.mob->y;
         const double z = seen.player != nullptr ? seen.player->z : seen.mob->z;
         const double apart = (mob.width() + width) / 2.0;
-        if ((seen.player != nullptr && !seen.player->targetable) || std::abs(x - mob.x) >= apart ||
-            std::abs(z - mob.z) >= apart || y >= mob.y + mob.height() || y + height <= mob.y) {
+        // parity: `ChargeAttack` passes over whoever rides it.
+        if (std::ranges::contains(mob.passengerIds, seen.id) || (seen.player != nullptr && !seen.player->targetable) ||
+            std::abs(x - mob.x) >= apart || std::abs(z - mob.z) >= apart || y >= mob.y + mob.height() ||
+            y + height <= mob.y) {
             continue;
         }
         nautilusRams(world, mob, seen.id, speed);

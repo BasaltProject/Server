@@ -237,7 +237,12 @@ void MobActionSystem::hurtPlayer(ServerEntity& mob, std::int32_t playerId, float
     // parity: `Bee.doHurtTarget` stings, with the whole of its attack damage cut to an int.
     const bool bee = entity::bees::isBee(mob.type());
     // parity: `HoglinBase.hurtAndThrowTarget`.
-    const bool tosses = (mob.type().path() == "hoglin" || mob.type().path() == "zoglin") && mob.age >= 0;
+    const bool boar = mob.type().path() == "hoglin" || mob.type().path() == "zoglin";
+    // parity: `Hoglin.ageBoundariesChanged`, a young one bites for half a point.
+    if (boar && mob.age < 0) {
+        damage = 0.5F;
+    }
+    const bool tosses = boar && mob.age >= 0;
     random::RandomSource toss = freshRandom();
     if (tosses && static_cast<std::int32_t>(damage) > 0) {
         damage = (damage / 2.0F) + static_cast<float>(toss.nextInt(static_cast<std::int32_t>(damage)));
@@ -284,7 +289,12 @@ void MobActionSystem::hurtMob(ServerEntity& mob, ServerEntity& target, float dam
     }
     entity::entityCombat::blame(target, mob.entityId(), mob.entityId(), mob.type());
     const bool bee = entity::bees::isBee(mob.type());
-    const bool tosses = (mob.type().path() == "hoglin" || mob.type().path() == "zoglin") && mob.age >= 0;
+    const bool boar = mob.type().path() == "hoglin" || mob.type().path() == "zoglin";
+    // parity: `Hoglin.ageBoundariesChanged`, a young one bites for half a point.
+    if (boar && mob.age < 0) {
+        damage = 0.5F;
+    }
+    const bool tosses = boar && mob.age >= 0;
     random::RandomSource toss = freshRandom();
     if (tosses && static_cast<std::int32_t>(damage) > 0) {
         damage = (damage / 2.0F) + static_cast<float>(toss.nextInt(static_cast<std::int32_t>(damage)));

@@ -546,7 +546,7 @@ bool tempt(MobContext& mob, Motion& motion, Look& look, Temptation& temptation, 
     const PlayerView* player = nullptr;
     double best = 10.0 * 10.0;
     for (const PlayerView& candidate : mob.players) {
-        if (candidate.spectator || !candidate.heldItem.has_value() || !tempts(*candidate.heldItem)) {
+        if (candidate.spectator || !candidate.holding(tempts)) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(candidate.x, candidate.y, candidate.z);
