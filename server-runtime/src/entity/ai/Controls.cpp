@@ -101,7 +101,7 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         const flyingPathFinder::Footprint size{.width = static_cast<std::int32_t>(std::floor(mob.width() + 1.0)),
                                                .height = static_cast<std::int32_t>(std::floor(mob.height() + 1.0))};
         const flyingPathFinder::Mob flier{
-            .maluses = pathTypes::of(mob.type()),
+            .maluses = pathTypes::of(mob.type(), mob.fireTicks > 0 || inWater(world, mob)),
             .at = std::array<std::int32_t, 3>{blockOf(mob.x), blockOf(mob.y), blockOf(mob.z)}};
         std::vector<std::array<std::int32_t, 3>> path = flyingPathFinder::find(
             world, size, {blockOf(mob.x), blockOf(mob.y + 0.5), blockOf(mob.z)}, {blockOf(x), blockOf(y), blockOf(z)},
@@ -119,7 +119,7 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
                                      .maxPathLength = kGolemPathLength,
                                      .maxVisited = static_cast<std::int32_t>(kGolemPathLength * 16.0F),
                                      .openDoors = true,
-                                     .maluses = pathTypes::of(mob.type())});
+                                     .maluses = pathTypes::of(mob.type(), mob.fireTicks > 0 || inWater(world, mob))});
         if (!route.has_value()) {
             return std::nullopt;
         }
@@ -145,14 +145,14 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
     const std::array<std::int32_t, 3> start = pathFinder::startOf(world, mob.x, mob.y, mob.z, mob.onGround);
     const std::array<std::array<std::int32_t, 3>, 1> targets{
         {surfaceTarget(world, {blockOf(x), blockOf(y), blockOf(z)})}};
-    const std::optional<pathFinder::Route> route =
-        pathFinder::findRoute(world, start[0], start[1], start[2], targets,
-                              pathFinder::RouteOptions{.accuracy = reachRange,
-                                                       .maxPathLength = static_cast<float>(range),
-                                                       .maxVisited = static_cast<std::int32_t>(range * 16.0),
-                                                       .openDoors = opensDoors,
-                                                       .floats = floats,
-                                                       .maluses = pathTypes::of(mob.type())});
+    const std::optional<pathFinder::Route> route = pathFinder::findRoute(
+        world, start[0], start[1], start[2], targets,
+        pathFinder::RouteOptions{.accuracy = reachRange,
+                                 .maxPathLength = static_cast<float>(range),
+                                 .maxVisited = static_cast<std::int32_t>(range * 16.0),
+                                 .openDoors = opensDoors,
+                                 .floats = floats,
+                                 .maluses = pathTypes::of(mob.type(), mob.fireTicks > 0 || inWater(world, mob))});
     if (!route.has_value() || route->nodes.empty()) {
         return std::nullopt;
     }

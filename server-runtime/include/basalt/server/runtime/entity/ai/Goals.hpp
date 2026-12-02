@@ -149,6 +149,10 @@ public:
     /// parity: `DamageTypeTags.PANIC_ENVIRONMENTAL_CAUSES`, under the cause names callers use.
     [[nodiscard]] static bool environmental(std::string_view cause);
 
+    /// parity: `PanicGoal.lookForWater`, the nearest water by Manhattan distance, five across and one up or down.
+    [[nodiscard]] static std::optional<std::array<double, 3>> waterNear(world::WorldState& world,
+                                                                        const ServerEntity& mob);
+
     [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
 
     [[nodiscard]] bool panics() const override { return true; }

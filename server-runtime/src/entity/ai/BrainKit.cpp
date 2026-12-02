@@ -541,7 +541,12 @@ bool panic(MobContext& mob, Motion& motion, std::int32_t& panicTicks, float spee
     motion.panicking = true;
     --panicTicks;
     if (navigation::isDone(mob.mob)) {
-        if (const std::optional<Vec> spot = strollSpot(mob, 5, 4); spot.has_value()) {
+        // parity: `AnimalPanic.getPanicPos`, water first for one on fire.
+        std::optional<Vec> spot = mob.mob.fireTicks > 0 ? PanicGoal::waterNear(mob.world, mob.mob) : std::nullopt;
+        if (!spot.has_value()) {
+            spot = strollSpot(mob, 5, 4);
+        }
+        if (spot.has_value()) {
             walkTo(motion, *spot, speed, 0);
         }
     }

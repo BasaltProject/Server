@@ -20,8 +20,15 @@ namespace reg = server::registry;
 
 [[nodiscard]] std::int32_t blockOf(double coordinate) { return static_cast<std::int32_t>(std::floor(coordinate)); }
 
-/// parity: `PanicGoal.lookForWater`, the nearest water by Manhattan distance, five across and one up or down.
-[[nodiscard]] std::optional<std::array<double, 3>> waterNear(world::WorldState& world, const ServerEntity& mob) {
+} // namespace
+
+bool PanicGoal::environmental(std::string_view cause) {
+    static constexpr std::array<std::string_view, 9> kCauses{
+        "cactus", "freeze", "hot_floor", "in_fire", "lava", "lightning_bolt", "on_fire", "sulfur_cube_hot", "fire"};
+    return std::ranges::find(kCauses, cause) != kCauses.end();
+}
+
+std::optional<std::array<double, 3>> PanicGoal::waterNear(world::WorldState& world, const ServerEntity& mob) {
     constexpr std::int32_t kAcross = 5;
     const std::int32_t x = blockOf(mob.x);
     const std::int32_t y = blockOf(mob.y);
@@ -48,14 +55,6 @@ namespace reg = server::registry;
         }
     }
     return std::nullopt;
-}
-
-} // namespace
-
-bool PanicGoal::environmental(std::string_view cause) {
-    static constexpr std::array<std::string_view, 9> kCauses{
-        "cactus", "freeze", "hot_floor", "in_fire", "lava", "lightning_bolt", "on_fire", "sulfur_cube_hot", "fire"};
-    return std::ranges::find(kCauses, cause) != kCauses.end();
 }
 
 PanicGoal::PanicGoal(double speedModifier, Causes causes, bool timed)

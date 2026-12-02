@@ -48,7 +48,8 @@ using Maluses = std::array<float, kCount>;
 
 [[nodiscard]] const Maluses& defaults();
 
-[[nodiscard]] Maluses of(const wire::common::Identifier& type);
+/// `soaked` is whether the mob starts the search on fire or in water.
+[[nodiscard]] Maluses of(const wire::common::Identifier& type, bool soaked = false);
 
 [[nodiscard]] inline float malusOf(const Maluses& maluses, PathType type) {
     return maluses[static_cast<std::size_t>(type)];

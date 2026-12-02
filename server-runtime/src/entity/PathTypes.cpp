@@ -269,9 +269,13 @@ void ownCosts(std::string_view path, Maluses& maluses) {
 
 } // namespace
 
-Maluses of(const wire::common::Identifier& type) {
+Maluses of(const wire::common::Identifier& type, bool soaked) {
     Maluses maluses = defaults();
     ownCosts(type.path(), maluses);
+    // parity: `Sniffer.onPathfindingStart`.
+    if (soaked && type.path() == "sniffer") {
+        maluses[static_cast<std::size_t>(PathType::Water)] = 0.0F;
+    }
     return maluses;
 }
 
