@@ -1,82 +1,119 @@
 #pragma once
 
+#include <basalt/server/runtime/entity/WalkNodeEvaluator.hpp>
+
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
-namespace basalt::server::runtime::entity::pathFinder {
+namespace basalt::server::runtime::entity::walkNodes {
 
-/// parity: `BinaryHeap`, whose own way of sifting decides which of two equal costs comes out first.
-template <typename Node>
-class PathHeap {
-public:
-    [[nodiscard]] bool empty() const noexcept { return held_.empty(); }
+/// parity: `Node`, with the search's bookkeeping.
+struct SearchNode {
+    Position at{};
+    std::int32_t heapIdx = -1;
+    float g = 0.0F;
+    float h = 0.0F;
+    float f = 0.0F;
+    SearchNode* cameFrom = nullptr;
+    bool closed = false;
+    float walkedDistance = 0.0F;
+    float costMalus = 0.0F;
+    pathTypes::PathType type = pathTypes::PathType::Blocked;
 
-    void clear() noexcept { held_.clear(); }
-
-    void insert(Node& node) {
-        held_.push_back(&node);
-        siftUp(held_.size() - 1);
-    }
-
-    [[nodiscard]] Node& pop() {
-        Node& top = *held_.front();
-        held_.front() = held_.back();
-        held_.pop_back();
-        if (!held_.empty()) {
-            siftDown(0);
-        }
-        return top;
-    }
-
-    void changeCost(Node& node, float cost) {
-        const bool lower = cost < node.f;
-        node.f = cost;
-        if (lower) {
-            siftUp(node.slot);
-        } else {
-            siftDown(node.slot);
-        }
-    }
-
-private:
-    void place(std::size_t at, Node* node) {
-        held_[at] = node;
-        node->slot = at;
-    }
-
-    void siftUp(std::size_t at) {
-        Node* const node = held_[at];
-        while (at > 0) {
-            const std::size_t parent = (at - 1) / 2;
-            if (!(node->f < held_[parent]->f)) {
-                break;
-            }
-            place(at, held_[parent]);
-            at = parent;
-        }
-        place(at, node);
-    }
-
-    void siftDown(std::size_t at) {
-        Node* const node = held_[at];
-        while (true) {
-            const std::size_t left = (2 * at) + 1;
-            if (left >= held_.size()) {
-                break;
-            }
-            const std::size_t right = left + 1;
-            // parity: the right child is taken when the two cost the same.
-            const std::size_t child = right >= held_.size() || held_[left]->f < held_[right]->f ? left : right;
-            if (!(held_[child]->f < node->f)) {
-                break;
-            }
-            place(at, held_[child]);
-            at = child;
-        }
-        place(at, node);
-    }
-
-    std::vector<Node*> held_;
+    [[nodiscard]] bool inOpenSet() const { return heapIdx >= 0; }
 };
 
-} // namespace basalt::server::runtime::entity::pathFinder
+/// parity: `BinaryHeap`, whose tie-breaking decides between equally good paths.
+class BinaryHeap {
+public:
+    void insert(SearchNode* node) {
+        heap_.push_back(node);
+        node->heapIdx = static_cast<std::int32_t>(heap_.size() - 1);
+        upHeap(node->heapIdx);
+    }
+
+    [[nodiscard]] SearchNode* pop() {
+        SearchNode* popped = heap_.front();
+        heap_.front() = heap_.back();
+        heap_.pop_back();
+        if (!heap_.empty()) {
+            downHeap(0);
+        }
+        popped->heapIdx = -1;
+        return popped;
+    }
+
+    void changeCost(SearchNode* node, float cost) {
+        const float old = node->f;
+        node->f = cost;
+        if (cost < old) {
+            upHeap(node->heapIdx);
+        } else {
+            downHeap(node->heapIdx);
+        }
+    }
+
+    [[nodiscard]] bool empty() const { return heap_.empty(); }
+
+private:
+    void place(std::int32_t index, SearchNode* node) {
+        heap_[static_cast<std::size_t>(index)] = node;
+        node->heapIdx = index;
+    }
+
+    void upHeap(std::int32_t index) {
+        SearchNode* node = heap_[static_cast<std::size_t>(index)];
+        const float cost = node->f;
+        while (index > 0) {
+            const std::int32_t parentIndex = (index - 1) >> 1;
+            SearchNode* parent = heap_[static_cast<std::size_t>(parentIndex)];
+            if (!(cost < parent->f)) {
+                break;
+            }
+            place(index, parent);
+            index = parentIndex;
+        }
+        place(index, node);
+    }
+
+    void downHeap(std::int32_t index) {
+        SearchNode* node = heap_[static_cast<std::size_t>(index)];
+        const float cost = node->f;
+        const auto size = static_cast<std::int32_t>(heap_.size());
+        while (true) {
+            const std::int32_t leftIndex = 1 + (index << 1);
+            const std::int32_t rightIndex = leftIndex + 1;
+            if (leftIndex >= size) {
+                break;
+            }
+            SearchNode* left = heap_[static_cast<std::size_t>(leftIndex)];
+            const float leftCost = left->f;
+            SearchNode* right = nullptr;
+            float rightCost = std::numeric_limits<float>::infinity();
+            if (rightIndex < size) {
+                right = heap_[static_cast<std::size_t>(rightIndex)];
+                rightCost = right->f;
+            }
+            if (leftCost < rightCost) {
+                if (!(leftCost < cost)) {
+                    break;
+                }
+                place(index, left);
+                index = leftIndex;
+            } else {
+                if (!(rightCost < cost)) {
+                    break;
+                }
+                place(index, right);
+                index = rightIndex;
+            }
+        }
+        place(index, node);
+    }
+
+    std::vector<SearchNode*> heap_;
+};
+
+} // namespace basalt::server::runtime::entity::walkNodes

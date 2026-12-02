@@ -63,7 +63,6 @@ basalt_module(server-runtime-core
         src/entity/Shulkers.cpp
         src/entity/LivingMovement.cpp
         src/entity/PathFinder.cpp
-        src/entity/WalkNodes.cpp
         src/entity/WalkNodeEvaluator.cpp
         src/entity/Minecarts.cpp
         src/entity/MinecartTrack.cpp

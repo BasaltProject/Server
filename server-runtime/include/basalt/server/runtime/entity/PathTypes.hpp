@@ -57,10 +57,6 @@ using Maluses = std::array<float, kCount>;
 
 [[nodiscard]] bool isPathfindableOnLand(std::int32_t stateId);
 
-/// parity: `WalkNodeEvaluator.getPathType` of a square a mob could stand in.
-[[nodiscard]] PathType walking(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z,
-                               bool opensDoors);
-
 [[nodiscard]] PathType fromState(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z);
 
 [[nodiscard]] PathType checkNeighbours(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z,

@@ -35,6 +35,7 @@ struct RouteOptions {
     std::int32_t maxFall = kMaxDrop;
     /// Where the mob stands, for the checks that need its real box.
     std::optional<std::array<double, 3>> at{};
+    bool onGround = true;
     /// What each kind of square costs the mob, a negative one closing it.
     pathTypes::Maluses maluses = pathTypes::defaults();
 };

@@ -459,13 +459,14 @@ void lookSometimes(MobContext& mob, Look& look, std::int32_t& ticker, double ran
     if (found == seen.end()) {
         return;
     }
-    // parity: `Ticker.tickDownAndCheck`: a look when it reaches nothing, then a new wait.
-    if (ticker > 0) {
-        --ticker;
+    // parity: `Ticker.tickDownAndCheck`: a wait is drawn first, and the look comes when it runs out.
+    if (ticker == 0) {
+        ticker = min + mob.random.nextInt(max - min + 1) - 1;
         return;
     }
-    ticker = min + mob.random.nextInt(max - min + 1);
-    look = Look{.entity = found->id};
+    if (--ticker == 0) {
+        look = Look{.entity = found->id};
+    }
 }
 
 void idleMovement(MobContext& mob, Motion& motion, const Look& look, std::int32_t& idleTicks, float speed) {

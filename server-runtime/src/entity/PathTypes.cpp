@@ -312,37 +312,6 @@ PathType checkNeighbours(const world::WorldState& world, std::int32_t x, std::in
     return type;
 }
 
-PathType walking(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, bool opensDoors) {
-    const PathType here = fromState(world, x, y, z);
-    if (here == PathType::DoorWoodClosed && opensDoors) {
-        return PathType::WalkableDoor;
-    }
-    if (here != PathType::Open) {
-        return here;
-    }
-    switch (fromState(world, x, y - 1, z)) {
-    case PathType::Open:
-    case PathType::Water:
-    case PathType::Lava:
-    case PathType::Walkable:
-        return PathType::Open;
-    case PathType::Trapdoor:
-        return PathType::OnTopOfTrapdoor;
-    case PathType::Fire:
-        return PathType::Fire;
-    case PathType::Damaging:
-        return PathType::Damaging;
-    case PathType::StickyHoney:
-        return PathType::StickyHoney;
-    case PathType::PowderSnow:
-        return PathType::OnTopOfPowderSnow;
-    case PathType::DamageCautious:
-        return PathType::DamageCautious;
-    default:
-        return checkNeighbours(world, x, y, z, PathType::Walkable);
-    }
-}
-
 PathType flying(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t minY,
                 const std::optional<std::array<std::int32_t, 3>>& mobAt) {
     PathType type = fromState(world, x, y, z);

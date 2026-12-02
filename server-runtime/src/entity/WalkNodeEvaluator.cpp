@@ -1,3 +1,5 @@
+#include "PathHeap.hpp"
+
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/BlockSupport.hpp>
@@ -27,25 +29,14 @@ constexpr float kFudging = 1.5F;
 constexpr double kJumpHeight = static_cast<double>(1.125F);
 /// parity: `Creaking.HomeNodeEvaluator.MAX_DISTANCE_TO_HOME_SQ`.
 constexpr double kHomeDistanceSquared = 1024.0;
+/// parity: `AmphibiousNodeEvaluator.prepare`.
+constexpr float kAmphibiousWalkableCost = 6.0F;
+constexpr float kAmphibiousShoreCost = 4.0F;
 
 /// parity: `Direction.Plane.HORIZONTAL`.
 constexpr std::array<std::array<std::int32_t, 2>, 4> kHorizontal{{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}};
-
-/// parity: `Node`, with the search's bookkeeping.
-struct SearchNode {
-    Position at{};
-    std::int32_t heapIdx = -1;
-    float g = 0.0F;
-    float h = 0.0F;
-    float f = 0.0F;
-    SearchNode* cameFrom = nullptr;
-    bool closed = false;
-    float walkedDistance = 0.0F;
-    float costMalus = 0.0F;
-    PathType type = PathType::Blocked;
-
-    [[nodiscard]] bool inOpenSet() const { return heapIdx >= 0; }
-};
+/// A move straight up or down, which steps over no square.
+constexpr std::size_t kVertical = kHorizontal.size();
 
 /// parity: `Node.createHash`, the key the evaluator files its nodes under.
 [[nodiscard]] std::int32_t nodeHash(std::int32_t x, std::int32_t y, std::int32_t z) {
@@ -77,97 +68,6 @@ struct SearchNode {
     return xd + yd + zd;
 }
 
-/// parity: `BinaryHeap`, whose tie-breaking decides between equally good paths.
-class BinaryHeap {
-public:
-    void insert(SearchNode* node) {
-        heap_.push_back(node);
-        node->heapIdx = static_cast<std::int32_t>(heap_.size() - 1);
-        upHeap(node->heapIdx);
-    }
-
-    [[nodiscard]] SearchNode* pop() {
-        SearchNode* popped = heap_.front();
-        heap_.front() = heap_.back();
-        heap_.pop_back();
-        if (!heap_.empty()) {
-            downHeap(0);
-        }
-        popped->heapIdx = -1;
-        return popped;
-    }
-
-    void changeCost(SearchNode* node, float cost) {
-        const float old = node->f;
-        node->f = cost;
-        if (cost < old) {
-            upHeap(node->heapIdx);
-        } else {
-            downHeap(node->heapIdx);
-        }
-    }
-
-    [[nodiscard]] bool empty() const { return heap_.empty(); }
-
-private:
-    void place(std::int32_t index, SearchNode* node) {
-        heap_[static_cast<std::size_t>(index)] = node;
-        node->heapIdx = index;
-    }
-
-    void upHeap(std::int32_t index) {
-        SearchNode* node = heap_[static_cast<std::size_t>(index)];
-        const float cost = node->f;
-        while (index > 0) {
-            const std::int32_t parentIndex = (index - 1) >> 1;
-            SearchNode* parent = heap_[static_cast<std::size_t>(parentIndex)];
-            if (!(cost < parent->f)) {
-                break;
-            }
-            place(index, parent);
-            index = parentIndex;
-        }
-        place(index, node);
-    }
-
-    void downHeap(std::int32_t index) {
-        SearchNode* node = heap_[static_cast<std::size_t>(index)];
-        const float cost = node->f;
-        const auto size = static_cast<std::int32_t>(heap_.size());
-        while (true) {
-            const std::int32_t leftIndex = 1 + (index << 1);
-            const std::int32_t rightIndex = leftIndex + 1;
-            if (leftIndex >= size) {
-                break;
-            }
-            SearchNode* left = heap_[static_cast<std::size_t>(leftIndex)];
-            const float leftCost = left->f;
-            SearchNode* right = nullptr;
-            float rightCost = std::numeric_limits<float>::infinity();
-            if (rightIndex < size) {
-                right = heap_[static_cast<std::size_t>(rightIndex)];
-                rightCost = right->f;
-            }
-            if (leftCost < rightCost) {
-                if (!(leftCost < cost)) {
-                    break;
-                }
-                place(index, left);
-                index = leftIndex;
-            } else {
-                if (!(rightCost < cost)) {
-                    break;
-                }
-                place(index, right);
-                index = rightIndex;
-            }
-        }
-        place(index, node);
-    }
-
-    std::vector<SearchNode*> heap_;
-};
-
 class Search {
 public:
     Search(world::WorldState& world, const WalkMob& mob)
@@ -175,17 +75,22 @@ public:
           mobAt_{static_cast<std::int32_t>(std::floor(mob.x)), static_cast<std::int32_t>(std::floor(mob.y)),
                  static_cast<std::int32_t>(std::floor(mob.z))},
           entityWidth_(static_cast<std::int32_t>(std::floor(mob.width + 1.0F))),
-          entityHeight_(static_cast<std::int32_t>(std::floor(mob.height + 1.0F))) {
+          entityHeight_(static_cast<std::int32_t>(std::floor(mob.height + 1.0F))), maluses_(mob.maluses) {
+        if (mob.amphibious) {
+            maluses_[static_cast<std::size_t>(PathType::Water)] = 0.0F;
+            maluses_[static_cast<std::size_t>(PathType::Walkable)] = kAmphibiousWalkableCost;
+            maluses_[static_cast<std::size_t>(PathType::WaterBorder)] = kAmphibiousShoreCost;
+        }
         const double half = static_cast<double>(mob.width / 2.0F);
         box_ = Aabb{mob.x - half, mob.y, mob.z - half, mob.x + half, mob.y + static_cast<double>(mob.height),
                     mob.z + half};
     }
 
-    [[nodiscard]] Path run(const Position& target, float maxPathLength, std::int32_t reachRange,
+    [[nodiscard]] Path run(std::span<const Position> targets, float maxPathLength, std::int32_t reachRange,
                            std::int32_t maxVisitedNodes);
 
 private:
-    [[nodiscard]] float malus(PathType type) const { return pathTypes::malusOf(mob_->maluses, type); }
+    [[nodiscard]] float malus(PathType type) const { return pathTypes::malusOf(maluses_, type); }
 
     [[nodiscard]] std::optional<std::int32_t> stateAt(std::int32_t x, std::int32_t y, std::int32_t z) const {
         return world_->blockState(x, y, z);
@@ -233,6 +138,7 @@ private:
     Position mobAt_;
     std::int32_t entityWidth_;
     std::int32_t entityHeight_;
+    pathTypes::Maluses maluses_;
     Aabb box_;
     std::deque<SearchNode> pool_;
     std::unordered_map<std::int32_t, SearchNode*> nodes_;
@@ -290,6 +196,16 @@ PathType Search::pathType(std::int32_t x, std::int32_t y, std::int32_t z) const 
         if (homeDistance > kHomeDistanceSquared && homeDistance >= distanceSquared(mobAt_)) {
             return PathType::Blocked;
         }
+    }
+    // parity: `AmphibiousNodeEvaluator.getPathType`.
+    if (mob_->amphibious && pathTypes::fromState(*world_, x, y, z) == PathType::Water) {
+        for (const Position& side : {Position{0, -1, 0}, Position{0, 1, 0}, Position{0, 0, -1}, Position{0, 0, 1},
+                                     Position{-1, 0, 0}, Position{1, 0, 0}}) {
+            if (pathTypes::fromState(*world_, x + side[0], y + side[1], z + side[2]) == PathType::Blocked) {
+                return PathType::WaterBorder;
+            }
+        }
+        return PathType::Water;
     }
     return pathTypeStatic(x, y, z);
 }
@@ -367,7 +283,7 @@ PathType Search::cachedPathType(std::int32_t x, std::int32_t y, std::int32_t z) 
 }
 
 double Search::floorLevel(std::int32_t x, std::int32_t y, std::int32_t z) const {
-    if (mob_->canFloat && floatable(x, y, z)) {
+    if ((mob_->canFloat || mob_->amphibious) && floatable(x, y, z)) {
         return static_cast<double>(y) + 0.5;
     }
     return walkNodes::floorLevel(*world_, x, y, z);
@@ -518,6 +434,10 @@ SearchNode* Search::startNode(std::int32_t x, std::int32_t y, std::int32_t z) {
 }
 
 SearchNode* Search::start() {
+    if (mob_->start.has_value()) {
+        const Position& given = *mob_->start;
+        return startNode(given[0], given[1], given[2]);
+    }
     // parity: `WalkNodeEvaluator.getStart`, for a mob that cannot stand on a fluid.
     const auto blockX = static_cast<std::int32_t>(std::floor(mob_->x));
     const auto blockZ = static_cast<std::int32_t>(std::floor(mob_->z));
@@ -587,7 +507,7 @@ SearchNode* Search::acceptedNode(std::int32_t x, std::int32_t y, std::int32_t z,
     if (partialCollision(current) && best != nullptr && best->costMalus >= 0.0F && !canReachWithoutCollision(*best)) {
         best = nullptr;
     }
-    if (type == PathType::Walkable) {
+    if (type == PathType::Walkable || (mob_->amphibious && type == PathType::Water)) {
         return best;
     }
     if ((best == nullptr || best->costMalus < 0.0F) && jumpSize > 0 &&
@@ -595,7 +515,7 @@ SearchNode* Search::acceptedNode(std::int32_t x, std::int32_t y, std::int32_t z,
         type != PathType::Trapdoor && type != PathType::PowderSnow) {
         return jumpOn(x, y, z, jumpSize, nodeHeight, direction, current);
     }
-    if (type == PathType::Water && !mob_->canFloat) {
+    if (!mob_->amphibious && type == PathType::Water && !mob_->canFloat) {
         return firstNonWaterBelow(x, y, z, best);
     }
     if (type == PathType::Open) {
@@ -619,8 +539,10 @@ SearchNode* Search::jumpOn(std::int32_t x, std::int32_t y, std::int32_t z, std::
         (above->type != PathType::Open && above->type != PathType::Walkable)) {
         return above;
     }
-    const std::int32_t backX = x - kHorizontal[direction][0];
-    const std::int32_t backZ = z - kHorizontal[direction][1];
+    const std::array<std::int32_t, 2> step =
+        direction == kVertical ? std::array<std::int32_t, 2>{0, 0} : kHorizontal[direction];
+    const std::int32_t backX = x - step[0];
+    const std::int32_t backZ = z - step[1];
     const double centerX = static_cast<double>(backX) + 0.5;
     const double centerZ = static_cast<double>(backZ) + 0.5;
     const double halfWidth = static_cast<double>(mob_->width) / 2.0;
@@ -704,22 +626,47 @@ std::size_t Search::neighbours(std::array<SearchNode*, 32>& found, const SearchN
             found[count++] = diagonal;
         }
     }
+    if (mob_->amphibious) {
+        // parity: `AmphibiousNodeEvaluator.getNeighbors`, up and down through the water.
+        const auto vertical = [&at](const SearchNode* next) {
+            return next != nullptr && !next->closed && next->type == PathType::Water &&
+                   (next->costMalus >= 0.0F || at.costMalus < 0.0F);
+        };
+        SearchNode* up =
+            acceptedNode(at.at[0], at.at[1] + 1, at.at[2], std::max(0, jumpSize - 1), height, kVertical, current);
+        if (vertical(up)) {
+            found[count++] = up;
+        }
+        SearchNode* down = acceptedNode(at.at[0], at.at[1] - 1, at.at[2], jumpSize, height, kVertical, current);
+        if (vertical(down) && current != PathType::Trapdoor) {
+            found[count++] = down;
+        }
+    }
     return count;
 }
 
-Path Search::run(const Position& target, float maxPathLength, std::int32_t reachRange, std::int32_t maxVisitedNodes) {
+Path Search::run(std::span<const Position> targets, float maxPathLength, std::int32_t reachRange,
+                 std::int32_t maxVisitedNodes) {
+    struct Best {
+        float h = std::numeric_limits<float>::max();
+        SearchNode* node = nullptr;
+        bool reached = false;
+    };
+
     SearchNode* from = start();
-    float bestHeuristic = std::numeric_limits<float>::max();
-    SearchNode* bestNode = nullptr;
-    bool reached = false;
-    // parity: `getBestH`, which also keeps the target's nearest node.
+    std::vector<Best> best(targets.size());
+    // parity: `getBestH`, which also keeps the node nearest each target.
     const auto bestH = [&](SearchNode* candidate) {
-        const float h = distanceTo(candidate->at, target);
-        if (h < bestHeuristic) {
-            bestHeuristic = h;
-            bestNode = candidate;
+        float nearest = std::numeric_limits<float>::max();
+        for (std::size_t index = 0; index < targets.size(); ++index) {
+            const float h = distanceTo(candidate->at, targets[index]);
+            if (h < best[index].h) {
+                best[index].h = h;
+                best[index].node = candidate;
+            }
+            nearest = std::min(nearest, h);
         }
-        return h;
+        return nearest;
     };
     from->g = 0.0F;
     from->h = bestH(from);
@@ -727,6 +674,7 @@ Path Search::run(const Position& target, float maxPathLength, std::int32_t reach
     BinaryHeap open;
     open.insert(from);
     std::int32_t count = 0;
+    bool anyReached = false;
     std::array<SearchNode*, 32> found{};
     while (!open.empty()) {
         if (++count >= maxVisitedNodes) {
@@ -734,8 +682,13 @@ Path Search::run(const Position& target, float maxPathLength, std::int32_t reach
         }
         SearchNode* current = open.pop();
         current->closed = true;
-        if (manhattan(current->at, target) <= static_cast<float>(reachRange)) {
-            reached = true;
+        for (std::size_t index = 0; index < targets.size(); ++index) {
+            if (manhattan(current->at, targets[index]) <= static_cast<float>(reachRange)) {
+                best[index].reached = true;
+                anyReached = true;
+            }
+        }
+        if (anyReached) {
             break;
         }
         if (distanceTo(current->at, from->at) >= maxPathLength) {
@@ -760,12 +713,33 @@ Path Search::run(const Position& target, float maxPathLength, std::int32_t reach
             }
         }
     }
-    Path path{.target = target, .reached = reached};
-    for (const SearchNode* at = bestNode; at != nullptr; at = at->cameFrom) {
-        path.nodes.push_back(Node{.at = at->at, .type = at->type});
+    const auto build = [&](std::size_t index) {
+        Path path{.target = targets[index], .reached = best[index].reached};
+        for (const SearchNode* at = best[index].node; at != nullptr; at = at->cameFrom) {
+            path.nodes.push_back(Node{.at = at->at, .type = at->type});
+        }
+        std::ranges::reverse(path.nodes);
+        return path;
+    };
+    // parity: `PathFinder.findPath`, the shortest of those that arrive, else the one that comes nearest.
+    Path chosen;
+    float chosenDistance = std::numeric_limits<float>::max();
+    for (std::size_t index = 0; index < targets.size(); ++index) {
+        if (anyReached != best[index].reached) {
+            continue;
+        }
+        Path path = build(index);
+        const float distance = best[index].h;
+        const bool better = chosen.nodes.empty() ||
+                            (anyReached ? path.nodes.size() < chosen.nodes.size()
+                                        : (distance < chosenDistance ||
+                                           (distance == chosenDistance && path.nodes.size() < chosen.nodes.size())));
+        if (better) {
+            chosenDistance = distance;
+            chosen = std::move(path);
+        }
     }
-    std::ranges::reverse(path.nodes);
-    return path;
+    return chosen;
 }
 
 } // namespace
@@ -783,11 +757,11 @@ double floorLevel(const world::WorldState& world, std::int32_t x, std::int32_t y
     return static_cast<double>(y - 1) + top;
 }
 
-Path findPath(world::WorldState& world, const WalkMob& mob, const Position& target, float maxPathLength,
+Path findPath(world::WorldState& world, const WalkMob& mob, std::span<const Position> targets, float maxPathLength,
               std::int32_t reachRange, std::int32_t maxVisitedNodes) {
     const world::WorldState::BlockReadScope readScope{world};
     Search search{world, mob};
-    return search.run(target, maxPathLength, reachRange, maxVisitedNodes);
+    return search.run(targets, maxPathLength, reachRange, maxVisitedNodes);
 }
 
 } // namespace basalt::server::runtime::entity::walkNodes

@@ -290,7 +290,8 @@ bool drawPath(world::WorldState& world, ServerEntity& creaking, creakings::Creak
         std::max(static_cast<float>(creaking.attributeWithModifiers(kFollowRange)), kRequiredPathLength);
     const auto maxVisited = static_cast<std::int32_t>(std::floor(creaking.attribute(kFollowRange) * 16.0));
     walkNodes::Path path =
-        walkNodes::findPath(world, walker(world, creaking, state, minY), target, maxPathLength, reachRange, maxVisited);
+        walkNodes::findPath(world, walker(world, creaking, state, minY), std::array<walkNodes::Position, 1>{target},
+                            maxPathLength, reachRange, maxVisited);
     state.pathTarget = path.target;
     creaking.navigationWatch.timeoutNode = {};
     creaking.navigationWatch.timeoutTimer = 0;
