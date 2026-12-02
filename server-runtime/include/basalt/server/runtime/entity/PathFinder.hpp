@@ -11,6 +11,8 @@
 
 namespace basalt::server::runtime::entity {
 
+class ServerEntity;
+
 namespace pathFinder {
 
 /// parity: `WalkNodeEvaluator`.
@@ -26,7 +28,14 @@ struct RouteOptions {
     bool openDoors = false;
     bool amphibious = false;
     bool floats = false;
-    /// What each kind of square costs the mob, a negative one closing it; the amphibious search has its own.
+    bool passDoors = true;
+    double width = 0.6;
+    double height = 1.8;
+    double stepHeight = 0.6;
+    std::int32_t maxFall = kMaxDrop;
+    /// Where the mob stands, for the checks that need its real box.
+    std::optional<std::array<double, 3>> at{};
+    /// What each kind of square costs the mob, a negative one closing it.
     pathTypes::Maluses maluses = pathTypes::defaults();
 };
 
@@ -35,6 +44,9 @@ struct Route {
     std::array<std::int32_t, 3> target{};
     bool reached = false;
 };
+
+/// The same options with the body that has to fit through, which is what `mob` measures.
+[[nodiscard]] RouteOptions bodied(const ServerEntity& mob, RouteOptions options);
 
 [[nodiscard]] std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std::int32_t fromY,
                                              std::int32_t fromZ, std::span<const std::array<std::int32_t, 3>> targets,

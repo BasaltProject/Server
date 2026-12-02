@@ -214,11 +214,11 @@ void writeSlots(MobContext& ctx, const std::vector<Position>& halves, const Slot
             const std::array<Position, 1> goal{stand};
             std::optional<pathFinder::Route> route = pathFinder::findRoute(
                 ctx.world, from[0], from[1], from[2], goal,
-                pathFinder::RouteOptions{.accuracy = 0,
-                                         .maxPathLength = kPathLength,
-                                         .maxVisited = static_cast<std::int32_t>(kPathLength * 16.0F),
-                                         .openDoors = true,
-                                         .maluses = pathTypes::of(ctx.mob.type())});
+                pathFinder::bodied(ctx.mob, {.accuracy = 0,
+                                             .maxPathLength = kPathLength,
+                                             .maxVisited = static_cast<std::int32_t>(kPathLength * 16.0F),
+                                             .openDoors = true,
+                                             .maluses = pathTypes::of(ctx.mob.type())}));
             if (route.has_value() && route->reached && (!best.has_value() || route->nodes.size() < best->size())) {
                 best = std::move(route->nodes);
             }

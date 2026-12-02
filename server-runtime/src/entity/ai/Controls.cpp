@@ -74,10 +74,11 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         const std::array<std::array<std::int32_t, 3>, 1> targets{{{blockOf(x), blockOf(y + 0.5), blockOf(z)}}};
         const std::optional<pathFinder::Route> route =
             pathFinder::findRoute(world, start[0], start[1], start[2], targets,
-                                  pathFinder::RouteOptions{.accuracy = 1,
+                                  pathFinder::bodied(mob, {.accuracy = 1,
                                                            .maxPathLength = static_cast<float>(range),
                                                            .maxVisited = static_cast<std::int32_t>(range * 16.0),
-                                                           .amphibious = true});
+                                                           .amphibious = true,
+                                                           .maluses = pathTypes::of(mob.type())}));
         if (!route.has_value()) {
             return std::nullopt;
         }
@@ -115,11 +116,11 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         const std::array<std::array<std::int32_t, 3>, 1> targets{{{blockOf(x), blockOf(y), blockOf(z)}}};
         const std::optional<pathFinder::Route> route = pathFinder::findRoute(
             world, start[0], start[1], start[2], targets,
-            pathFinder::RouteOptions{.accuracy = reachRange,
+            pathFinder::bodied(mob, {.accuracy = reachRange,
                                      .maxPathLength = kGolemPathLength,
                                      .maxVisited = static_cast<std::int32_t>(kGolemPathLength * 16.0F),
                                      .openDoors = true,
-                                     .maluses = pathTypes::of(mob.type(), mob.fireTicks > 0 || inWater(world, mob))});
+                                     .maluses = pathTypes::of(mob.type(), mob.fireTicks > 0 || inWater(world, mob))}));
         if (!route.has_value()) {
             return std::nullopt;
         }
@@ -147,12 +148,12 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         {surfaceTarget(world, {blockOf(x), blockOf(y), blockOf(z)})}};
     const std::optional<pathFinder::Route> route = pathFinder::findRoute(
         world, start[0], start[1], start[2], targets,
-        pathFinder::RouteOptions{.accuracy = reachRange,
+        pathFinder::bodied(mob, {.accuracy = reachRange,
                                  .maxPathLength = static_cast<float>(range),
                                  .maxVisited = static_cast<std::int32_t>(range * 16.0),
                                  .openDoors = opensDoors,
                                  .floats = floats,
-                                 .maluses = pathTypes::of(mob.type(), mob.fireTicks > 0 || inWater(world, mob))});
+                                 .maluses = pathTypes::of(mob.type(), mob.fireTicks > 0 || inWater(world, mob))}));
     if (!route.has_value() || route->nodes.empty()) {
         return std::nullopt;
     }
@@ -253,6 +254,11 @@ namespace {
     return path == "frog" || path == "axolotl" || path == "turtle" || path == "drowned";
 }
 
+/// parity: `Path.getEntityPosAtNode`.
+[[nodiscard]] double nodeOffset(const ServerEntity& mob) {
+    return static_cast<double>(static_cast<std::int32_t>(mob.width() + 1.0)) * 0.5;
+}
+
 /// parity: `PathNavigation.shouldTargetNextNodeInDirection` and both water `canMoveDirectly`.
 [[nodiscard]] bool shouldTargetNextNode(world::WorldState& world, const ServerEntity& mob,
                                         const std::array<double, 3>& position) {
@@ -262,16 +268,16 @@ namespace {
     }
     const std::array<std::int32_t, 3>& current = (*mob.path)[static_cast<std::size_t>(mob.pathIndex)];
     const std::array<std::int32_t, 3>& after = (*mob.path)[next];
-    const double toCurrentX = current[0] + 0.5 - position[0];
+    const double toCurrentX = current[0] + nodeOffset(mob) - position[0];
     const double toCurrentY = current[1] - position[1];
-    const double toCurrentZ = current[2] + 0.5 - position[2];
+    const double toCurrentZ = current[2] + nodeOffset(mob) - position[2];
     const double toCurrent = (toCurrentX * toCurrentX) + (toCurrentY * toCurrentY) + (toCurrentZ * toCurrentZ);
     if (toCurrent >= 4.0) {
         return false;
     }
     if (usesWaterNavigation(mob) || (usesAmphibiousNavigation(mob) && inWater(world, mob))) {
         // parity: `getNextEntityPos`, then `isClearForMovementBetween` with the collision shapes only.
-        const double offset = static_cast<double>(static_cast<std::int32_t>(mob.width() + 1.0)) * 0.5;
+        const double offset = nodeOffset(mob);
         const entity::blockRay::ClipViewer viewer{.feetY = mob.y};
         if (!entity::blockRay::clips(world, position[0], position[1], position[2], current[0] + offset,
                                      current[1] + (mob.height() * 0.5), current[2] + offset,
@@ -279,9 +285,9 @@ namespace {
             return true;
         }
     }
-    const double toNextX = after[0] + 0.5 - position[0];
+    const double toNextX = after[0] + nodeOffset(mob) - position[0];
     const double toNextY = after[1] - position[1];
-    const double toNextZ = after[2] + 0.5 - position[2];
+    const double toNextZ = after[2] + nodeOffset(mob) - position[2];
     const double toNext = (toNextX * toNextX) + (toNextY * toNextY) + (toNextZ * toNextZ);
     if (toNext >= toCurrent && toCurrent >= 0.5) {
         return false;
@@ -329,9 +335,9 @@ void detectStuck(ServerEntity& mob, const std::array<double, 3>& position, std::
         watch.timeoutTimer += time - watch.lastTimeoutCheck;
     } else {
         watch.timeoutNode = node;
-        const double dx = position[0] - (node[0] + 0.5);
+        const double dx = position[0] - (node[0] + nodeOffset(mob));
         const double dy = position[1] - node[1];
-        const double dz = position[2] - (node[2] + 0.5);
+        const double dz = position[2] - (node[2] + nodeOffset(mob));
         const double distance = std::sqrt((dx * dx) + (dy * dy) + (dz * dz));
         watch.timeoutLimit = mob.aiSpeed > 0.0F ? distance / static_cast<double>(mob.aiSpeed) * 20.0 : 0.0;
     }
@@ -362,7 +368,8 @@ void tick(world::WorldState& world, ServerEntity& mob) {
     const bool amphibious = usesAmphibiousNavigation(mob);
     const double vertical = (swimsSmoothly(mob) && !amphibious) || isFish(mob) || isGuardian(mob) ? 0.5 : 1.0;
     const std::array<std::int32_t, 3>& current = (*mob.path)[static_cast<std::size_t>(mob.pathIndex)];
-    const bool close = std::abs(mob.x - (current[0] + 0.5)) < range && std::abs(mob.z - (current[2] + 0.5)) < range &&
+    const bool close = std::abs(mob.x - (current[0] + nodeOffset(mob))) < range &&
+                       std::abs(mob.z - (current[2] + nodeOffset(mob))) < range &&
                        std::abs(mob.y - current[1]) < vertical;
     // parity: `PathNavigation.getTempMobPos`, the box centre in water and amphibious ones, else the feet.
     const bool centred = amphibious || usesWaterNavigation(mob);
@@ -376,7 +383,8 @@ void tick(world::WorldState& world, ServerEntity& mob) {
         return;
     }
     const std::array<std::int32_t, 3>& node = (*mob.path)[static_cast<std::size_t>(mob.pathIndex)];
-    moveControl::setWanted(mob, node[0] + 0.5, static_cast<double>(node[1]), node[2] + 0.5, mob.moveSpeed);
+    moveControl::setWanted(mob, node[0] + nodeOffset(mob), static_cast<double>(node[1]), node[2] + nodeOffset(mob),
+                           mob.moveSpeed);
 }
 
 } // namespace navigation

@@ -321,6 +321,13 @@ PathType walking(const world::WorldState& world, std::int32_t x, std::int32_t y,
         return here;
     }
     switch (fromState(world, x, y - 1, z)) {
+    case PathType::Open:
+    case PathType::Water:
+    case PathType::Lava:
+    case PathType::Walkable:
+        return PathType::Open;
+    case PathType::Trapdoor:
+        return PathType::OnTopOfTrapdoor;
     case PathType::Fire:
         return PathType::Fire;
     case PathType::Damaging:

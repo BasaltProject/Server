@@ -1,9 +1,11 @@
 #include "PathHeap.hpp"
+#include "WalkNodes.hpp"
 
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/entity/PathFinder.hpp>
+#include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 
 #include <algorithm>
@@ -22,25 +24,6 @@ using Position = std::array<std::int32_t, 3>;
 /// parity: `PathFinder`'s own 1.5 on the heuristic.
 constexpr double kHeuristicWeight = 1.5;
 
-/// parity: `WalkNodeEvaluator.getPathTypeStatic`'s malus for water and for what burns.
-constexpr double kWaterMalus = 8.0;
-constexpr double kDangerMalus = 16.0;
-/// parity: `AmphibiousNodeEvaluator.prepare`'s own malus for dry land and for the water at a shore.
-constexpr double kAmphibiousWalkableMalus = 6.0;
-constexpr double kAmphibiousWaterBorderMalus = 4.0;
-
-/// parity: `Direction.Plane.HORIZONTAL`, whose order settles which of two equal ways is found.
-constexpr std::array<registry::BlockFace, 4> kHorizontal{registry::BlockFace::North, registry::BlockFace::East,
-                                                         registry::BlockFace::South, registry::BlockFace::West};
-
-/// Each of those with the one clockwise of it.
-constexpr std::array<std::array<std::int32_t, 2>, 4> kCorners{{{1, -1}, {1, 1}, {-1, 1}, {-1, -1}}};
-
-[[nodiscard]] std::int64_t pack(std::int32_t x, std::int32_t y, std::int32_t z) {
-    return ((static_cast<std::int64_t>(x) & 0x3ffffff) << 38) | ((static_cast<std::int64_t>(z) & 0x3ffffff) << 12) |
-           (static_cast<std::int64_t>(y) & 0xfff);
-}
-
 [[nodiscard]] std::int32_t unpackX(std::int64_t packed) { return static_cast<std::int32_t>(packed >> 38); }
 
 [[nodiscard]] std::int32_t unpackY(std::int64_t packed) { return static_cast<std::int32_t>(packed << 52 >> 52); }
@@ -53,13 +36,6 @@ constexpr std::array<std::array<std::int32_t, 2>, 4> kCorners{{{1, -1}, {1, 1}, 
     return stateId.has_value() && (registry::blockShapes::isEmptyShape(*stateId) || (doors && isMobDoor(*stateId)));
 }
 
-/// parity: `PathType.WATER`, water a mob can be in.
-[[nodiscard]] bool isWater(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
-    const std::optional<std::int32_t> stateId = world.blockState(x, y, z);
-    return stateId.has_value() && world::fluids::of(*stateId) == world::Submersion::Water &&
-           registry::blockShapes::isEmptyShape(*stateId);
-}
-
 [[nodiscard]] bool standable(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, bool doors) {
     const std::optional<std::int32_t> ground = world.blockState(x, y - 1, z);
     if (!ground.has_value() || registry::blockShapes::isEmptyShape(*ground) || (doors && isMobDoor(*ground))) {
@@ -68,106 +44,16 @@ constexpr std::array<std::array<std::int32_t, 2>, 4> kCorners{{{1, -1}, {1, 1}, 
     return isOpen(world, x, y, z, doors) && isOpen(world, x, y + 1, z, doors);
 }
 
-/// parity: the cost a mob pays for walking through something it would rather not.
-[[nodiscard]] double malus(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
-    const std::optional<std::int32_t> stateId = world.blockState(x, y, z);
-    if (!stateId.has_value()) {
-        return 0.0;
-    }
-    const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(*stateId);
-    if (block == nullptr) {
-        return 0.0;
-    }
-    const std::string_view path = block->path();
-    if (path == "water") {
-        return kWaterMalus;
-    }
-    if (path == "lava" || path == "fire" || path == "soul_fire" || path == "magma_block" || path == "campfire" ||
-        path == "soul_campfire" || path == "sweet_berry_bush") {
-        return kDangerMalus;
-    }
-    return 0.0;
-}
-
-/// parity: `AmphibiousNodeEvaluator.getPathType` with its `prepare` malus.
-[[nodiscard]] double amphibiousMalus(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
-    if (isWater(world, x, y, z)) {
-        constexpr std::array<std::array<std::int32_t, 3>, 6> kAround{
-            {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}};
-        for (const std::array<std::int32_t, 3>& offset : kAround) {
-            if (!isOpen(world, x + offset[0], y + offset[1], z + offset[2])) {
-                return kAmphibiousWaterBorderMalus;
-            }
-        }
-        return 0.0;
-    }
-    const double danger = malus(world, x, y, z);
-    return danger > 0.0 ? danger : kAmphibiousWalkableMalus;
-}
-
-[[nodiscard]] std::optional<Position> step(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z,
-                                           bool doors = false, bool waterNodes = false) {
-    // parity: `findAcceptedNode` hands an amphibious or floating mob the water node as it is.
-    if (standable(world, x, y, z, doors) || (waterNodes && isWater(world, x, y, z))) {
-        return Position{x, y, z};
-    }
-    if (standable(world, x, y + 1, z, doors) && isOpen(world, x, y + 2, z, doors)) {
-        return Position{x, y + 1, z};
-    }
-    for (std::int32_t drop = 1; drop <= kMaxDrop; ++drop) {
-        if (standable(world, x, y - drop, z, doors)) {
-            return Position{x, y - drop, z};
-        }
-    }
-    return std::nullopt;
-}
-
-struct Neighbours {
-    std::array<Position, 10> items;
-    std::size_t count = 0;
-
-    void add(const Position& position) { items[count++] = position; }
-
-    [[nodiscard]] const Position* begin() const { return items.data(); }
-
-    [[nodiscard]] const Position* end() const { return items.data() + count; }
-};
-
-/// parity: `WalkNodeEvaluator.getNeighbors`.
-[[nodiscard]] Neighbours neighbours(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z,
-                                    bool doors = false, bool amphibious = false, bool floats = false) {
-    const bool waterNodes = amphibious || floats;
-    Neighbours found;
-    for (const registry::BlockFace face : kHorizontal) {
-        const std::optional<Position> landed =
-            step(world, x + registry::stepX(face), y, z + registry::stepZ(face), doors, waterNodes);
-        if (landed.has_value()) {
-            found.add(*landed);
-        }
-    }
-    // parity: a corner is walkable only when both its sides are, so a mob cannot cut an inside corner.
-    for (const auto& [dx, dz] : kCorners) {
-        if (!isOpen(world, x + dx, y, z, doors) || !isOpen(world, x, y, z + dz, doors)) {
-            continue;
-        }
-        const std::optional<Position> landed = step(world, x + dx, y, z + dz, doors, waterNodes);
-        if (landed.has_value()) {
-            found.add(*landed);
-        }
-    }
-    // parity: `AmphibiousNodeEvaluator.getNeighbors`.
-    if (amphibious) {
-        if (isWater(world, x, y + 1, z)) {
-            found.add(Position{x, y + 1, z});
-        }
-        if (isWater(world, x, y - 1, z)) {
-            found.add(Position{x, y - 1, z});
-        }
-    }
-    return found;
-}
-
 } // namespace
+
+RouteOptions bodied(const ServerEntity& mob, RouteOptions options) {
+    options.width = mob.width();
+    options.height = mob.height();
+    options.stepHeight = mob.attributeWithModifiers("minecraft:step_height");
+    options.passDoors = mob.navigationPassesDoors.value_or(true);
+    options.at = std::array<double, 3>{mob.x, mob.y, mob.z};
+    return options;
+}
 
 bool canStandAt(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     return standable(world, x, y, z, false);
@@ -209,7 +95,6 @@ std::array<std::int32_t, 3> startOf(world::WorldState& world, double x, double y
 std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std::int32_t fromY, std::int32_t fromZ,
                                std::span<const Position> targets, const RouteOptions& options) {
     const world::WorldState::BlockReadScope readScope{world};
-    // parity: `WalkNodeEvaluator.getStart` takes the start as it comes, standable or not.
     if (targets.empty() || !world.blockState(fromX, fromY, fromZ).has_value()) {
         return std::nullopt;
     }
@@ -220,6 +105,7 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
         float g = 0.0F;
         float f = 0.0F;
         float walked = 0.0F;
+        float cost = 0.0F;
         bool closed = false;
         bool open = false;
         std::size_t slot = 0;
@@ -241,8 +127,7 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
     // Kept per thread so that a search reuses the buckets of the one before.
     thread_local std::unordered_map<std::int64_t, Node> nodes;
     nodes.clear();
-    thread_local std::unordered_map<std::int64_t, float> costs;
-    costs.clear();
+    WalkNodes walk{world, options};
     std::vector<Best> best(targets.size());
     // parity: `getBestH`, which also remembers the node nearest each target.
     const auto bestH = [&](std::int64_t key) {
@@ -258,8 +143,8 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
         }
         return h;
     };
-    const Position from{fromX, fromY, fromZ};
-    const std::int64_t start = pack(fromX, fromY, fromZ);
+    const Position from = walk.start({fromX, fromY, fromZ});
+    const std::int64_t start = WalkNodes::pack(from);
 
     thread_local PathHeap<Node> open;
     open.clear();
@@ -300,27 +185,12 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
         }
         const float g = node.g;
         const float walked = node.walked;
-        for (const Position& neighbour :
-             neighbours(world, at[0], at[1], at[2], options.openDoors, options.amphibious, options.floats)) {
-            const std::int64_t next = pack(neighbour[0], neighbour[1], neighbour[2]);
-            const float distance = distanceTo(at, neighbour);
+        const float cost = node.cost;
+        for (const WalkNodes::Node& neighbour : walk.neighbours(at, cost)) {
+            const std::int64_t next = WalkNodes::pack(neighbour.at);
+            const float distance = distanceTo(at, neighbour.at);
             const float nextWalked = walked + distance;
-            float stepMalus = 0.0F;
-            if (options.amphibious) {
-                stepMalus = static_cast<float>(amphibiousMalus(world, neighbour[0], neighbour[1], neighbour[2]));
-            } else {
-                const auto [cost, fresh] = costs.try_emplace(next, 0.0F);
-                if (fresh) {
-                    cost->second =
-                        pathTypes::malusOf(options.maluses, pathTypes::walking(world, neighbour[0], neighbour[1],
-                                                                               neighbour[2], options.openDoors));
-                }
-                stepMalus = cost->second;
-            }
-            if (stepMalus < 0.0F) {
-                continue;
-            }
-            const float tentative = g + distance + stepMalus;
+            const float tentative = g + distance + neighbour.cost;
             const auto known = nodes.find(next);
             const bool inOpen = known != nodes.end() && known->second.open;
             if (nextWalked >= options.maxPathLength ||
@@ -332,6 +202,7 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
             entry.cameFrom = current;
             entry.g = tentative;
             entry.walked = nextWalked;
+            entry.cost = neighbour.cost;
             const float score = tentative + (bestH(next) * static_cast<float>(kHeuristicWeight));
             if (inOpen) {
                 open.changeCost(entry, score);
