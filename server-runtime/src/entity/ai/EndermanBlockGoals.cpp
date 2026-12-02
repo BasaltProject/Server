@@ -5,6 +5,7 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/EndermanGoals.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/world/BlockSurvival.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
 #include <algorithm>
@@ -89,6 +90,7 @@ void EndermanLeaveBlockGoal::tick(MobContext& mob) {
     }
     const wire::common::Identifier* floor = server::registry::blockStateDefinitions::blockOf(*below);
     if ((floor != nullptr && floor->path() == "bedrock") || !server::registry::blockShapes::isFullCube(*below) ||
+        !world::blockSurvival::isSupported(mob.world, at[0], at[1], at[2], *mob.mob.carriedBlock) ||
         occupied(mob, at)) {
         return;
     }
