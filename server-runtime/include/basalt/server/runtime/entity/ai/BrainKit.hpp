@@ -62,6 +62,8 @@ struct Motion {
     std::optional<Block> pathTarget;
     /// parity: `CANT_REACH_WALK_TARGET_SINCE`.
     std::optional<std::int64_t> cantReachSince;
+    /// Set by `panic`, while which neither food nor a partner moves the mob.
+    bool panicking = false;
 };
 
 /// parity: `MoveToTargetSink`.

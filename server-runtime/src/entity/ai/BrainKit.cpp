@@ -385,7 +385,8 @@ void chaseTarget(MobContext& mob, Motion& motion, Look& look, float speed) {
 
 std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed,
                                      std::int32_t closeEnough) {
-    if (mob.mob.loveTicks <= 0 || mob.mob.age != 0) {
+    // parity: `AnimalMakeLove` needs the same.
+    if (mob.mob.loveTicks <= 0 || mob.mob.age != 0 || motion.panicking) {
         mob.mob.courtshipTicks = 0;
         return std::nullopt;
     }
@@ -533,9 +534,11 @@ bool panic(MobContext& mob, Motion& motion, std::int32_t& panicTicks, float spee
         motion.walk.reset();
         navigation::stop(mob.mob);
     }
+    motion.panicking = false;
     if (panicTicks <= 0) {
         return false;
     }
+    motion.panicking = true;
     --panicTicks;
     if (navigation::isDone(mob.mob)) {
         if (const std::optional<Vec> spot = strollSpot(mob, 5, 4); spot.has_value()) {
@@ -558,6 +561,11 @@ bool tempt(MobContext& mob, Motion& motion, Look& look, Temptation& temptation, 
             best = distance;
             player = &candidate;
         }
+    }
+    // parity: `FollowTemptation` needs the mob not to be panicking.
+    if (motion.panicking) {
+        temptation.following = false;
+        return false;
     }
     if (temptation.cooldown > 0) {
         --temptation.cooldown;
