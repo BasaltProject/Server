@@ -49,6 +49,9 @@ struct Route {
 /// The same options with the body that has to fit through, which is what `mob` measures.
 [[nodiscard]] RouteOptions bodied(const ServerEntity& mob, RouteOptions options);
 
+/// parity: `Mob.getMaxFallDistance` and the creeper's own, `difficulty` being its id.
+[[nodiscard]] std::int32_t maxFallDistance(const ServerEntity& mob, std::int32_t difficulty);
+
 [[nodiscard]] std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std::int32_t fromY,
                                              std::int32_t fromZ, std::span<const std::array<std::int32_t, 3>> targets,
                                              const RouteOptions& options);

@@ -514,6 +514,8 @@ public:
     std::optional<bool> navigationOpensDoors;
     std::optional<bool> navigationPassesDoors;
     std::optional<bool> navigationFloats;
+    /// parity: `Mob.getMaxFallDistance` as of this tick, how far a path may drop.
+    std::int32_t pathFallLimit = 3;
 
     /// `Mob.isAggressive`, the arms-up flag that melee goals raise and a plugin may set.
     bool aggressive = false;

@@ -12,6 +12,7 @@
 #include <basalt/server/runtime/entity/Horses.hpp>
 #include <basalt/server/runtime/entity/MobCategory.hpp>
 #include <basalt/server/runtime/entity/MobRules.hpp>
+#include <basalt/server/runtime/entity/PathFinder.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/Shulkers.hpp>
 #include <basalt/server/runtime/entity/WanderingTraderLifetime.hpp>
@@ -244,6 +245,11 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
     if ((entity.tickKinds() & entity::kinds::kChicken) != 0) {
         actions_->tickChicken(world, entity, random);
     }
+    const std::string& level = world.difficulty();
+    entity.pathFallLimit = entity::pathFinder::maxFallDistance(entity, level == "peaceful" ? 0
+                                                                       : level == "easy"   ? 1
+                                                                       : level == "hard"   ? 3
+                                                                                           : 2);
     if (entity.damageMemoryTicks > 0) {
         entity.damageMemoryTicks--;
     }

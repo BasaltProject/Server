@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/WalkNodeEvaluator.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -21,6 +22,21 @@ using Position = std::array<std::int32_t, 3>;
 
 } // namespace
 
+std::int32_t maxFallDistance(const ServerEntity& mob, std::int32_t difficulty) {
+    constexpr std::int32_t kComfortable = 3;
+    if (!mob.targetId.has_value()) {
+        return kComfortable;
+    }
+    const auto health = static_cast<float>(mob.health);
+    if (mob.type().path() == "creeper") {
+        return static_cast<std::int32_t>(std::floor(health - 1.0F + kComfortable));
+    }
+    const auto maxHealth = static_cast<float>(mob.attributeWithModifiers("minecraft:max_health"));
+    std::int32_t sacrifice = static_cast<std::int32_t>(health - (maxHealth * 0.33F));
+    sacrifice -= (3 - difficulty) * 4;
+    return std::max(sacrifice, 0) + kComfortable;
+}
+
 RouteOptions bodied(const ServerEntity& mob, RouteOptions options) {
     options.width = mob.width();
     options.height = mob.height();
@@ -28,6 +44,7 @@ RouteOptions bodied(const ServerEntity& mob, RouteOptions options) {
     options.passDoors = mob.navigationPassesDoors.value_or(true);
     options.at = std::array<double, 3>{mob.x, mob.y, mob.z};
     options.onGround = mob.onGround;
+    options.maxFall = mob.pathFallLimit;
     return options;
 }
 

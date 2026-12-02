@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/CreakingNavigation.hpp>
 #include <basalt/server/runtime/entity/Creakings.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
+#include <basalt/server/runtime/entity/PathFinder.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/WalkNodeEvaluator.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
@@ -72,18 +73,6 @@ constexpr std::int32_t kFallbackMinY = -64;
         }
     }
     return {creaking.x, static_cast<double>(surface), creaking.z};
-}
-
-/// parity: `Mob.getMaxFallDistance`.
-[[nodiscard]] std::int32_t maxFallDistance(const ServerEntity& creaking, std::int32_t difficulty) {
-    float spare = 0.0F;
-    if (creaking.targetId.has_value()) {
-        const auto maxHealth = static_cast<float>(creaking.attributeWithModifiers(attribute::kMaxHealth));
-        std::int32_t sacrifice = static_cast<std::int32_t>(static_cast<float>(creaking.health) - (maxHealth * 0.33F));
-        sacrifice -= (3 - difficulty) * 4;
-        spare = static_cast<float>(std::max(sacrifice, 0));
-    }
-    return static_cast<std::int32_t>(std::floor(spare + 3.0F));
 }
 
 /// parity: `Path.getEntityPosAtNode`, the middle of the squares the mob's width covers.
@@ -228,7 +217,7 @@ void followThePath(ServerEntity& creaking, const creakings::CreakingState& state
                            .onGround = creaking.onGround,
                            .inFloatableFluid = ai::inWater(world, creaking),
                            .maxUpStep = static_cast<float>(creaking.attributeWithModifiers(kStepHeight)),
-                           .maxFallDistance = maxFallDistance(creaking, state.difficulty),
+                           .maxFallDistance = pathFinder::maxFallDistance(creaking, state.difficulty),
                            .maluses = maluses(state.home.has_value()),
                            // parity: `setCanFloat(true)`.
                            .canFloat = true,
