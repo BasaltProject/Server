@@ -11,6 +11,7 @@ bool buildVillage(GoalSelector& selector, std::string_view path) {
         add<FloatGoal>(selector, 0);
         add<TraderUseItemGoal>(selector, 0, true);
         add<TraderUseItemGoal>(selector, 0, false);
+        add<TradeWithPlayerGoal>(selector, 1);
         add<AvoidEntityGoal>(selector, 1, Names{"zombie"}, 8.0, 0.5, 0.5);
         add<AvoidEntityGoal>(selector, 1, Names{"evoker"}, 12.0, 0.5, 0.5);
         add<AvoidEntityGoal>(selector, 1, Names{"vindicator"}, 8.0, 0.5, 0.5);
@@ -19,6 +20,7 @@ bool buildVillage(GoalSelector& selector, std::string_view path) {
         add<AvoidEntityGoal>(selector, 1, Names{"illusioner"}, 12.0, 0.5, 0.5);
         add<AvoidEntityGoal>(selector, 1, Names{"zoglin"}, 10.0, 0.5, 0.5);
         add<PanicGoal>(selector, 1, 0.5);
+        add<LookAtTradingPlayerGoal>(selector, 1);
         add<WanderingTraderWanderGoal>(selector, 2);
         add<MoveTowardsRestrictionGoal>(selector, 4);
         add<RandomStrollGoal>(selector, 8, 0.35, RandomStrollGoal::AvoidWater{});

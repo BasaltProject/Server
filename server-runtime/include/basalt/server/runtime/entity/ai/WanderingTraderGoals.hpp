@@ -50,6 +50,28 @@ private:
     std::optional<std::array<double, 3>> wanted_;
 };
 
+/// parity: `TradeWithPlayerGoal`, standing by the customer and shutting the trade once it cannot.
+class TradeWithPlayerGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Jump, GoalFlag::Move}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+    void stop(MobContext& mob) override;
+};
+
+/// parity: `LookAtTradingPlayerGoal`.
+class LookAtTradingPlayerGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Look}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void tick(MobContext& mob) override;
+};
+
 /// parity: `UseItemGoal` as the wandering trader sets it up: an invisibility potion at night, milk by day.
 class TraderUseItemGoal final : public Goal {
 public:

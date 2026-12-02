@@ -3,6 +3,7 @@
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
 #include <basalt/server/runtime/entity/ai/WanderingTraderGoals.hpp>
+#include <basalt/server/runtime/entity/villager/VillagerBrain.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -135,6 +136,45 @@ void TraderUseItemGoal::tick(MobContext& mob) {
     }
     if (gate1) {
         mob.actions.traderUsesItem(mob.mob, potion_, UsePhase::Finish);
+    }
+}
+
+namespace {
+
+[[nodiscard]] const PlayerView* customer(const MobContext& mob) {
+    if (mob.mob.villager == nullptr || !mob.mob.villager->tradingPlayer.has_value()) {
+        return nullptr;
+    }
+    return mob.playerById(*mob.mob.villager->tradingPlayer);
+}
+
+} // namespace
+
+bool TradeWithPlayerGoal::canUse(MobContext& mob) {
+    // parity: `LivingEntity.wasHurtRecently`, the ten ticks the hurt tint lasts.
+    constexpr std::int32_t kHurtTicks = 10;
+    constexpr std::int32_t kDamageMemory = 40;
+    constexpr double kReachSquared = 16.0;
+    if (mob.mob.damageMemoryTicks > kDamageMemory - kHurtTicks || !mob.mob.onGround || inWater(mob.world, mob.mob)) {
+        return false;
+    }
+    const PlayerView* player = customer(mob);
+    return player != nullptr && mob.distanceSquaredTo(player->x, player->y, player->z) <= kReachSquared;
+}
+
+void TradeWithPlayerGoal::start(MobContext& mob) { navigation::stop(mob.mob); }
+
+void TradeWithPlayerGoal::stop(MobContext& mob) {
+    if (mob.mob.villager != nullptr) {
+        villager::villagerBrain::stopTrading(mob.mob);
+    }
+}
+
+bool LookAtTradingPlayerGoal::canUse(MobContext& mob) { return customer(mob) != nullptr; }
+
+void LookAtTradingPlayerGoal::tick(MobContext& mob) {
+    if (const PlayerView* player = customer(mob); player != nullptr) {
+        lookControl::lookAt(mob.mob, player->x, player->y + (player->sneaking ? 1.27 : 1.62), player->z);
     }
 }
 
