@@ -161,7 +161,7 @@ bool BegGoal::canUse(MobContext& mob) {
     player_.reset();
     double bestDistance = 0.0;
     for (const PlayerView& player : mob.players) {
-        if (!player.targetable || !player.heldItem.has_value() || !items_.contains(player.heldItem->path())) {
+        if (player.spectator || !player.holding([this](const auto& item) { return items_.contains(item.path()); })) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
@@ -182,7 +182,7 @@ bool BegGoal::canContinueToUse(MobContext& mob) {
     if (holder == nullptr || mob.distanceSquaredTo(holder->x, holder->y, holder->z) > lookDistance_ * lookDistance_) {
         return false;
     }
-    return begTime_ > 0 && holder->heldItem.has_value() && items_.contains(holder->heldItem->path());
+    return begTime_ > 0 && holder->holding([this](const auto& item) { return items_.contains(item.path()); });
 }
 
 void BegGoal::start(MobContext& mob) {

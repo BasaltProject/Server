@@ -247,8 +247,18 @@ void FoxShelterGoal::start(MobContext& mob) {
     static_cast<void>(navigation::moveTo(mob.world, mob.mob, wanted_[0], wanted_[1], wanted_[2], 1.25));
 }
 
+namespace {
+
+/// parity: `LivingEntity.getLastHurtByMob`, forgotten after a hundred ticks.
+[[nodiscard]] bool recentlyHurt(const ServerEntity& fox) {
+    constexpr std::int32_t kHurtMemory = 100;
+    return fox.lastHurtByMob.has_value() && fox.tickCount - fox.lastHurtByMobTimestamp <= kHurtMemory;
+}
+
+} // namespace
+
 bool FoxSearchItemsGoal::canUse(MobContext& mob) {
-    return !mob.mob.targetId.has_value() && !mob.mob.sleeping && !mob.mob.hurtBy.has_value() &&
+    return !mob.mob.targetId.has_value() && !mob.mob.sleeping && !recentlyHurt(mob.mob) &&
            !copperGolems::mainHand(mob.mob).has_value() && mob.random.nextInt(reducedTickDelay(10)) == 0 &&
            itemNear(mob).has_value();
 }
@@ -268,9 +278,8 @@ void FoxSearchItemsGoal::tick(MobContext& mob) {
 
 bool FoxPerchGoal::canUse(MobContext& mob) {
     constexpr double kAlert = 12.0 * 12.0;
-    if (mob.mob.hurtBy.has_value() || mob.random.nextFloat() >= 0.02F || mob.mob.sleeping ||
-        mob.mob.targetId.has_value() || !navigation::isDone(mob.mob) ||
-        (mob.mob.foxFlags & (foxFlags::kCrouching | foxFlags::kPouncing)) != 0) {
+    if (recentlyHurt(mob.mob) || mob.random.nextFloat() >= 0.02F || mob.mob.sleeping || mob.mob.targetId.has_value() ||
+        !navigation::isDone(mob.mob) || (mob.mob.foxFlags & (foxFlags::kCrouching | foxFlags::kPouncing)) != 0) {
         return false;
     }
     return std::ranges::none_of(mob.players, [&mob](const PlayerView& player) {

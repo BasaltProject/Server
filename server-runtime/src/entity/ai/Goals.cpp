@@ -11,6 +11,8 @@
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
+#include <basalt/server/runtime/entity/ai/Visibility.hpp>
+#include <basalt/server/runtime/world/FluidFlow.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
 #include <algorithm>
@@ -84,8 +86,22 @@ std::optional<TargetView> targetOf(const MobContext& mob) {
 }
 
 bool FloatGoal::canUse(MobContext& mob) {
-    const std::string_view path = blockPathAt(mob.world, blockOf(mob.mob.x), blockOf(mob.mob.y), blockOf(mob.mob.z));
-    return path == "water" || path == "lava";
+    const std::int32_t x = blockOf(mob.mob.x);
+    const std::int32_t y = blockOf(mob.mob.y);
+    const std::int32_t z = blockOf(mob.mob.z);
+    const std::optional<std::int32_t> here = mob.world.blockState(x, y, z);
+    if (!here.has_value()) {
+        return false;
+    }
+    const std::optional<world::FluidKind> kind = world::fluidFlow::kindOf(*here);
+    if (kind != world::FluidKind::Water) {
+        return kind.has_value();
+    }
+    // parity: `FloatGoal.canUse`, water deeper than 0.4 over the feet, a quarter block for the fox.
+    const double threshold = mob.mob.type().path() == "fox" ? 0.25 : 0.4;
+    const std::int32_t above = mob.world.blockState(x, y + 1, z).value_or(0);
+    const double depth = y + static_cast<double>(world::fluidFlow::heightOf(*here, above)) - mob.mob.y;
+    return depth > threshold || world::fluidFlow::kindOf(above) == world::FluidKind::Water;
 }
 
 void FloatGoal::tick(MobContext& mob) {
@@ -231,6 +247,16 @@ AvoidEntityGoal::AvoidEntityGoal(std::set<std::string, std::less<>> avoided, dou
 AvoidEntityGoal::AvoidEntityGoal(PlayersTag rules, double distance, double walkSpeed, double sprintSpeed)
     : distance_(distance), walkSpeed_(walkSpeed), sprintSpeed_(sprintSpeed), players_(true), playerRules_(rules) {}
 
+namespace {
+
+/// parity: the box `AvoidEntityGoal` searches, three blocks over and under the mob.
+[[nodiscard]] bool withinHeight(const MobContext& mob, double y, double height) {
+    constexpr double kAcross = 3.0;
+    return y < mob.mob.y + mob.mob.height() + kAcross && y + height > mob.mob.y - kAcross;
+}
+
+} // namespace
+
 bool AvoidEntityGoal::canUse(MobContext& mob) {
     threat_ = nullptr;
     playerThreat_.reset();
@@ -244,12 +270,14 @@ bool AvoidEntityGoal::canUse(MobContext& mob) {
     if (players_) {
         // parity: `Level.getNearestPlayer` with `NO_SPECTATORS`, which a creative player still is.
         for (const PlayerView& player : mob.players) {
-            if (player.spectator || (playerRules_.survivalOnly && (!player.targetable || !mob.canSee(player))) ||
-                (playerRules_.foxStrangersOnly && foxTrust::trusts(mob.mob, player.uuid))) {
+            // parity: `AvoidEntityGoal` tests as for combat: nobody invulnerable, nobody unseen.
+            if (!player.targetable || !withinHeight(mob, player.y, player.height) ||
+                (playerRules_.foxStrangersOnly && (player.sneaking || foxTrust::trusts(mob.mob, player.uuid)))) {
                 continue;
             }
             const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
-            if (distance > bestDistance) {
+            const double reach = distance_ * visibility(mob.mob, player);
+            if (distance > bestDistance || distance > reach * reach || !mob.canSee(player)) {
                 continue;
             }
             bestDistance = distance;
@@ -261,11 +289,11 @@ bool AvoidEntityGoal::canUse(MobContext& mob) {
                 return avoided_.contains(candidate.type().path());
             });
         for (ServerEntity* candidate : *avoidable) {
-            if (candidate == nullptr || candidate->removed) {
+            if (candidate == nullptr || candidate->removed || !withinHeight(mob, candidate->y, candidate->height())) {
                 continue;
             }
             const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
-            if (distance > bestDistance) {
+            if (distance > bestDistance || !mob.canSee(*candidate)) {
                 continue;
             }
             bestDistance = distance;

@@ -26,6 +26,7 @@ void add(GoalSelector& selector, std::int32_t priority, Args&&... args) {
 [[nodiscard]] const Names& monsterNames();
 [[nodiscard]] const Names& enemyNames();
 [[nodiscard]] const Names& raiderNames();
+[[nodiscard]] const Names& wolfBegItems();
 
 /// parity: `AbstractHorse.registerGoals` and the llamas'; false for anything else.
 bool buildHorse(GoalSelector& selector, std::string_view path);

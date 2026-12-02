@@ -87,13 +87,6 @@ const Names& patrollingTypes() {
     return kTypes;
 }
 
-/// parity: `BegGoal`'s own list, which is whatever a wolf will eat.
-const Names& wolfBegItems() {
-    static const Names kItems{"bone",   "beef",   "porkchop",    "chicken",
-                              "mutton", "rabbit", "cooked_beef", "cooked_porkchop"};
-    return kItems;
-}
-
 /// parity: `Raider.registerGoals`, which every raider runs before its own.
 void addRaiderGoals(GoalSelector& selector) {
     add<ObtainRaidLeaderBannerGoal>(selector, 1);

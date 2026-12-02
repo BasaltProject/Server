@@ -30,4 +30,28 @@ const Names& raiderNames() {
     return kTypes;
 }
 
+/// parity: `BegGoal.playerHoldingInteresting`, a bone or anything in `ItemTags.WOLF_FOOD`.
+const Names& wolfBegItems() {
+    static const Names kItems{"bone",
+                              "beef",
+                              "chicken",
+                              "cooked_beef",
+                              "cooked_chicken",
+                              "cooked_mutton",
+                              "cooked_porkchop",
+                              "cooked_rabbit",
+                              "mutton",
+                              "porkchop",
+                              "rabbit",
+                              "rotten_flesh",
+                              "cod",
+                              "cooked_cod",
+                              "salmon",
+                              "cooked_salmon",
+                              "tropical_fish",
+                              "pufferfish",
+                              "rabbit_stew"};
+    return kItems;
+}
+
 } // namespace basalt::server::runtime::entity::ai
