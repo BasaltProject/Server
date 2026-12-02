@@ -9,6 +9,7 @@
 #include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/entity/ai/Visibility.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
 #include <algorithm>
@@ -25,7 +26,6 @@ namespace {
 constexpr double kFollowRange = 16.0;
 constexpr float kPathLength = 48.0F;
 constexpr std::int32_t kPathNodes = 768;
-constexpr double kSneakVisibility = 0.8;
 constexpr double kMinVisibleRange = 2.0;
 constexpr double kPlayerEye = 1.62;
 constexpr double kSneakingEye = 1.27;
@@ -84,10 +84,10 @@ constexpr std::array<std::int32_t, kSensorCount> kScanRate{20, 20, 20, 20, 20, 2
 /// parity: `Sensor.TARGET_CONDITIONS`, the non-combat test at the follow range.
 [[nodiscard]] bool targetable(Ctx& ctx, std::int32_t id) {
     if (const ai::PlayerView* view = look::player(ctx, id); view != nullptr) {
-        if (view->spectator) {
+        if (view->spectator || ctx.mob.actions.allied(ctx.self, view->name)) {
             return false;
         }
-        const double range = std::max(kFollowRange * (view->sneaking ? kSneakVisibility : 1.0), kMinVisibleRange);
+        const double range = std::max(kFollowRange * ai::visibility(ctx.self, *view), kMinVisibleRange);
         if (ctx.mob.distanceSquaredTo(view->x, view->y, view->z) > range * range) {
             return false;
         }
@@ -97,7 +97,9 @@ constexpr std::array<std::int32_t, kSensorCount> kScanRate{20, 20, 20, 20, 20, 2
     if (found == nullptr || !look::alive(ctx, id)) {
         return false;
     }
-    if (ctx.mob.distanceSquaredTo(found->x, found->y, found->z) > kFollowRange * kFollowRange) {
+    const double range = std::max(kFollowRange * ai::visibility(ctx.self, *found), kMinVisibleRange);
+    if (ctx.mob.distanceSquaredTo(found->x, found->y, found->z) > range * range ||
+        ctx.mob.actions.allied(ctx.self, found->uuid().toString())) {
         return false;
     }
     return lineOfSight(ctx, found->x, eyeY(*found), found->z);
@@ -238,12 +240,13 @@ void senseBed(Ctx& ctx) {
     }
 }
 
-/// parity: `HurtBySensor`, the damage of the last two seconds and whoever dealt it.
+/// parity: `HurtBySensor`, any damage of the last two seconds and whoever dealt it.
 void senseHurtBy(Ctx& ctx) {
-    if (ctx.self.panicTicks > 0) {
+    if (ctx.self.damageMemoryTicks > 0) {
         ctx.mem.hurtBy.set(ctx.self.lastDamageCause);
-        if (ctx.self.hurtBy.has_value() && look::alive(ctx, *ctx.self.hurtBy)) {
-            ctx.mem.hurtByEntity.set(*ctx.self.hurtBy);
+        const std::optional<std::int32_t>& by = ctx.self.lastBlame.causingId;
+        if (by.has_value() && look::alive(ctx, *by)) {
+            ctx.mem.hurtByEntity.set(*by);
         }
     } else {
         ctx.mem.hurtBy.erase();

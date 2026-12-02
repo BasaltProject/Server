@@ -9,6 +9,7 @@
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
+#include <basalt/server/runtime/entity/ai/Visibility.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 #include <basalt/wire/common/Mth.hpp>
@@ -266,10 +267,10 @@ void scan(const MobContext& mob, SensorScan& sensed) {
     }
 }
 
-/// parity: `Sensor.isEntityTargetable`.
-[[nodiscard]] bool targetable(const MobContext& mob, double x, double y, double z, double eyeY, bool sneaking) {
+/// parity: `Sensor.isEntityTargetable`, the follow range cut by how visible the one seen is.
+[[nodiscard]] bool targetable(const MobContext& mob, double x, double y, double z, double eyeY, double share) {
     const double range = mob.mob.attributeWithModifiers("minecraft:follow_range");
-    const double reach = std::max(range * (sneaking ? 0.8 : 1.0), 2.0);
+    const double reach = std::max(range * share, 2.0);
     const double distance = mob.distanceSquaredTo(x, y, z);
     if (distance > reach * reach || distance > 128.0 * 128.0) {
         return false;
@@ -303,13 +304,13 @@ std::vector<Seen> nearby(const MobContext& mob, double range, bool visibleOnly) 
                std::abs(z - mob.mob.z) <= range + (mob.mob.width() / 2.0) &&
                y <= mob.mob.y + mob.mob.height() + range && y >= mob.mob.y - range - 2.0;
     };
-    const auto visible = [&](std::int32_t id, double x, double y, double z, double eyeY, bool sneaking) {
+    const auto visible = [&](std::int32_t id, double x, double y, double z, double eyeY, double share) {
         for (const auto& [known, answer] : sensed.sight) {
             if (known == id) {
                 return answer;
             }
         }
-        const bool answer = targetable(mob, x, y, z, eyeY, sneaking);
+        const bool answer = targetable(mob, x, y, z, eyeY, share);
         sensed.sight.emplace_back(id, answer);
         return answer;
     };
@@ -318,8 +319,10 @@ std::vector<Seen> nearby(const MobContext& mob, double range, bool visibleOnly) 
         if (isPlayer) {
             const PlayerView* player = mob.playerById(id);
             if (player == nullptr || player->spectator || !inBox(player->x, player->y, player->z) ||
-                (visibleOnly && !visible(id, player->x, player->y, player->z,
-                                         player->y + (player->sneaking ? 1.27 : 1.62), player->sneaking))) {
+                (visibleOnly &&
+                 (mob.actions.allied(mob.mob, player->name) ||
+                  !visible(id, player->x, player->y, player->z, player->y + (player->sneaking ? 1.27 : 1.62),
+                           visibility(mob.mob, *player))))) {
                 continue;
             }
             seen.push_back(Seen{.player = player,
@@ -330,8 +333,9 @@ std::vector<Seen> nearby(const MobContext& mob, double range, bool visibleOnly) 
         }
         ServerEntity* other = mob.world.entity(id);
         if (other == nullptr || other->removed || other->dying || !inBox(other->x, other->y, other->z) ||
-            (visibleOnly &&
-             !visible(id, other->x, other->y, other->z, other->y + mobBreathing::eyeHeightOf(*other), false))) {
+            (visibleOnly && (mob.actions.allied(mob.mob, other->uuid().toString()) ||
+                             !visible(id, other->x, other->y, other->z, other->y + mobBreathing::eyeHeightOf(*other),
+                                      visibility(mob.mob, *other))))) {
             continue;
         }
         seen.push_back(Seen{.mob = other,

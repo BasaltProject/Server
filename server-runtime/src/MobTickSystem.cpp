@@ -244,6 +244,9 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
     if ((entity.tickKinds() & entity::kinds::kChicken) != 0) {
         actions_->tickChicken(world, entity, random);
     }
+    if (entity.damageMemoryTicks > 0) {
+        entity.damageMemoryTicks--;
+    }
     if (entity.panicTicks > 0) {
         entity.panicTicks--;
     }

@@ -327,6 +327,8 @@ public:
     std::int32_t boardingCooldown = 0;
 
     std::int32_t attackCooldown = 0;
+    /// parity: `LivingEntity.getLastDamageSource`, how long the last hit of any kind is remembered.
+    std::int32_t damageMemoryTicks = 0;
     /// parity: `Enderman.DATA_CARRY_STATE`.
     std::optional<std::int32_t> carriedBlock;
     /// Where a drowned's target is, noted by its goals for its move control.

@@ -348,6 +348,7 @@ Result hurt(ServerEntity& entity, float amount, std::optional<double> sourceX, s
         entity.panicTicks = std::max(entity.panicTicks, kPanicMemoryTicks);
     }
     entity.lastDamageCause = std::string{cause};
+    entity.damageMemoryTicks = kPanicMemoryTicks;
     entity.lastBlame = blamed;
     if (sourceX.has_value() && sourceZ.has_value()) {
         constexpr double kRadiansToDegrees = 180.0 / 3.14159265358979323846;
