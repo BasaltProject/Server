@@ -24,8 +24,8 @@ namespace mth = wire::common::mth;
 using breezes::BreezeState;
 using breezes::Pose;
 
-/// parity: `Sensor`'s sixteen-block reach for an attackable target.
-constexpr double kTargetingRange = 16.0;
+/// parity: `BreezeAttackEntitySensor` over the follow range.
+constexpr double kTargetingRange = 24.0;
 
 [[nodiscard]] float spreadFor(std::string_view difficulty) {
     const std::int32_t id = difficulty == "peaceful" ? 0 : difficulty == "easy" ? 1 : difficulty == "hard" ? 3 : 2;

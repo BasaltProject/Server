@@ -470,7 +470,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         // parity: `Warden.registerGoals` has no target goal: heard anger decides who it walks to.
         add<FloatGoal>(selector, 0);
         add<WardenBusyGoal>(selector, 0);
-        add<MeleeAttackGoal>(selector, 4, 1.0);
+        add<MeleeAttackGoal>(selector, 4, static_cast<double>(1.2F));
         add<WardenInvestigateGoal>(selector, 5);
         add<WardenSniffGoal>(selector, 6);
         monsterTail(selector);

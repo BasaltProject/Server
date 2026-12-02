@@ -127,7 +127,8 @@ void MobActionSystem::sonicBlast(world::LoadedWorld& world, const std::vector<Pl
     playSound(world, warden, "entity.warden.sonic_boom", 3.0F);
     if (player != nullptr) {
         if (player->connection().hurt) {
-            player->connection().hurt(brain::kSonicDamage, "sonic_boom", world::damageTypes::kSonicBoom,
+            player->connection().hurt(player::combat::afterDifficulty(brain::kSonicDamage, world.difficulty()),
+                                      "sonic_boom", world::damageTypes::kSonicBoom,
                                       entity::DamageSource{.entityId = warden.entityId(),
                                                            .x = warden.x,
                                                            .z = warden.z,

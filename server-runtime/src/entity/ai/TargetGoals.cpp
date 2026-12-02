@@ -568,10 +568,12 @@ void MeleeAttackGoal::tick(MobContext& mob) {
     if (mob.mob.attackCooldown > 0 || !withinReach(mob, *target) || !sighted) {
         return;
     }
-    // parity: `Zoglin`'s `MeleeAttack`, forty ticks for an adult and fifteen for a baby.
-    mob.mob.attackCooldown = mob.mob.type().path() != "zoglin" ? mobCombat::kAttackInterval
-                             : mob.mob.age < 0                 ? hoglins::kBabyAttackInterval
-                                                               : hoglins::kAttackInterval;
+    // parity: `Zoglin`'s `MeleeAttack`, forty ticks for an adult and fifteen for a baby; `WardenAi`'s is eighteen.
+    constexpr std::int32_t kWardenInterval = 18;
+    mob.mob.attackCooldown = mob.mob.type().path() == "warden"   ? kWardenInterval
+                             : mob.mob.type().path() != "zoglin" ? mobCombat::kAttackInterval
+                             : mob.mob.age < 0                   ? hoglins::kBabyAttackInterval
+                                                                 : hoglins::kAttackInterval;
     mob.actions.swing(mob.mob);
     const float damage = entityCombat::attackDamageOf(mob.mob);
     if (target->playerId.has_value()) {

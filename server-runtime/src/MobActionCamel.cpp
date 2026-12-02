@@ -97,7 +97,9 @@ void MobActionSystem::tickCamel(world::LoadedWorld& world, entity::ai::MobContex
     if (inWater && context.random.nextFloat() < 0.8F) {
         camel.velocityY += 0.04;
     }
-    const bool mobControlled = husk(camel) && !camel.passengerIds.empty();
+    // parity: `Camel.isMobControlled`, a mob and not a player at the reins.
+    const bool mobControlled =
+        husk(camel) && !camel.passengerIds.empty() && context.playerById(camel.passengerIds.front()) == nullptr;
     const bool wasPanicking = state.panicTicks > 0;
     const bool panicking = !mobControlled && kit::panic(context, state.motion, state.panicTicks, 4.0F);
     if (panicking && !wasPanicking) {
@@ -157,7 +159,8 @@ void MobActionSystem::tickCamel(world::LoadedWorld& world, entity::ai::MobContex
                 break;
             }
             if (choice == 2 && !inWater && camels::poseTime(state, now) >= camels::kMinimalPoseTicks &&
-                !camel.leashHolderId.has_value() && camel.onGround && camel.passengerIds.empty() &&
+                !camel.leashHolderId.has_value() && camel.onGround &&
+                (camel.passengerIds.empty() || context.playerById(camel.passengerIds.front()) == nullptr) &&
                 canChangePose(context.world, camel, state)) {
                 // parity: `RandomSitting.start`: up if down, down if up and not running scared.
                 if (camels::sitting(state)) {

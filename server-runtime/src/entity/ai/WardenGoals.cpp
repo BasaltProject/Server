@@ -16,8 +16,8 @@ namespace {
 namespace mth = wire::common::mth;
 namespace brain = wardenBrain;
 
-/// parity: `NearestLivingEntitySensor`'s sixteen blocks and `Sniffing`'s six across.
-constexpr double kSenseRange = 16.0;
+/// parity: `WardenEntitySensor` over the follow range, and `Sniffing`'s six across.
+constexpr double kSenseRange = 24.0;
 constexpr double kSniffAngerXZ = 6.0;
 constexpr double kSniffAngerY = 20.0;
 constexpr double kInvestigateSpeed = static_cast<double>(0.7F);
