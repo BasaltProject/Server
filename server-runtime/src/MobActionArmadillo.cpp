@@ -141,11 +141,15 @@ void MobActionSystem::tickArmadillo(world::LoadedWorld& world, entity::ai::MobCo
                        y < armadillo.y + armadillo.height() + 2.0 &&
                        std::abs(z - armadillo.z) < halfWidth + 7.0 + (width / 2.0);
             };
+            // parity: `LivingEntity.getLastHurtByMob`, forgotten after a hundred ticks.
+            constexpr std::int32_t kHurtMemory = 100;
+            const std::optional<std::int32_t> attacker =
+                armadillo.tickCount - armadillo.lastHurtByMobTimestamp <= kHurtMemory ? armadillo.lastHurtByMob
+                                                                                      : std::nullopt;
             bool scared = false;
             for (const entity::ai::PlayerView& player : context.players) {
                 if (!player.spectator &&
-                    (player.sprinting || player.vehicleId.has_value() ||
-                     armadillo.lastBlame.causingId == player.entityId) &&
+                    (player.sprinting || player.vehicleId.has_value() || attacker == player.entityId) &&
                     near(player.x, player.y, player.z, player.width, player.height)) {
                     scared = true;
                 }
@@ -162,7 +166,7 @@ void MobActionSystem::tickArmadillo(world::LoadedWorld& world, entity::ai::MobCo
                                     world::realEntityTypeTags::membersOf(*options_.entityTags,
                                                                          wire::common::Identifier::vanilla("undead"))
                                         .contains(other->type());
-                scared = undead || armadillo.lastBlame.causingId == other->entityId();
+                scared = undead || attacker == other->entityId();
             }
             if (scared) {
                 state.danger.setFor(true, now, armadillos::kDangerTicks);
