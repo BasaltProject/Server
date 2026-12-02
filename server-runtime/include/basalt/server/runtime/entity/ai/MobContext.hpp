@@ -314,6 +314,12 @@ public:
     /// parity: the mob griefing rule as this mob is held to it.
     [[nodiscard]] virtual bool griefs(const ServerEntity& /*mob*/) { return false; }
 
+    /// The mob gives itself an effect.
+    virtual void selfEffect(ServerEntity& /*mob*/, std::string_view /*effect*/, std::int32_t /*durationTicks*/) {}
+
+    /// parity: `DifficultyInstance.getEffectiveDifficulty` where the mob stands.
+    [[nodiscard]] virtual float localDifficulty(const ServerEntity& /*mob*/) { return 0.0F; }
+
     /// The mob puts a state where a block stands, if nothing forbids it.
     virtual void changeBlock(ServerEntity& /*mob*/, const std::array<std::int32_t, 3>& /*at*/,
                              std::int32_t /*stateId*/) {}

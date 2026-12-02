@@ -10,10 +10,14 @@
 #include <basalt/server/runtime/scoreboard/Teams.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
+#include <basalt/server/runtime/world/MobEffects.hpp>
+#include <basalt/server/runtime/world/MobLocalDifficulty.hpp>
 #include <basalt/server/runtime/world/MobSpawnChecks.hpp>
+#include <basalt/server/runtime/world/SpawnPlaces.hpp>
 #include <basalt/wire/common/Mth.hpp>
 #include <basalt/wire/protocol/play/EntityPackets.hpp>
 
+#include <cmath>
 #include <limits>
 
 namespace basalt::server::runtime {
@@ -83,6 +87,28 @@ bool MobActionSystem::griefs(const ServerEntity& mob) {
     const world::LoadedWorld* world = worldOf(mob);
     return world != nullptr &&
            entity::mobOverrides::griefing(mob, world->gameRules().get(world::gameRules::kMobGriefing));
+}
+
+void MobActionSystem::selfEffect(ServerEntity& mob, std::string_view effect, std::int32_t durationTicks) {
+    if (world::LoadedWorld* world = worldOf(mob); world != nullptr) {
+        static_cast<void>(
+            addMobEffect(*world, watchersOf(*world), mob,
+                         world::ActiveEffect{.effect = wire::common::Identifier::vanilla(std::string{effect}),
+                                             .remainingTicks = durationTicks},
+                         -1));
+    }
+}
+
+float MobActionSystem::localDifficulty(const ServerEntity& mob) {
+    world::LoadedWorld* world = worldOf(mob);
+    if (world == nullptr) {
+        return 0.0F;
+    }
+    const server::world::Chunk* chunk = world->state().chunkIfLoaded(static_cast<std::int32_t>(std::floor(mob.x)) >> 4,
+                                                                     static_cast<std::int32_t>(std::floor(mob.z)) >> 4);
+    return world::mobLocalDifficulty::effectiveDifficulty(world->difficulty(), world->gameTime(),
+                                                          chunk == nullptr ? 0 : chunk->inhabitedTime(),
+                                                          world::spawnPlaces::moonBrightness(*world));
 }
 
 void MobActionSystem::changeBlock(ServerEntity& mob, const std::array<std::int32_t, 3>& at, std::int32_t stateId) {

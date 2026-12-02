@@ -150,7 +150,16 @@ CastSpellGoal::CastSpellGoal(Spell spell, std::int32_t castingTime, std::int32_t
     : spell_(spell), castingTime_(castingTime), interval_(interval) {}
 
 bool CastSpellGoal::canUse(MobContext& mob) {
-    return targetOf(mob).has_value() && mob.mob.spellType == 0 && mob.mob.tickCount >= nextCast_;
+    if (!targetOf(mob).has_value() || mob.mob.spellType != 0 || mob.mob.tickCount < nextCast_) {
+        return false;
+    }
+    if (spell_ == Spell::Mirror) {
+        return !mob.mob.effects.contains(wire::common::Identifier::vanilla("invisibility"));
+    }
+    // parity: `IllusionerBlindnessSpellGoal`, once for each target and only where it is harder than normal.
+    constexpr float kHarderThan = 2.0F;
+    return spell_ != Spell::Blindness ||
+           (mob.mob.targetId != blinded_ && mob.actions.localDifficulty(mob.mob) > kHarderThan);
 }
 
 bool CastSpellGoal::canContinueToUse(MobContext& mob) { return targetOf(mob).has_value() && casting_ < castingTime_; }
@@ -159,6 +168,9 @@ void CastSpellGoal::start(MobContext& mob) {
     casting_ = 0;
     // parity: `SpellcasterUseSpellGoal.nextAttackTickCount`, counted from the start of the spell.
     nextCast_ = mob.mob.tickCount + interval_;
+    if (spell_ == Spell::Blindness) {
+        blinded_ = mob.mob.targetId;
+    }
     mob.actions.setCasting(mob.mob, true);
 }
 
@@ -168,6 +180,7 @@ void CastSpellGoal::tick(MobContext& mob) {
     /// parity: `EvokerSummonSpellGoal`.
     constexpr std::int32_t kVexCount = 3;
     constexpr std::int32_t kBlindnessTicks = 400;
+    constexpr std::int32_t kMirrorTicks = 1200;
 
     const std::optional<TargetView> target = targetOf(mob);
     if (!target.has_value()) {
@@ -185,6 +198,9 @@ void CastSpellGoal::tick(MobContext& mob) {
         break;
     case Spell::SummonVexes:
         mob.actions.summonVexes(mob.mob, kVexCount);
+        break;
+    case Spell::Mirror:
+        mob.actions.selfEffect(mob.mob, "invisibility", kMirrorTicks);
         break;
     case Spell::Blindness:
         if (target->playerId.has_value()) {

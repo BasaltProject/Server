@@ -69,6 +69,7 @@ constexpr std::int32_t kFangCast = 40;
 constexpr std::int32_t kFangCooldown = 100;
 constexpr std::int32_t kBlindCast = 20;
 constexpr std::int32_t kBlindCooldown = 180;
+constexpr std::int32_t kMirrorCooldown = 340;
 
 /// parity: `SnowGolem.registerGoals`, a snowball every second within ten blocks.
 constexpr std::int32_t kSnowballInterval = 20;
@@ -685,9 +686,10 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
         add<FloatGoal>(selector, 0);
         add<AvoidEntityGoal>(selector, 3, Names{"creaking"}, 8.0, 1.0, 1.2);
         add<CastingSpellGoal>(selector, 1);
-        add<CastSpellGoal>(selector, 4, CastSpellGoal::Spell::Blindness, kBlindCast, kBlindCooldown);
+        add<CastSpellGoal>(selector, 4, CastSpellGoal::Spell::Mirror, kBlindCast, kMirrorCooldown);
+        add<CastSpellGoal>(selector, 5, CastSpellGoal::Spell::Blindness, kBlindCast, kBlindCooldown);
         // parity: `RangedBowAttackGoal(this, 0.5, 20, 15.0F)`.
-        add<BowAttackGoal>(selector, 5, 0.5, kBowRange, kIllusionerBowInterval);
+        add<BowAttackGoal>(selector, 6, 0.5, kBowRange, kIllusionerBowInterval);
         add<RandomStrollGoal>(selector, 8, 0.6);
         add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);
         add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability, LookAtPlayerGoal::Mobs{});

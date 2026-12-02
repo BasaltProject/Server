@@ -69,7 +69,7 @@ public:
 /// parity: `SpellcasterIllager`.
 class CastSpellGoal final : public Goal {
 public:
-    enum class Spell : std::uint8_t { Fangs, SummonVexes, Blindness };
+    enum class Spell : std::uint8_t { Fangs, SummonVexes, Blindness, Mirror };
 
     CastSpellGoal(Spell spell, std::int32_t castingTime, std::int32_t interval);
 
@@ -94,6 +94,7 @@ private:
     std::int32_t interval_;
     std::int32_t casting_ = 0;
     std::int32_t nextCast_ = 0;
+    std::optional<std::int32_t> blinded_;
 };
 
 /// parity: `Evoker.EvokerWololoSpellGoal`.
