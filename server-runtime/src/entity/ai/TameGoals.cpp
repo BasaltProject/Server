@@ -1,7 +1,11 @@
+#include <basalt/server/registry/BlockStateDefinitions.hpp>
+#include <basalt/server/runtime/entity/EntityCollision.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
+#include <basalt/server/runtime/entity/WalkNodeEvaluator.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/TameGoals.hpp>
 
+#include <cmath>
 #include <utility>
 
 namespace basalt::server::runtime::entity::ai {
@@ -24,17 +28,94 @@ const PlayerView* ownerOf(const MobContext& mob) {
     return nullptr;
 }
 
-bool SitWhenOrderedToGoal::canUse(MobContext& mob) { return mob.mob.sitting; }
+bool SitWhenOrderedToGoal::canUse(MobContext& mob) {
+    if ((!mob.mob.sitting && !mob.mob.owner.has_value()) || !mob.mob.onGround || inWater(mob.world, mob.mob)) {
+        return false;
+    }
+    // parity: a pet whose owner is nowhere sits whether it was told to or not.
+    return (mob.mob.owner.has_value() && ownerOf(mob) == nullptr) || mob.mob.sitting;
+}
 
-bool SitWhenOrderedToGoal::canContinueToUse(MobContext& mob) { return mob.mob.sitting; }
+bool SitWhenOrderedToGoal::canContinueToUse(MobContext& mob) { return canUse(mob); }
 
 void SitWhenOrderedToGoal::start(MobContext& mob) { navigation::stop(mob.mob); }
 
 FollowOwnerGoal::FollowOwnerGoal(double speedModifier, double startDistance, double stopDistance)
     : speedModifier_(speedModifier), startDistance_(startDistance), stopDistance_(stopDistance) {}
 
+namespace {
+
+/// parity: `TamableAnimal.unableToMoveToOwner`.
+[[nodiscard]] bool held(const MobContext& mob) {
+    return mob.mob.sitting || mob.mob.vehicleId.has_value() || mob.mob.leashHolderId.has_value();
+}
+
+/// parity: `TamableAnimal.teleportToAroundBlockPos`, ten tries two or three squares aside of the owner.
+void teleportBeside(MobContext& mob, const PlayerView& owner) {
+    constexpr std::int32_t kTries = 10;
+    for (std::int32_t attempt = 0; attempt < kTries; ++attempt) {
+        const std::int32_t dx = mob.random.nextInt(7) - 3;
+        const std::int32_t dz = mob.random.nextInt(7) - 3;
+        if (std::abs(dx) < 2 && std::abs(dz) < 2) {
+            continue;
+        }
+        const std::int32_t dy = mob.random.nextInt(3) - 1;
+        const walkNodes::Position at{static_cast<std::int32_t>(std::floor(owner.x)) + dx,
+                                     static_cast<std::int32_t>(std::floor(owner.y)) + dy,
+                                     static_cast<std::int32_t>(std::floor(owner.z)) + dz};
+        if (walkNodes::staticType(mob.world, at) != pathTypes::PathType::Walkable) {
+            continue;
+        }
+        const std::optional<std::int32_t> below = mob.world.blockState(at[0], at[1] - 1, at[2]);
+        const wire::common::Identifier* floor =
+            below.has_value() ? server::registry::blockStateDefinitions::blockOf(*below) : nullptr;
+        if (mob.mob.type().path() != "parrot" && floor != nullptr && floor->path().ends_with("_leaves")) {
+            continue;
+        }
+        const double x = at[0] + 0.5;
+        const double y = at[1];
+        const double z = at[2] + 0.5;
+        const double half = mob.mob.width() / 2.0;
+        if (entityCollision::collides(
+                [&mob](std::int32_t bx, std::int32_t by, std::int32_t bz) { return mob.world.blockState(bx, by, bz); },
+                Aabb{.minX = x - half,
+                     .minY = y,
+                     .minZ = z - half,
+                     .maxX = x + half,
+                     .maxY = y + mob.mob.height(),
+                     .maxZ = z + half}) ||
+            !mob.actions.mayTeleport(mob.mob, x, y, z, "follow_owner")) {
+            continue;
+        }
+        mob.mob.x = x;
+        mob.mob.y = y;
+        mob.mob.z = z;
+        navigation::stop(mob.mob);
+        mob.actions.teleported(mob.mob);
+        return;
+    }
+}
+
+/// parity: `TamableAnimal.shouldTryTeleportToOwner`, twelve blocks off.
+[[nodiscard]] bool farFrom(const MobContext& mob, const PlayerView& owner) {
+    constexpr double kTeleportSquared = 144.0;
+    return mob.distanceSquaredTo(owner.x, owner.y, owner.z) >= kTeleportSquared;
+}
+
+} // namespace
+
+void followFarOwner(MobContext& mob) {
+    const std::string_view path = mob.mob.type().path();
+    if ((path != "wolf" && path != "cat" && path != "parrot") || held(mob)) {
+        return;
+    }
+    if (const PlayerView* owner = ownerOf(mob); owner != nullptr && farFrom(mob, *owner)) {
+        teleportBeside(mob, *owner);
+    }
+}
+
 bool FollowOwnerGoal::canUse(MobContext& mob) {
-    if (mob.mob.sitting) {
+    if (held(mob)) {
         return false;
     }
     const PlayerView* owner = ownerOf(mob);
@@ -42,7 +123,7 @@ bool FollowOwnerGoal::canUse(MobContext& mob) {
 }
 
 bool FollowOwnerGoal::canContinueToUse(MobContext& mob) {
-    if (mob.mob.sitting) {
+    if (held(mob) || (repathCooldown_ > 0 && navigation::isDone(mob.mob))) {
         return false;
     }
     const PlayerView* owner = ownerOf(mob);
@@ -58,11 +139,18 @@ void FollowOwnerGoal::tick(MobContext& mob) {
     if (owner == nullptr) {
         return;
     }
-    lookControl::lookAt(mob.mob, owner->x, owner->y + kPlayerEye, owner->z, kLookSpeed);
+    const bool far = farFrom(mob, *owner);
+    if (!far) {
+        lookControl::lookAt(mob.mob, owner->x, owner->y + kPlayerEye, owner->z, kLookSpeed);
+    }
     if (--repathCooldown_ > 0) {
         return;
     }
     repathCooldown_ = adjustedTickDelay(10);
+    if (far) {
+        followFarOwner(mob);
+        return;
+    }
     static_cast<void>(navigation::moveTo(mob.world, mob.mob, owner->x, owner->y, owner->z, speedModifier_));
 }
 

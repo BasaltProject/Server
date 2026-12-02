@@ -24,6 +24,9 @@ public:
     void start(MobContext& mob) override;
 };
 
+/// parity: `TamableAnimal.tryToTeleportToOwner`, for a pet that is free to and twelve blocks behind.
+void followFarOwner(MobContext& mob);
+
 /// parity: `FollowOwnerGoal`.
 class FollowOwnerGoal final : public Goal {
 public:

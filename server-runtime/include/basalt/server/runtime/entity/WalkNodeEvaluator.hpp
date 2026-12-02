@@ -57,6 +57,10 @@ struct Path {
 [[nodiscard]] Path findPath(world::WorldState& world, const WalkMob& mob, std::span<const Position> targets,
                             float maxPathLength, std::int32_t reachRange, std::int32_t maxVisitedNodes);
 
+/// parity: `WalkNodeEvaluator.getPathTypeStatic`.
+[[nodiscard]] pathTypes::PathType staticType(const world::WorldState& world, const Position& at,
+                                             std::int32_t minY = -64);
+
 [[nodiscard]] double floorLevel(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z);
 
 } // namespace walkNodes

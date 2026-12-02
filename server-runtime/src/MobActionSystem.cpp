@@ -580,7 +580,9 @@ void MobActionSystem::teleported(ServerEntity& mob) {
     if (world == nullptr) {
         return;
     }
-    playSound(*world, mob, kSoundEndermanTeleport);
+    if (mob.type().path() == "enderman") {
+        playSound(*world, mob, kSoundEndermanTeleport);
+    }
     for (PlayerSession* player : watchersOf(*world)) {
         if (!player->connection().sendPlayPacket) {
             continue;

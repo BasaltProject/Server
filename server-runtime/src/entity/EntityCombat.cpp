@@ -348,6 +348,10 @@ Result hurt(ServerEntity& entity, float amount, std::optional<double> sourceX, s
         entity.panicTicks = std::max(entity.panicTicks, kPanicMemoryTicks);
     }
     entity.lastDamageCause = std::string{cause};
+    // parity: `Wolf.hurtServer` and `Parrot.hurtServer`, a hit ends the order to sit.
+    if (entity.type().path() == "wolf" || entity.type().path() == "parrot") {
+        entity.sitting = false;
+    }
     entity.damageMemoryTicks = kPanicMemoryTicks;
     entity.lastBlame = blamed;
     if (sourceX.has_value() && sourceZ.has_value()) {

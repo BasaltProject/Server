@@ -4,6 +4,7 @@
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
+#include <basalt/server/runtime/entity/ai/TameGoals.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 
 #include <algorithm>
@@ -82,6 +83,8 @@ bool PanicGoal::canUse(MobContext& mob) {
 bool PanicGoal::canContinueToUse(MobContext& mob) { return timed_ ? ticksLeft_ > 0 : !navigation::isDone(mob.mob); }
 
 void PanicGoal::tick(MobContext& mob) {
+    // parity: `TamableAnimalPanicGoal.tick`.
+    followFarOwner(mob);
     if (!timed_) {
         return;
     }

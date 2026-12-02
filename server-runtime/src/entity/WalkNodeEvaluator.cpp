@@ -108,7 +108,6 @@ private:
     }
 
     SearchNode* node(std::int32_t x, std::int32_t y, std::int32_t z);
-    [[nodiscard]] PathType pathTypeStatic(std::int32_t x, std::int32_t y, std::int32_t z) const;
     [[nodiscard]] PathType pathType(std::int32_t x, std::int32_t y, std::int32_t z) const;
     [[nodiscard]] PathType pathTypeOfMob(std::int32_t x, std::int32_t y, std::int32_t z) const;
     [[nodiscard]] PathType cachedPathType(std::int32_t x, std::int32_t y, std::int32_t z);
@@ -154,34 +153,6 @@ SearchNode* Search::node(std::int32_t x, std::int32_t y, std::int32_t z) {
     return found->second;
 }
 
-PathType Search::pathTypeStatic(std::int32_t x, std::int32_t y, std::int32_t z) const {
-    const PathType type = pathTypes::fromState(*world_, x, y, z);
-    if (type != PathType::Open || y < mob_->minY + 1) {
-        return type;
-    }
-    switch (pathTypes::fromState(*world_, x, y - 1, z)) {
-    case PathType::Open:
-    case PathType::Water:
-    case PathType::Lava:
-    case PathType::Walkable:
-        return PathType::Open;
-    case PathType::Fire:
-        return PathType::Fire;
-    case PathType::Damaging:
-        return PathType::Damaging;
-    case PathType::StickyHoney:
-        return PathType::StickyHoney;
-    case PathType::PowderSnow:
-        return PathType::OnTopOfPowderSnow;
-    case PathType::DamageCautious:
-        return PathType::DamageCautious;
-    case PathType::Trapdoor:
-        return PathType::OnTopOfTrapdoor;
-    default:
-        return pathTypes::checkNeighbours(*world_, x, y, z, PathType::Walkable);
-    }
-}
-
 PathType Search::pathType(std::int32_t x, std::int32_t y, std::int32_t z) const {
     // parity: `Creaking.HomeNodeEvaluator.getPathType`.
     if (mob_->home.has_value()) {
@@ -207,7 +178,7 @@ PathType Search::pathType(std::int32_t x, std::int32_t y, std::int32_t z) const 
         }
         return PathType::Water;
     }
-    return pathTypeStatic(x, y, z);
+    return staticType(*world_, {x, y, z}, mob_->minY);
 }
 
 PathType Search::pathTypeOfMob(std::int32_t x, std::int32_t y, std::int32_t z) const {
@@ -743,6 +714,35 @@ Path Search::run(std::span<const Position> targets, float maxPathLength, std::in
 }
 
 } // namespace
+
+pathTypes::PathType staticType(const world::WorldState& world, const Position& at, std::int32_t minY) {
+    const auto [x, y, z] = at;
+    const PathType type = pathTypes::fromState(world, x, y, z);
+    if (type != PathType::Open || y < minY + 1) {
+        return type;
+    }
+    switch (pathTypes::fromState(world, x, y - 1, z)) {
+    case PathType::Open:
+    case PathType::Water:
+    case PathType::Lava:
+    case PathType::Walkable:
+        return PathType::Open;
+    case PathType::Fire:
+        return PathType::Fire;
+    case PathType::Damaging:
+        return PathType::Damaging;
+    case PathType::StickyHoney:
+        return PathType::StickyHoney;
+    case PathType::PowderSnow:
+        return PathType::OnTopOfPowderSnow;
+    case PathType::DamageCautious:
+        return PathType::DamageCautious;
+    case PathType::Trapdoor:
+        return PathType::OnTopOfTrapdoor;
+    default:
+        return pathTypes::checkNeighbours(world, x, y, z, PathType::Walkable);
+    }
+}
 
 double floorLevel(const world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> below = world.blockState(x, y - 1, z);
