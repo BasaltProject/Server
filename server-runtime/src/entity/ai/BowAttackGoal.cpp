@@ -91,8 +91,11 @@ void BowAttackGoal::tick(MobContext& mob) {
             drawn_ = -1;
             // parity: `AbstractSkeleton.performRangedAttack` aims a third of the way up the target.
             mob.actions.shootArrow(mob.mob, target->x, target->y + (target->height / 3.0), target->z, 1.0F);
-            // parity: `AbstractSkeleton.reassessWeaponGoal`, twice as fast on hard.
-            attackTime_ = interval_.value_or(mob.actions.hardDifficulty(mob.mob) ? 20 : 40);
+            // parity: `AbstractSkeleton.reassessWeaponGoal`, twice as fast on hard; `Bogged` and `Parched` are slower.
+            const std::string_view path = mob.mob.type().path();
+            const bool slow = path == "bogged" || path == "parched";
+            const bool hard = mob.actions.hardDifficulty(mob.mob);
+            attackTime_ = interval_.value_or(slow ? (hard ? 50 : 70) : (hard ? 20 : 40));
         }
     } else if (--attackTime_ <= 0 && seeTime_ >= kForgetAim) {
         drawn_ = 0;

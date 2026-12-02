@@ -302,7 +302,9 @@ void FireballAttackGoal::tick(MobContext& mob) {
     if (!target.has_value()) {
         return;
     }
-    if (mob.distanceSquaredTo(target->x, target->y, target->z) < kRangeSquared) {
+    const bool sighted =
+        target->playerId.has_value() ? mob.canSee(*mob.playerById(*target->playerId)) : mob.canSee(*target->entity);
+    if (sighted && mob.distanceSquaredTo(target->x, target->y, target->z) < kRangeSquared) {
         lookControl::lookAt(mob.mob, target->x, target->y, target->z, kAttackLookSpeed);
         chargeTime_++;
         if (chargeTime_ == kChargeTicks) {

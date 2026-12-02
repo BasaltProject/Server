@@ -33,8 +33,8 @@ constexpr double kEyeShare = 0.85;
 /// parity: `HurtByTargetGoal.start` sets `unseenMemoryTicks` to three hundred.
 constexpr std::int32_t kHurtByUnseenMemory = 300;
 
-/// parity: `getLightLevelDependentMagicValue() >= 0.5`, which is light eight and up.
-constexpr std::int32_t kDarkness = 8;
+/// parity: `getLightLevelDependentMagicValue() >= 0.5`, which is light twelve and up.
+constexpr std::int32_t kDarkness = 12;
 
 [[nodiscard]] double followRange(const MobContext& mob) {
     return mob.mob.attributeWithModifiers("minecraft:follow_range");
@@ -124,6 +124,14 @@ bool NearestAttackablePlayerGoal::canUse(MobContext& mob) {
         return false;
     }
     found_ = nearestVisiblePlayer(mob, followRange(mob));
+    // parity: `Ghast`, `Slime` and `MagmaCube` hunt only a player within four blocks of their own height.
+    if (const std::string_view path = mob.mob.type().path();
+        found_.has_value() && (path == "ghast" || path == "slime" || path == "magma_cube")) {
+        const PlayerView* player = mob.playerById(*found_);
+        if (player == nullptr || std::abs(player->y - mob.mob.y) > 4.0) {
+            found_.reset();
+        }
+    }
     // parity: `Drowned.okTarget` as the selector of its player goal.
     if (found_.has_value() && mob.mob.type().path() == "drowned" && mob.skyDarken < 4) {
         const PlayerView* player = mob.playerById(*found_);
@@ -159,7 +167,7 @@ namespace {
 }
 
 [[nodiscard]] std::optional<std::int32_t> nearestOf(MobContext& mob, const std::set<std::string, std::less<>>& targets,
-                                                    const std::string& key, bool mustSee) {
+                                                    const std::string& key) {
     const double range = followRange(mob);
     std::optional<std::int32_t> best;
     double bestDistance = range * range;
@@ -172,7 +180,8 @@ namespace {
             continue;
         }
         const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
-        if (distance > bestDistance || !attackable(mob, *candidate, range) || (mustSee && !mob.canSee(*candidate))) {
+        // parity: `TargetingConditions.forCombat`, which asks for sight whatever the goal keeps afterwards.
+        if (distance > bestDistance || !attackable(mob, *candidate, range) || !mob.canSee(*candidate)) {
             continue;
         }
         bestDistance = distance;
@@ -190,7 +199,10 @@ bool NearestAttackableEntityGoal::canUse(MobContext& mob) {
     if (randomInterval_ > 0 && mob.random.nextInt(reducedTickDelay(randomInterval_)) != 0) {
         return false;
     }
-    found_ = nearestOf(mob, targets_, key_, mustSee());
+    if (mob.mob.type().path().ends_with("spider") && mob.lightLevel() >= kDarkness) {
+        return false;
+    }
+    found_ = nearestOf(mob, targets_, key_);
     return found_.has_value();
 }
 
@@ -217,7 +229,7 @@ bool HatchlingTargetGoal::canUse(MobContext& mob) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(turtle->x, turtle->y, turtle->z);
-        if (distance <= best && attackable(mob, *turtle, range) && (!mustSee() || mob.canSee(*turtle))) {
+        if (distance <= best && attackable(mob, *turtle, range) && mob.canSee(*turtle)) {
             best = distance;
             found_ = turtle->entityId();
         }
@@ -396,8 +408,13 @@ void HurtByTargetGoal::start(MobContext& mob) {
     // parity: `alertOthers`.
     const double within = followRange(mob);
     for (ServerEntity* other : mob.entities) {
-        if (other == &mob.mob || other->removed || other->dying || other->type() != mob.mob.type() ||
-            other->targetId.has_value() || ignoreAlert_.contains(other->type().path()) || (cub && other->age < 0)) {
+        // parity: `getEntitiesOfClass`, which for a zombie takes in its subclasses.
+        const bool kin =
+            other->type() == mob.mob.type() || (mob.mob.type().path() == "zombie" &&
+                                                (other->type().path() == "husk" || other->type().path() == "drowned" ||
+                                                 other->type().path() == "zombie_villager"));
+        if (other == &mob.mob || other->removed || other->dying || !kin || other->targetId.has_value() ||
+            ignoreAlert_.contains(other->type().path()) || (cub && other->age < 0)) {
             continue;
         }
         if (other->x + (other->width() / 2.0) < mob.mob.x - within ||

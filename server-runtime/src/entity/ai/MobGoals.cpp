@@ -484,7 +484,9 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
             addRaiderGoals(selector);
         }
         add<FloatGoal>(selector, 0);
-        add<MeleeAttackGoal>(selector, path == "vindicator" ? 5 : 4, 1.0, path == "ravager");
+        // parity: `AbstractSkeleton.meleeGoal` runs at 1.2.
+        add<MeleeAttackGoal>(selector, path == "vindicator" ? 5 : 4, path == "wither_skeleton" ? 1.2 : 1.0,
+                             path == "ravager");
         if (path == "vindicator") {
             // parity: `Vindicator.registerGoals`.
             add<AvoidEntityGoal>(selector, 1, Names{"creaking"}, 8.0, 1.0, 1.2);
@@ -515,8 +517,13 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
             return true;
         }
         add<NearestAttackablePlayerGoal>(selector, 2);
-        add<NearestAttackableEntityGoal>(selector, 3, Names{"iron_golem", "villager", "wandering_trader"});
-        if (path == "wither_skeleton") {
+        if (path != "wither_skeleton") {
+            add<NearestAttackableEntityGoal>(selector, 3, Names{"iron_golem", "villager", "wandering_trader"});
+        } else {
+            add<RestrictSunGoal>(selector, 2);
+            add<FleeSunGoal>(selector, 3, 1.0);
+            add<AvoidEntityGoal>(selector, 3, Names{"wolf"}, 6.0, 1.0, 1.2);
+            add<NearestAttackableEntityGoal>(selector, 3, Names{"iron_golem"});
             add<NearestAttackableEntityGoal>(selector, 3, Names{"piglin", "piglin_brute"});
             add<HatchlingTargetGoal>(selector, 3, true);
         }
@@ -628,7 +635,7 @@ bool buildMonster(GoalSelector& selector, std::string_view path) {
             return true;
         }
         add<NearestAttackablePlayerGoal>(selector, 1);
-        add<HurtByTargetGoal>(selector, 3);
+        add<NearestAttackableEntityGoal>(selector, 3, Names{"iron_golem"});
         return true;
     }
     return false;
