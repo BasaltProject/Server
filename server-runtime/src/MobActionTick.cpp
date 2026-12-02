@@ -945,7 +945,25 @@ std::vector<server::world::loot::ItemStack> MobActionSystem::deathLootOf(world::
     random::RandomSource& random =
         table->randomSequence.has_value() ? world.randomSequences().of(*table->randomSequence) : scratch;
     const server::world::loot::LootContext context = deathLootContext(world, entity);
-    return table->generate(random, context.luck, std::nullopt, context);
+    std::vector<server::world::loot::ItemStack> drops = table->generate(random, context.luck, std::nullopt, context);
+    // parity: `Enderman.dropCustomDeathLoot`, the carried block as a silk touch diamond axe would take it.
+    if (!entity.carriedBlock.has_value()) {
+        return drops;
+    }
+    const wire::common::Identifier* block = server::registry::blockStateDefinitions::blockOf(*entity.carriedBlock);
+    const server::world::loot::LootTable* carried = block != nullptr ? lootTables_->forBlock(*block) : nullptr;
+    if (carried == nullptr) {
+        return drops;
+    }
+    server::world::loot::LootContext broken{
+        .blockState = server::registry::blockStateDefinitions::propertiesOf(*entity.carriedBlock),
+        .block = *block,
+        .hasEntity = true};
+    broken.tool = wire::common::Identifier::vanilla("diamond_axe");
+    broken.toolEnchantments.emplace("minecraft:silk_touch", 1);
+    lootTables_->prepareAt(broken, world, entity.x, entity.y, entity.z);
+    std::ranges::move(carried->generate(scratch, 0.0F, std::nullopt, broken), std::back_inserter(drops));
+    return drops;
 }
 
 void MobActionSystem::spawnLoot(world::LoadedWorld& world, const ServerEntity& entity,
