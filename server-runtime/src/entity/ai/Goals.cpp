@@ -188,10 +188,41 @@ bool TemptGoal::canContinueToUse(MobContext& mob) {
     const auto tempting = [this, &mob](const wire::common::Identifier& item) {
         return temptedBy(items_, mob.mob, item);
     };
-    if (holder == nullptr || !holder->holding(tempting)) {
+    if (holder == nullptr || !holder->holding(tempting) || scared(mob, *holder)) {
         return false;
     }
     return mob.distanceSquaredTo(holder->x, holder->y, holder->z) <= kTemptRange * kTemptRange;
+}
+
+bool TemptGoal::scared(MobContext& mob, const PlayerView& player) {
+    const std::string_view path = mob.mob.type().path();
+    const bool trusting = mob.mob.sourceNbt.has_value() && mob.mob.sourceNbt->getBoolean("Trusting");
+    if ((path != "cat" && (path != "ocelot" || trusting)) || trusted_ == player.entityId) {
+        return false;
+    }
+    constexpr double kCloseSquared = 36.0;
+    constexpr double kStillSquared = 0.01;
+    constexpr float kStillTurn = 5.0F;
+    if (mob.distanceSquaredTo(player.x, player.y, player.z) < kCloseSquared) {
+        const double dx = player.x - seenAt_[0];
+        const double dy = player.y - seenAt_[1];
+        const double dz = player.z - seenAt_[2];
+        if ((dx * dx) + (dy * dy) + (dz * dz) > kStillSquared || std::abs(player.pitch - seenFacing_[0]) > kStillTurn ||
+            std::abs(player.yaw - seenFacing_[1]) > kStillTurn) {
+            return true;
+        }
+    } else {
+        seenAt_ = {player.x, player.y, player.z};
+    }
+    seenFacing_ = {player.pitch, player.yaw};
+    return false;
+}
+
+void TemptGoal::start(MobContext& mob) {
+    if (const PlayerView* holder = player_.has_value() ? mob.playerById(*player_) : nullptr; holder != nullptr) {
+        seenAt_ = {holder->x, holder->y, holder->z};
+        seenFacing_ = {holder->pitch, holder->yaw};
+    }
 }
 
 void TemptGoal::stop(MobContext& mob) {
@@ -207,6 +238,14 @@ void TemptGoal::tick(MobContext& mob) {
         return;
     }
     lookControl::lookAt(mob.mob, holder->x, holder->y + kPlayerEye, holder->z, 40.0F);
+    // parity: `Cat.CatTemptGoal.tick`, now and then one player it no longer startles at.
+    if (mob.mob.type().path() == "cat") {
+        if (!trusted_.has_value() && mob.random.nextInt(reducedTickDelay(600)) == 0) {
+            trusted_ = player_;
+        } else if (mob.random.nextInt(reducedTickDelay(500)) == 0) {
+            trusted_.reset();
+        }
+    }
     if (mob.distanceSquaredTo(holder->x, holder->y, holder->z) < stopDistance_ * stopDistance_) {
         navigation::stop(mob.mob);
     } else {

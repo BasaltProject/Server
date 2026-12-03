@@ -196,16 +196,24 @@ public:
 
     [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
 
+    void start(MobContext& mob) override;
+
     void stop(MobContext& mob) override;
 
     void tick(MobContext& mob) override;
 
 private:
+    /// parity: `canScare`, the cats' own: a player close by who moves or looks about puts them off.
+    [[nodiscard]] bool scared(MobContext& mob, const PlayerView& player);
+
     double speedModifier_;
     std::set<std::string, std::less<>> items_;
     double stopDistance_;
     std::optional<std::int32_t> player_;
     std::int32_t calmDown_ = 0;
+    std::array<double, 3> seenAt_{};
+    std::array<float, 2> seenFacing_{};
+    std::optional<std::int32_t> trusted_;
 };
 
 /// parity: `BreedGoal`.
