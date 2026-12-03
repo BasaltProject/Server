@@ -53,6 +53,47 @@ void copyString(ServerEntity& baby, const ServerEntity& from, std::string_view k
     return entity.sourceNbt.has_value() ? entity.sourceNbt->getInt(key) : 0;
 }
 
+[[nodiscard]] std::string gene(const ServerEntity& panda, std::string_view key) {
+    const std::string_view named = panda.sourceNbt.has_value() ? panda.sourceNbt->getString(key) : "";
+    return std::string{named.empty() ? "normal" : named};
+}
+
+/// parity: `Panda.Gene.getRandom`, sixteen equal draws.
+[[nodiscard]] std::string wildGene(random::RandomSource& random) {
+    constexpr std::array<std::string_view, 16> kDraws{"lazy",   "worried", "playful", "normal", "aggressive", "weak",
+                                                      "weak",   "weak",    "weak",    "brown",  "brown",      "normal",
+                                                      "normal", "normal",  "normal",  "normal"};
+    return std::string{kDraws[static_cast<std::size_t>(random.nextInt(static_cast<std::int32_t>(kDraws.size())))]};
+}
+
+/// parity: `Panda.setGeneFromParents` and `setAttributes`.
+void pandaGenes(ServerEntity& baby, const ServerEntity& parent, const ServerEntity& partner,
+                random::RandomSource& random) {
+    constexpr std::int32_t kMutationOdds = 32;
+    const auto oneOf = [&random](const ServerEntity& panda) {
+        return gene(panda, random.nextBoolean() ? "MainGene" : "HiddenGene");
+    };
+    const bool first = random.nextBoolean();
+    std::string main = oneOf(first ? parent : partner);
+    std::string hidden = oneOf(first ? partner : parent);
+    if (random.nextInt(kMutationOdds) == 0) {
+        main = wildGene(random);
+    }
+    if (random.nextInt(kMutationOdds) == 0) {
+        hidden = wildGene(random);
+    }
+    dataOf(baby).putString("MainGene", main);
+    dataOf(baby).putString("HiddenGene", hidden);
+    const bool recessive = main == "brown" || main == "weak";
+    const std::string_view shown = recessive && main != hidden ? std::string_view{"normal"} : std::string_view{main};
+    if (shown == "weak") {
+        baby.attributeValues["minecraft:max_health"] = 10.0;
+        baby.health = 10.0;
+    } else if (shown == "lazy") {
+        baby.attributeValues["minecraft:movement_speed"] = static_cast<double>(0.07F);
+    }
+}
+
 } // namespace
 
 void inherit(ServerEntity& baby, const ServerEntity& parent, const ServerEntity& partner,
@@ -94,6 +135,8 @@ void inherit(ServerEntity& baby, const ServerEntity& parent, const ServerEntity&
         const std::int32_t variant = random.nextInt(kRareOdds) == 0 ? kBlue : number(either(), "Variant");
         dataOf(baby).putInt("Variant", variant);
         baby.persistent = true;
+    } else if (path == "panda") {
+        pandaGenes(baby, parent, partner, random);
     } else if (path == "goat") {
         // parity: screaming after either parent or one time in fifty.
         constexpr double kScreamingChance = 0.02;
