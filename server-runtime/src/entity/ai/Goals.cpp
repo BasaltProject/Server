@@ -339,7 +339,10 @@ bool AvoidEntityGoal::canUse(MobContext& mob) {
                 return avoided_.contains(candidate.type().path());
             });
         for (ServerEntity* candidate : *avoidable) {
-            if (candidate == nullptr || candidate->removed || !withinHeight(mob, candidate->y, candidate->height())) {
+            // parity: `Fox.registerGoals` runs from wild wolves only.
+            if (candidate == nullptr || candidate->removed || !withinHeight(mob, candidate->y, candidate->height()) ||
+                (candidate->owner.has_value() && candidate->type().path() == "wolf" &&
+                 mob.mob.type().path() == "fox")) {
                 continue;
             }
             const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);

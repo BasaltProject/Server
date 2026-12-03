@@ -1,3 +1,5 @@
+#include "GoalRegistration.hpp"
+
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/CopperGolem.hpp>
 #include <basalt/server/runtime/entity/FoxTrust.hpp>
@@ -48,6 +50,29 @@ void setFlags(MobContext& mob, std::uint8_t bits, bool on) {
 /// parity: `FoxAlertableEntitiesSelector`, where a trusted player disturbs nobody.
 [[nodiscard]] bool alerts(const MobContext& mob, const PlayerView& player) {
     return player.targetable && !player.sneaking && !foxTrust::trusts(mob.mob, player.uuid);
+}
+
+/// parity: `FoxBehaviorGoal.alertable`, anything within twelve blocks and six up or down that the selector takes.
+[[nodiscard]] bool alertable(const MobContext& mob) {
+    constexpr double kAlert = 12.0 * 12.0;
+    constexpr double kHeight = 6.0;
+    if (std::ranges::any_of(mob.players, [&mob](const PlayerView& player) {
+            return alerts(mob, player) && mob.distanceSquaredTo(player.x, player.y, player.z) <= kAlert;
+        })) {
+        return true;
+    }
+    return std::ranges::any_of(mob.entities, [&mob](const ServerEntity* other) {
+        if (other == nullptr || other == &mob.mob || other->removed || other->dying || !other->livingType() ||
+            std::abs(other->y - mob.mob.y) > kHeight + mob.mob.height() ||
+            mob.distanceSquaredTo(other->x, other->y, other->z) > kAlert) {
+            return false;
+        }
+        const std::string_view path = other->type().path();
+        if (path == "chicken" || path == "rabbit" || monsterNames().contains(path)) {
+            return true;
+        }
+        return path != "fox" && path != "armor_stand" && !other->owner.has_value() && !other->sleeping;
+    });
 }
 
 } // namespace
@@ -136,7 +161,6 @@ void FoxPounceGoal::tick(MobContext& mob) {
 
 bool FoxSleepGoal::canSleep(MobContext& mob) {
     constexpr std::int32_t kWait = 140;
-    constexpr double kAlert = 12.0 * 12.0;
     if (countdown_ < 0) {
         countdown_ = mob.random.nextInt(reducedTickDelay(kWait));
     }
@@ -154,12 +178,7 @@ bool FoxSleepGoal::canSleep(MobContext& mob) {
                                 blockOf(mob.mob.y + mob.mob.height())) {
         return false;
     }
-    for (const PlayerView& player : mob.players) {
-        if (alerts(mob, player) && mob.distanceSquaredTo(player.x, player.y, player.z) <= kAlert) {
-            return false;
-        }
-    }
-    return true;
+    return !alertable(mob);
 }
 
 bool FoxSleepGoal::canUse(MobContext& mob) { return canSleep(mob); }
@@ -277,14 +296,11 @@ void FoxSearchItemsGoal::tick(MobContext& mob) {
 }
 
 bool FoxPerchGoal::canUse(MobContext& mob) {
-    constexpr double kAlert = 12.0 * 12.0;
     if (recentlyHurt(mob.mob) || mob.random.nextFloat() >= 0.02F || mob.mob.sleeping || mob.mob.targetId.has_value() ||
         !navigation::isDone(mob.mob) || (mob.mob.foxFlags & (foxFlags::kCrouching | foxFlags::kPouncing)) != 0) {
         return false;
     }
-    return std::ranges::none_of(mob.players, [&mob](const PlayerView& player) {
-        return alerts(mob, player) && mob.distanceSquaredTo(player.x, player.y, player.z) <= kAlert;
-    });
+    return !alertable(mob);
 }
 
 void FoxPerchGoal::nextLook(MobContext& mob) {

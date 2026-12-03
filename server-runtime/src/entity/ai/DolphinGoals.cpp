@@ -238,7 +238,15 @@ DolphinSwimWithPlayerGoal::DolphinSwimWithPlayerGoal(double speedModifier) : spe
 
 bool DolphinSwimWithPlayerGoal::canUse(MobContext& mob) {
     // parity: `forNonCombat().range(10)`, the nearest player whatever it is doing.
-    const PlayerView* nearest = mob.nearestPlayer(10.0);
+    const PlayerView* nearest = nullptr;
+    double best = 10.0 * 10.0;
+    for (const PlayerView& player : mob.players) {
+        const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
+        if (!player.spectator && distance <= best) {
+            best = distance;
+            nearest = &player;
+        }
+    }
     player_ = nearest != nullptr ? std::optional{nearest->entityId} : std::nullopt;
     return nearest != nullptr && nearest->swimming && mob.mob.targetId != nearest->entityId;
 }

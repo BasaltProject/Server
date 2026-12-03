@@ -453,8 +453,10 @@ void BatFlightGoal::tick(MobContext& mob) {
             if (mob.random.nextInt(200) == 0) {
                 bat.headYaw = static_cast<float>(mob.random.nextInt(360));
             }
-            // parity: `BAT_RESTING_TARGETING`, anybody within four blocks wakes it.
-            if (mob.nearestPlayer(4.0) != nullptr) {
+            // parity: `BAT_RESTING_TARGETING`, any non-spectator within four blocks wakes it.
+            if (std::ranges::any_of(mob.players, [&mob](const PlayerView& player) {
+                    return !player.spectator && mob.distanceSquaredTo(player.x, player.y, player.z) <= 16.0;
+                })) {
                 bat.flight.resting = false;
                 mob.actions.poseChanged(bat);
                 mob.actions.mobSound(bat, "entity.bat.takeoff");
