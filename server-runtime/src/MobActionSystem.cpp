@@ -269,14 +269,6 @@ void MobActionSystem::hurtPlayer(ServerEntity& mob, std::int32_t playerId, float
             player->connection().pushBack(push->x, push->y, push->z, mob.yaw);
         }
     }
-    // parity: `OwnerHurtByTargetGoal`: a pet goes for whatever hit the person it follows.
-    for (ServerEntity* pet : world->state().entities()) {
-        const std::string victim = player->uuid().toString();
-        if ((pet->owner.has_value() && *pet->owner == victim) ||
-            (pet->type().path() == "fox" && entity::foxTrust::trusts(*pet, victim))) {
-            pet->ownerHurtBy = mob.entityId();
-        }
-    }
 }
 
 void MobActionSystem::hurtMob(ServerEntity& mob, ServerEntity& target, float damage) {

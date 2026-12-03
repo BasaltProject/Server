@@ -11,6 +11,7 @@
 #include <basalt/server/runtime/command/CommandDispatcher.hpp>
 #include <basalt/server/runtime/config/GameplayRules.hpp>
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
+#include <basalt/server/runtime/entity/FoxTrust.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/player/Combat.hpp>
@@ -360,6 +361,19 @@ void CombatHandler::hurt(const float amount, const std::string_view deathMessage
         return;
     }
     player::hurtPlayer(*session, amount, deathMessageId, damageType, source, damageContext());
+    if (source.has_value()) {
+        // parity: `LivingEntity.getLastHurtByMob`, which a shot or a command sets as much as a bite.
+        const std::int32_t attacker = source->ownerId.value_or(source->entityId);
+        if (world::LoadedWorld* world = owner_->currentWorld(); world != nullptr && attacker != session->entityId()) {
+            const std::string owner = session->uuid().toString();
+            for (entity::ServerEntity* pet : world->state().entities()) {
+                if ((pet->owner.has_value() && *pet->owner == owner) ||
+                    (pet->type().path() == "fox" && entity::foxTrust::trusts(*pet, owner))) {
+                    pet->ownerHurtBy = attacker;
+                }
+            }
+        }
+    }
 }
 
 void CombatHandler::heal(const float amount, const std::string_view cause) {
