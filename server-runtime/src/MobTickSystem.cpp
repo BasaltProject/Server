@@ -250,6 +250,10 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
                                                                        : level == "easy"   ? 1
                                                                        : level == "hard"   ? 3
                                                                                            : 2);
+    // parity: `Creeper.tick`, the fuse running back down.
+    if (entity.swellDirection < 0 && entity.swell > 0) {
+        entity.swell--;
+    }
     if (entity.damageMemoryTicks > 0) {
         entity.damageMemoryTicks--;
     }

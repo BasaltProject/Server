@@ -492,6 +492,8 @@ public:
     bool dangerousSkull = false;
 
     std::int32_t swell = 0;
+    /// parity: `Creeper.getSwellDir`.
+    std::int32_t swellDirection = -1;
 
     std::int32_t tickCount = 0;
     std::int32_t ambientSoundTime = 0;

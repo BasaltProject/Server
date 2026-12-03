@@ -205,11 +205,42 @@ void BegGoal::tick(MobContext& mob) {
     begTime_--;
 }
 
-bool OwnerHurtByTargetGoal::canUse(MobContext& mob) {
-    return mob.mob.owner.has_value() && !mob.mob.sitting && mob.mob.ownerHurtBy.has_value();
+namespace {
+
+/// parity: `Wolf.wantsToAttack`; every other pet takes on anything.
+[[nodiscard]] bool wantsToAttack(const MobContext& mob, std::int32_t targetId) {
+    if (mob.mob.type().path() != "wolf") {
+        return true;
+    }
+    const ServerEntity* target = mob.entityById(targetId);
+    if (target == nullptr) {
+        return true;
+    }
+    const std::string_view path = target->type().path();
+    if (path == "creeper" || path == "ghast" || path == "armor_stand") {
+        return false;
+    }
+    if (path == "wolf") {
+        return !target->owner.has_value() || target->owner != mob.mob.owner;
+    }
+    return !target->tamedHorse && !target->owner.has_value();
 }
 
-bool OwnerHurtByTargetGoal::canContinueToUse(MobContext& mob) { return targetOf(mob).has_value(); }
+/// parity: `TargetGoal.canContinueToUse`, let go past the follow range.
+[[nodiscard]] bool withinFollowRange(const MobContext& mob) {
+    const std::optional<TargetView> target = targetOf(mob);
+    const double range = mob.mob.attributeWithModifiers("minecraft:follow_range");
+    return target.has_value() && mob.distanceSquaredTo(target->x, target->y, target->z) <= range * range;
+}
+
+} // namespace
+
+bool OwnerHurtByTargetGoal::canUse(MobContext& mob) {
+    return mob.mob.owner.has_value() && !mob.mob.sitting && mob.mob.ownerHurtBy.has_value() &&
+           wantsToAttack(mob, *mob.mob.ownerHurtBy);
+}
+
+bool OwnerHurtByTargetGoal::canContinueToUse(MobContext& mob) { return withinFollowRange(mob); }
 
 void OwnerHurtByTargetGoal::start(MobContext& mob) {
     mob.mob.targetId = mob.mob.ownerHurtBy;
@@ -219,10 +250,11 @@ void OwnerHurtByTargetGoal::start(MobContext& mob) {
 void OwnerHurtByTargetGoal::stop(MobContext& mob) { mob.mob.targetId.reset(); }
 
 bool OwnerHurtTargetGoal::canUse(MobContext& mob) {
-    return mob.mob.owner.has_value() && !mob.mob.sitting && mob.mob.ownerHurt.has_value();
+    return mob.mob.owner.has_value() && !mob.mob.sitting && mob.mob.ownerHurt.has_value() &&
+           wantsToAttack(mob, *mob.mob.ownerHurt);
 }
 
-bool OwnerHurtTargetGoal::canContinueToUse(MobContext& mob) { return targetOf(mob).has_value(); }
+bool OwnerHurtTargetGoal::canContinueToUse(MobContext& mob) { return withinFollowRange(mob); }
 
 void OwnerHurtTargetGoal::start(MobContext& mob) {
     mob.mob.targetId = mob.mob.ownerHurt;

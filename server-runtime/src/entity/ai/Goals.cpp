@@ -418,7 +418,7 @@ namespace {
 
 bool SwellGoal::canUse(MobContext& mob) {
     constexpr double kSwellRange = 9.0;
-    if (mob.mob.swell > 0 || ignited(mob.mob)) {
+    if (mob.mob.swellDirection > 0 || ignited(mob.mob)) {
         return true;
     }
     const std::optional<TargetView> target = targetOf(mob);
@@ -436,12 +436,15 @@ void SwellGoal::tick(MobContext& mob) {
     const bool lost =
         !target.has_value() || mob.distanceSquaredTo(target->x, target->y, target->z) > kStopRange ||
         !(target->playerId.has_value() ? mob.canSee(*mob.playerById(*target->playerId)) : mob.canSee(*target->entity));
-    const std::int32_t direction = !ignited(mob.mob) && lost ? -1 : 1;
-    if (direction > 0 && mob.mob.swell == 0) {
+    mob.mob.swellDirection = !ignited(mob.mob) && lost ? -1 : 1;
+    // A fuse dying down is counted by the mob's own tick, whether this goal still runs or not.
+    if (mob.mob.swellDirection < 0) {
+        return;
+    }
+    if (mob.mob.swell == 0) {
         mob.actions.primeCreeper(mob.mob);
     }
-    mob.mob.swell = std::max(0, mob.mob.swell + direction);
-    if (mob.mob.swell < kMaxSwell) {
+    if (++mob.mob.swell < kMaxSwell) {
         return;
     }
     mob.mob.swell = kMaxSwell;
