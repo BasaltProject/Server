@@ -87,7 +87,7 @@ void BowAttackGoal::tick(MobContext& mob) {
     if (drawn_ >= 0) {
         if (!sighted && seeTime_ < kForgetAim) {
             drawn_ = -1;
-        } else if (sighted && ++drawn_ >= kDrawTicks) {
+        } else if (++drawn_ >= kDrawTicks && sighted) {
             drawn_ = -1;
             // parity: `AbstractSkeleton.performRangedAttack` aims a third of the way up the target.
             mob.actions.shootArrow(mob.mob, target->x, target->y + (target->height / 3.0), target->z, 1.0F);

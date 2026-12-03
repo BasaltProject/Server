@@ -28,10 +28,13 @@ bool CrossbowAttackGoal::canUse(MobContext& mob) {
 bool CrossbowAttackGoal::canContinueToUse(MobContext& mob) { return canUse(mob); }
 
 void CrossbowAttackGoal::stop(MobContext& mob) {
+    state_ = State::Uncharged;
     charge_ = 0;
+    attackDelay_ = 0;
     seeTime_ = 0;
     mob.actions.setCharging(mob.mob, false);
     navigation::stop(mob.mob);
+    mob.mob.targetId.reset();
 }
 
 void CrossbowAttackGoal::tick(MobContext& mob) {
@@ -46,29 +49,54 @@ void CrossbowAttackGoal::tick(MobContext& mob) {
     if (!target.has_value()) {
         return;
     }
-    const double distanceSquared = mob.distanceSquaredTo(target->x, target->y, target->z);
-    seeTime_++;
-    lookControl::lookAt(mob.mob, target->x, target->y + (target->height * kEyeShare), target->z, kLookSpeed);
-    const bool needsToMove = distanceSquared > attackRadius_ * attackRadius_ || seeTime_ < kSeeTime;
-    if (needsToMove && attackDelay_ == 0) {
-        static_cast<void>(navigation::moveTo(mob.world, mob.mob, target->x, target->y, target->z, speedModifier_));
+    const bool sighted = sees(mob, *target);
+    if (sighted != (seeTime_ > 0)) {
+        seeTime_ = 0;
+    }
+    seeTime_ += sighted ? 1 : -1;
+    const bool needsToMove = (mob.distanceSquaredTo(target->x, target->y, target->z) > attackRadius_ * attackRadius_ ||
+                              seeTime_ < kSeeTime) &&
+                             attackDelay_ == 0;
+    if (needsToMove) {
+        if (--repathDelay_ <= 0) {
+            // parity: half speed with a bolt drawn or loaded, a new path every one to two seconds.
+            const double speed = state_ == State::Uncharged ? speedModifier_ : speedModifier_ * 0.5;
+            static_cast<void>(navigation::moveTo(mob.world, mob.mob, target->x, target->y, target->z, speed));
+            repathDelay_ = 20 + mob.random.nextInt(21);
+        }
     } else {
+        repathDelay_ = 0;
         navigation::stop(mob.mob);
     }
-    if (attackDelay_ > 0) {
-        attackDelay_--;
-        return;
+    lookControl::lookAt(mob.mob, target->x, target->y + (target->height * kEyeShare), target->z, kLookSpeed);
+    switch (state_) {
+    case State::Uncharged:
+        if (!needsToMove) {
+            state_ = State::Charging;
+            charge_ = 0;
+            mob.actions.setCharging(mob.mob, true);
+        }
+        break;
+    case State::Charging:
+        if (++charge_ >= kChargeTicks) {
+            state_ = State::Charged;
+            attackDelay_ = kMinDelay + mob.random.nextInt(kDelaySpread);
+            mob.actions.setCharging(mob.mob, false);
+        }
+        break;
+    case State::Charged:
+        if (--attackDelay_ == 0) {
+            state_ = State::Ready;
+        }
+        break;
+    case State::Ready:
+        if (sighted) {
+            mob.actions.shootArrow(mob.mob, target->x, target->y + (target->height * kAimShare), target->z,
+                                   kArrowPower);
+            state_ = State::Uncharged;
+        }
+        break;
     }
-    // parity: `CrossbowItem.getChargeDuration`, twenty-five ticks of winding.
-    charge_++;
-    mob.actions.setCharging(mob.mob, true);
-    if (charge_ < kChargeTicks) {
-        return;
-    }
-    charge_ = 0;
-    mob.actions.setCharging(mob.mob, false);
-    mob.actions.shootArrow(mob.mob, target->x, target->y + (target->height * kAimShare), target->z, kArrowPower);
-    attackDelay_ = kMinDelay + mob.random.nextInt(kDelaySpread);
 }
 
 bool ThrowPotionGoal::canUse(MobContext& mob) { return targetOf(mob).has_value(); }

@@ -25,8 +25,12 @@ public:
     void tick(MobContext& mob) override;
 
 private:
+    enum class State : std::uint8_t { Uncharged, Charging, Charged, Ready };
+
     double speedModifier_;
     double attackRadius_;
+    State state_ = State::Uncharged;
+    std::int32_t repathDelay_ = 0;
     std::int32_t charge_ = 0;
     std::int32_t attackDelay_ = 0;
     std::int32_t seeTime_ = 0;

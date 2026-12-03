@@ -17,18 +17,19 @@ constexpr double kFollowRange = 40.0;
     double bestDistance = kFollowRange * kFollowRange;
     for (const PlayerView& player : mob.players) {
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
-        if (player.targetable && distance <= bestDistance) {
+        if (player.targetable && distance <= bestDistance && mob.canSee(player)) {
             bestDistance = distance;
             best = player.entityId;
         }
     }
     for (const ServerEntity* candidate : mob.entities) {
         if (candidate == nullptr || candidate == &mob.mob || candidate->removed || candidate->dying ||
-            candidate->health <= 0.0 || !candidate->livingType() || witherBoss::isFriend(candidate->type().path())) {
+            candidate->health <= 0.0 || !candidate->livingType() || witherBoss::isFriend(candidate->type().path()) ||
+            candidate->type().path() == "armor_stand") {
             continue;
         }
         const double distance = mob.distanceSquaredTo(candidate->x, candidate->y, candidate->z);
-        if (distance <= bestDistance) {
+        if (distance <= bestDistance && mob.canSee(*candidate)) {
             bestDistance = distance;
             best = candidate->entityId();
         }
