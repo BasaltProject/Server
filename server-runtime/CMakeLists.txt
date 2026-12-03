@@ -631,6 +631,7 @@ basalt_module(server-runtime-core
         src/entity/Creakings.cpp
         src/world/StructureBlocks.cpp
         src/entity/HorseBreeding.cpp
+        src/entity/Offspring.cpp
         src/entity/BoatPhysics.cpp
         src/world/Anvils.cpp
         src/world/Beacons.cpp

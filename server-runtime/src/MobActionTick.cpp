@@ -21,7 +21,6 @@
 #include <basalt/server/runtime/entity/FoxTrust.hpp>
 #include <basalt/server/runtime/entity/Frogs.hpp>
 #include <basalt/server/runtime/entity/GeneratedEntityPresentation.hpp>
-#include <basalt/server/runtime/entity/Goats.hpp>
 #include <basalt/server/runtime/entity/Horses.hpp>
 #include <basalt/server/runtime/entity/LivingMovement.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
@@ -29,6 +28,7 @@
 #include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/MobOverrides.hpp>
 #include <basalt/server/runtime/entity/MobRules.hpp>
+#include <basalt/server/runtime/entity/Offspring.hpp>
 #include <basalt/server/runtime/entity/Piglins.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
@@ -1063,17 +1063,8 @@ void MobActionSystem::breed(world::LoadedWorld& world, ServerEntity& animal, Ser
                     }
                 }
             }
-            if (baby->type().path() == "goat") {
-                // parity: `Goat.getBreedOffspring`, screaming after either parent or one time in fifty.
-                constexpr double kScreamingChance = 0.02;
-                random::RandomSource random = freshRandom();
-                const bool screaming = entity::goats::isScreaming(random.nextBoolean() ? animal : partner) ||
-                                       random.nextDouble() < kScreamingChance;
-                if (!baby->sourceNbt.has_value()) {
-                    baby->sourceNbt.emplace();
-                }
-                baby->sourceNbt->putBoolean("IsScreamingGoat", screaming);
-            }
+            random::RandomSource lineage = freshRandom();
+            entity::offspring::inherit(*baby, animal, partner, lineage);
             world.state().spawnEntity(std::move(baby));
         }
     }
