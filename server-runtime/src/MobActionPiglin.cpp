@@ -364,6 +364,28 @@ void MobActionSystem::piglinCore(world::LoadedWorld& world, entity::ai::MobConte
 
 void MobActionSystem::piglinRetaliate(world::LoadedWorld& world, ServerEntity& piglin, PiglinState& state,
                                       std::int32_t attackerId, bool byPlayer) {
+    // parity: `isOtherTargetMuchFurtherAwayThanCurrentAttackTarget`, four blocks' worth of squared distance.
+    const auto distanceTo = [&](std::int32_t id) -> std::optional<double> {
+        const auto squared = [&piglin](double x, double y, double z) {
+            return ((x - piglin.x) * (x - piglin.x)) + ((y - piglin.y) * (y - piglin.y)) +
+                   ((z - piglin.z) * (z - piglin.z));
+        };
+        for (const PlayerSession* player : watchersOf(world)) {
+            if (player->entityId() == id) {
+                return squared(player->x, player->y, player->z);
+            }
+        }
+        const ServerEntity* other = world.state().entity(id);
+        return other == nullptr ? std::nullopt : std::optional{squared(other->x, other->y, other->z)};
+    };
+    if (piglin.targetId.has_value()) {
+        constexpr double kMuchFurtherSquared = 16.0;
+        const std::optional<double> current = distanceTo(*piglin.targetId);
+        const std::optional<double> other = distanceTo(attackerId);
+        if (current.has_value() && other.has_value() && *other > *current + kMuchFurtherSquared) {
+            return;
+        }
+    }
     if (!byPlayer || !world.gameRules().get(world::gameRules::kUniversalAnger)) {
         piglinSetAngerTarget(world, piglin, state, attackerId);
         piglinBroadcastAnger(world, piglin, state, attackerId);

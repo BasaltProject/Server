@@ -2,6 +2,7 @@
 #include <basalt/server/registry/Registries.hpp>
 #include <basalt/server/runtime/BlockChangeBroadcaster.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
+#include <basalt/server/runtime/entity/BlockRay.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/Piglins.hpp>
@@ -561,7 +562,6 @@ bool MobActionSystem::useOnPiglin(world::LoadedWorld& world, PlayerSession& play
 }
 
 void MobActionSystem::angerNearbyPiglins(world::LoadedWorld& world, const PlayerSession& player, bool onlyIfSeen) {
-    static_cast<void>(onlyIfSeen);
     // parity: every idle piglin within sixteen of the player's box.
     for (ServerEntity* other : world.state().entities()) {
         if (other->type().path() != "piglin" || other->dying || other->removed ||
@@ -571,6 +571,12 @@ void MobActionSystem::angerNearbyPiglins(world::LoadedWorld& world, const Player
         }
         PiglinState& state = piglins::stateOf(*other);
         if (state.activity != piglins::Activity::Idle) {
+            continue;
+        }
+        if (onlyIfSeen &&
+            entity::blockRay::cast(world.state(), other->x, other->y + entity::mobBreathing::eyeHeightOf(*other),
+                                   other->z, player.x, player.y + 1.62, player.z)
+                .has_value()) {
             continue;
         }
         // parity: under `universal_anger`, `setAngerTargetToNearestTargetablePlayerIfFound`.
