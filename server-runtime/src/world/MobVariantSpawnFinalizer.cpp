@@ -296,6 +296,10 @@ bool beforeCommon(std::string_view type, const MobSpawnContext& context, MobSpaw
         data.putInt("Variant", variant | (markings << 8));
     } else if (type == "hoglin") {
         concreteBaby = random.nextFloat() < kHoglinBabyChance;
+    } else if (type == "zoglin") {
+        // parity: `Zoglin.finalizeSpawn`, the same one in five as a hoglin.
+        concreteBaby = random.nextFloat() < kHoglinBabyChance;
+        data.putBoolean("IsBaby", concreteBaby);
     } else if (type == "llama" || type == "trader_llama") {
         const std::int32_t maxStrength = random.nextFloat() < kLlamaMaxStrengthChance ? 5 : 3;
         data.putInt("Strength", 1 + random.nextInt(maxStrength));
