@@ -28,7 +28,50 @@ constexpr std::int32_t kNoCracks = 10;
     return state.has_value() && pathFinder::isMobDoor(*state);
 }
 
+/// parity: the difficulties `DOOR_BREAKING_PREDICATE` takes: hard for a zombie, normal as well for a vindicator.
+[[nodiscard]] bool hardEnough(MobContext& mob) {
+    return mob.mob.type().path() == "vindicator" ? !mob.actions.easyDifficulty(mob.mob)
+                                                 : mob.actions.hardDifficulty(mob.mob);
+}
+
+/// parity: `DoorInteractGoal.canUse`, the wooden door on the path that the mob is bumping into.
+[[nodiscard]] std::optional<std::array<std::int32_t, 3>> blockingDoor(MobContext& mob) {
+    const ServerEntity& self = mob.mob;
+    if (!self.horizontallyBlocked || !self.path.has_value() ||
+        self.pathIndex >= static_cast<std::int32_t>(self.path->size())) {
+        return std::nullopt;
+    }
+    const std::int32_t count = static_cast<std::int32_t>(self.path->size());
+    for (std::int32_t index = 0; index < std::min(self.pathIndex + 2, count); ++index) {
+        const std::array<std::int32_t, 3>& node = (*self.path)[static_cast<std::size_t>(index)];
+        const std::array<std::int32_t, 3> door{node[0], node[1] + 1, node[2]};
+        const double dx = static_cast<double>(node[0]) - self.x;
+        const double dz = static_cast<double>(node[2]) - self.z;
+        if (!((dx * dx) + (dz * dz) > 2.25) && woodenDoor(mob.world, door)) {
+            return door;
+        }
+    }
+    const std::array<std::int32_t, 3> own{static_cast<std::int32_t>(std::floor(self.x)),
+                                          static_cast<std::int32_t>(std::floor(self.y)) + 1,
+                                          static_cast<std::int32_t>(std::floor(self.z))};
+    return woodenDoor(mob.world, own) ? std::optional{own} : std::nullopt;
+}
+
 } // namespace
+
+bool RaidOpenDoorGoal::canUse(MobContext& mob) {
+    if (!mob.raid.has_value() || !mob.raid->active || mob.raid->over) {
+        return false;
+    }
+    const std::optional<std::array<std::int32_t, 3>> door = blockingDoor(mob);
+    if (!door.has_value()) {
+        return false;
+    }
+    door_ = *door;
+    return true;
+}
+
+void RaidOpenDoorGoal::start(MobContext& mob) { mob.actions.openDoor(mob.mob, door_[0], door_[1], door_[2]); }
 
 bool BreakDoorGoal::isOpen(MobContext& mob) {
     if (!hasDoor_) {
@@ -45,41 +88,32 @@ bool BreakDoorGoal::isOpen(MobContext& mob) {
 }
 
 bool BreakDoorGoal::canUse(MobContext& mob) {
-    const ServerEntity& self = mob.mob;
-    // parity: `DoorInteractGoal.canUse`.
-    if (!mayBreakDoors(self) || !self.horizontallyBlocked || !self.path.has_value() ||
-        self.pathIndex >= static_cast<std::int32_t>(self.path->size())) {
+    ServerEntity& self = mob.mob;
+    // parity: `DoorInteractGoal.canUse`; a vindicator (`VindicatorBreakDoorGoal`) only while in a raid.
+    bool breaker = mayBreakDoors(self);
+    if (self.type().path() == "vindicator") {
+        const bool raiding = mob.raid.has_value() && mob.raid->active && !mob.raid->over;
+        self.navigationOpensDoors = raiding;
+        breaker = raiding && mob.random.nextInt(reducedTickDelay(10)) == 0;
+    }
+    if (!breaker) {
         return false;
     }
-    const std::int32_t count = static_cast<std::int32_t>(self.path->size());
-    bool found = false;
-    for (std::int32_t index = 0; index < std::min(self.pathIndex + 2, count) && !found; ++index) {
-        const std::array<std::int32_t, 3>& node = (*self.path)[static_cast<std::size_t>(index)];
-        doorPos_ = {node[0], node[1] + 1, node[2]};
-        const double dx = static_cast<double>(node[0]) - self.x;
-        const double dz = static_cast<double>(node[2]) - self.z;
-        if (!((dx * dx) + (dz * dz) > 2.25)) {
-            hasDoor_ = woodenDoor(mob.world, doorPos_);
-            found = hasDoor_;
-        }
+    const std::optional<std::array<std::int32_t, 3>> door = blockingDoor(mob);
+    hasDoor_ = door.has_value();
+    if (!door.has_value()) {
+        return false;
     }
-    if (!found) {
-        doorPos_ = {static_cast<std::int32_t>(std::floor(self.x)), static_cast<std::int32_t>(std::floor(self.y)) + 1,
-                    static_cast<std::int32_t>(std::floor(self.z))};
-        hasDoor_ = woodenDoor(mob.world, doorPos_);
-        if (!hasDoor_) {
-            return false;
-        }
-    }
-    return mob.actions.mobGriefing(self) && mob.actions.hardDifficulty(self) && !isOpen(mob);
+    doorPos_ = *door;
+    return mob.actions.mobGriefing(self) && hardEnough(mob) && !isOpen(mob);
 }
 
 bool BreakDoorGoal::canContinueToUse(MobContext& mob) {
     const double dx = static_cast<double>(doorPos_[0]) + 0.5 - mob.mob.x;
     const double dy = static_cast<double>(doorPos_[1]) + 0.5 - mob.mob.y;
     const double dz = static_cast<double>(doorPos_[2]) + 0.5 - mob.mob.z;
-    return breakTime_ <= kDoorBreakTime && !isOpen(mob) && (dx * dx) + (dy * dy) + (dz * dz) < 4.0 &&
-           mob.actions.hardDifficulty(mob.mob);
+    return breakTime_ <= kDoorBreakTime && !isOpen(mob) && (dx * dx) + (dy * dy) + (dz * dz) < 4.0 && hardEnough(mob) &&
+           (mob.mob.type().path() != "vindicator" || mob.raid.has_value());
 }
 
 void BreakDoorGoal::start(MobContext& /*mob*/) { breakTime_ = 0; }
@@ -100,7 +134,7 @@ void BreakDoorGoal::tick(MobContext& mob) {
         mob.actions.blockProgress(mob.mob, doorPos_[0], doorPos_[1], doorPos_[2], progress);
         lastBreakProgress_ = progress;
     }
-    if (breakTime_ == kDoorBreakTime && mob.actions.hardDifficulty(mob.mob)) {
+    if (breakTime_ == kDoorBreakTime && hardEnough(mob)) {
         if (!mob.actions.breakDoor(mob.mob, doorPos_[0], doorPos_[1], doorPos_[2])) {
             start(mob);
             return;

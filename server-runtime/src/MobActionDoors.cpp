@@ -7,6 +7,7 @@
 #include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/MobOverrides.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
+#include <basalt/server/runtime/entity/villager/VillagerBrain.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/plugins/HookEvents.hpp>
 #include <basalt/server/runtime/scoreboard/Teams.hpp>
@@ -127,6 +128,17 @@ void MobActionSystem::selfEffect(ServerEntity& mob, std::string_view effect, std
                          world::ActiveEffect{.effect = wire::common::Identifier::vanilla(std::string{effect}),
                                              .remainingTicks = durationTicks},
                          -1));
+    }
+}
+
+bool MobActionSystem::easyDifficulty(const ServerEntity& mob) {
+    const world::LoadedWorld* world = worldOf(mob);
+    return world != nullptr && (world->difficulty() == "easy" || world->difficulty() == "peaceful");
+}
+
+void MobActionSystem::openDoor(ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (world::LoadedWorld* world = worldOf(mob); world != nullptr) {
+        villagersIn(*world).setDoorOpen(mob, {x, y, z}, true);
     }
 }
 

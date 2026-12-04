@@ -268,6 +268,9 @@ public:
     virtual void levelEvent(ServerEntity& /*mob*/, std::int32_t /*event*/, std::int32_t /*x*/, std::int32_t /*y*/,
                             std::int32_t /*z*/, std::int32_t /*data*/) {}
 
+    /// parity: `DoorInteractGoal.setOpen`.
+    virtual void openDoor(ServerEntity& /*mob*/, std::int32_t /*x*/, std::int32_t /*y*/, std::int32_t /*z*/) {}
+
     /// parity: `BreakDoorGoal.tick`'s `removeBlock`, which false means a plugin refused.
     virtual bool breakDoor(ServerEntity& /*mob*/, std::int32_t /*x*/, std::int32_t /*y*/, std::int32_t /*z*/) {
         return false;
@@ -316,6 +319,9 @@ public:
 
     /// parity: `DamageSources.indirectMagic`, as the guardian's beam deals it before its bite.
     virtual void hurtWithMagic(ServerEntity& /*mob*/, std::int32_t /*targetId*/, float /*damage*/) {}
+
+    /// Whether the mob's world is on easy or peaceful.
+    [[nodiscard]] virtual bool easyDifficulty(const ServerEntity& /*mob*/) { return false; }
 
     /// The mob gives itself an effect.
     virtual void selfEffect(ServerEntity& /*mob*/, std::string_view /*effect*/, std::int32_t /*durationTicks*/) {}

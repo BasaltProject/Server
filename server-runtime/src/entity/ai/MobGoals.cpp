@@ -492,6 +492,8 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
                              path == "ravager");
         if (path == "vindicator") {
             // parity: `Vindicator.registerGoals`.
+            add<BreakDoorGoal>(selector, 2);
+            add<RaidOpenDoorGoal>(selector, 3);
             add<HoldGroundAttackGoal>(selector, 4);
             add<AvoidEntityGoal>(selector, 1, Names{"creaking"}, 8.0, 1.0, 1.2);
             add<RandomStrollGoal>(selector, 8, 0.6);

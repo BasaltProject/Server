@@ -31,4 +31,17 @@ private:
     std::int32_t lastBreakProgress_ = -1;
 };
 
+/// parity: `AbstractIllager.RaiderOpenDoorGoal`, which leaves the door open behind it.
+class RaidOpenDoorGoal final : public Goal {
+public:
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    [[nodiscard]] bool canContinueToUse(MobContext& /*mob*/) override { return false; }
+
+    void start(MobContext& mob) override;
+
+private:
+    std::array<std::int32_t, 3> door_{};
+};
+
 } // namespace basalt::server::runtime::entity::ai

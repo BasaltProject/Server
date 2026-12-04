@@ -114,7 +114,7 @@ constexpr std::array<IntField, 14> kIntFields{{
     return name.ends_with("-y") ? 2048 : 100'000'000;
 }
 
-constexpr std::array<std::string_view, 125> kGoalNames{"anger_target",
+constexpr std::array<std::string_view, 126> kGoalNames{"anger_target",
                                                        "angry_at_player",
                                                        "avoid_entity",
                                                        "bat_flight",
@@ -197,6 +197,7 @@ constexpr std::array<std::string_view, 125> kGoalNames{"anger_target",
                                                        "polar_bear_attack_players",
                                                        "pollinate",
                                                        "raid_garden",
+                                                       "raid_open_door",
                                                        "raider_celebration",
                                                        "raider_move_through_village",
                                                        "random_look_around",
