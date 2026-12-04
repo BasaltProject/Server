@@ -282,6 +282,7 @@ basalt_module(server-runtime-core
         src/ContainerSlotsCrafting.cpp
         src/ContainerRecipeAwards.cpp
         src/ContainerRecipePlacing.cpp
+        src/HappyGhastTick.cpp
         src/MobActionSpear.cpp
         src/MobActionSystem.cpp
         src/ItemUseTimers.cpp

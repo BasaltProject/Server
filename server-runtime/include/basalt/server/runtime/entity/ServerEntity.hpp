@@ -520,6 +520,8 @@ public:
     std::int32_t pathFallLimit = 3;
     /// parity: `NearestHealableRaiderTargetGoal.cooldown`, while it runs a witch lets players be.
     std::int32_t healCooldown = 0;
+    /// parity: `HappyGhast.serverStillTimeout`, while it runs the ghast hangs where it is.
+    std::int32_t stillTicks = 0;
     /// parity: `Entity.getKnownSpeed`, how far the last tick actually carried it.
     std::array<double, 3> knownSpeed{};
     std::optional<std::array<double, 3>> lastTickPosition;

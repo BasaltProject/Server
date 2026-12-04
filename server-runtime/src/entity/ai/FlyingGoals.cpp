@@ -85,7 +85,7 @@ void strike(MobContext& mob, const TargetView& target) {
 } // namespace
 
 bool HappyGhastTemptGoal::canUse(MobContext& mob) {
-    if (mob.mob.age < 0) {
+    if (mob.mob.age < 0 || mob.mob.stillTicks > 0) {
         return false;
     }
     if (calmDown_ > 0) {
@@ -216,6 +216,9 @@ bool GhastlingGoal::canUse(MobContext& mob) {
 void GhastlingGoal::start(MobContext& mob) { moveControl::setWanted(mob.mob, wanted_[0], wanted_[1], wanted_[2], 1.0); }
 
 bool GhastFloatGoal::canUse(MobContext& mob) {
+    if (mob.mob.stillTicks > 0) {
+        return false;
+    }
     if (distanceToBlocks_ > 0 && mob.mob.age < 0) {
         return false;
     }

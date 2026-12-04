@@ -1,3 +1,5 @@
+#include "HappyGhastTick.hpp"
+
 #include <basalt/server/runtime/EntityPushSystem.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
 #include <basalt/server/runtime/MobTickSystem.hpp>
@@ -259,6 +261,9 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
                              entity.z - (*entity.lastTickPosition)[2]};
     }
     entity.lastTickPosition = std::array<double, 3>{entity.x, entity.y, entity.z};
+    if (entity.type().path() == "happy_ghast") {
+        happyGhast::tick(world, entity, views);
+    }
     if (entity.healCooldown > 0) {
         entity.healCooldown--;
     }
