@@ -45,6 +45,19 @@ bool leadsAway(const MobContext& mob, const Motion& motion, const Vec& from, flo
            0.0;
 }
 
+namespace {
+
+/// parity: `Path.canReach`, one block of height forgiven for a target the ground pulls the path down to.
+[[nodiscard]] bool endsOn(const ServerEntity& mob, const Block& target) {
+    if (!mob.path.has_value() || mob.path->empty()) {
+        return false;
+    }
+    const std::array<std::int32_t, 3>& end = mob.path->back();
+    return end[0] == target[0] && end[2] == target[2] && std::abs(end[1] - target[1]) <= 1;
+}
+
+} // namespace
+
 void moveToTarget(MobContext& mob, Motion& motion) {
     if (!motion.walk.has_value()) {
         // parity: `MoveToTargetSink.stop`, a walk target taken away takes its path with it.
@@ -87,16 +100,19 @@ void moveToTarget(MobContext& mob, Motion& motion) {
     }
     if (moved) {
         // parity: `MoveToTargetSink.tryComputePath` asks for a path that ends on the target itself.
-        if (!navigation::moveTo(mob.world, mob.mob, motion.walk->at[0], motion.walk->at[1], motion.walk->at[2],
-                                static_cast<double>(motion.walk->speed), 0)) {
-            if (!motion.cantReachSince.has_value()) {
-                motion.cantReachSince = mob.gameTime;
-            }
+        const bool started = navigation::moveTo(mob.world, mob.mob, motion.walk->at[0], motion.walk->at[1],
+                                                motion.walk->at[2], static_cast<double>(motion.walk->speed), 0);
+        // parity: a path that stops short is still walked, but counts as out of reach.
+        if (started && endsOn(mob.mob, target)) {
+            motion.cantReachSince.reset();
+        } else if (!motion.cantReachSince.has_value()) {
+            motion.cantReachSince = mob.gameTime;
+        }
+        if (!started) {
             motion.walk.reset();
             motion.pathTarget.reset();
             return;
         }
-        motion.cantReachSince.reset();
         motion.pathTarget = target;
     }
 }
