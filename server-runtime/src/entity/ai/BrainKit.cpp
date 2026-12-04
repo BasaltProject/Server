@@ -356,7 +356,8 @@ bool withinMeleeRange(const MobContext& mob, const TargetView& target) {
 
 bool meleeAttack(MobContext& mob, std::int64_t& coolingUntil, std::int32_t cooldown) {
     const std::optional<TargetView> target = targetOf(mob);
-    if (!target.has_value() || mob.gameTime < coolingUntil || !withinMeleeRange(mob, *target)) {
+    // parity: `MeleeAttack`, which only strikes what the mob can see.
+    if (!target.has_value() || mob.gameTime < coolingUntil || !withinMeleeRange(mob, *target) || !sees(mob, *target)) {
         return false;
     }
     coolingUntil = mob.gameTime + cooldown;
