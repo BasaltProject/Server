@@ -190,10 +190,16 @@ namespace {
     return best;
 }
 
+[[nodiscard]] bool wrongFox(const ServerEntity& fox, FoxOnly wanted) {
+    const bool snow = fox.sourceNbt.has_value() && fox.sourceNbt->getString("Type") == "snow";
+    return snow != wanted.snow;
+}
+
 } // namespace
 
 bool NearestAttackableEntityGoal::canUse(MobContext& mob) {
-    if ((wildOnly_ && mob.mob.owner.has_value()) || (grownOnly_ && mob.mob.age < 0)) {
+    if ((fox_.has_value() && wrongFox(mob.mob, *fox_)) || (wildOnly_ && mob.mob.owner.has_value()) ||
+        (grownOnly_ && mob.mob.age < 0)) {
         return false;
     }
     if (randomInterval_ > 0 && mob.random.nextInt(reducedTickDelay(randomInterval_)) != 0) {
@@ -212,7 +218,7 @@ void NearestAttackableEntityGoal::start(MobContext& mob) {
 }
 
 bool HatchlingTargetGoal::canUse(MobContext& mob) {
-    if ((wildOnly_ && mob.mob.owner.has_value()) ||
+    if ((fox_.has_value() && wrongFox(mob.mob, *fox_)) || (wildOnly_ && mob.mob.owner.has_value()) ||
         mob.random.nextInt(reducedTickDelay(NearestAttackableEntityGoal::kDefaultInterval)) != 0) {
         return false;
     }

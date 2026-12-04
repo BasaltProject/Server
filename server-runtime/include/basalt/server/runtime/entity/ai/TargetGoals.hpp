@@ -37,6 +37,11 @@ private:
     std::int32_t unseenTicks_ = 0;
 };
 
+/// parity: `Fox.setTargetGoals`, which orders its prey by whether the fox is a snow one.
+struct FoxOnly {
+    bool snow = false;
+};
+
 /// parity: `NearestAttackableTargetGoal`.
 class NearestAttackablePlayerGoal final : public TargetGoal {
 public:
@@ -72,11 +77,18 @@ public:
         grownOnly_ = true;
     }
 
+    NearestAttackableEntityGoal(std::set<std::string, std::less<>> targets, FoxOnly fox,
+                                std::int32_t randomInterval = kDefaultInterval)
+        : NearestAttackableEntityGoal(std::move(targets), false, randomInterval) {
+        fox_ = fox;
+    }
+
     [[nodiscard]] bool canUse(MobContext& mob) override;
 
     void start(MobContext& mob) override;
 
 private:
+    std::optional<FoxOnly> fox_;
     std::set<std::string, std::less<>> targets_;
     std::string key_;
     std::int32_t randomInterval_;
@@ -91,12 +103,15 @@ class HatchlingTargetGoal final : public TargetGoal {
 public:
     explicit HatchlingTargetGoal(bool mustSee, bool wildOnly = false) : TargetGoal(mustSee), wildOnly_(wildOnly) {}
 
+    explicit HatchlingTargetGoal(FoxOnly fox) : TargetGoal(false), wildOnly_(false), fox_(fox) {}
+
     [[nodiscard]] bool canUse(MobContext& mob) override;
 
     void start(MobContext& mob) override;
 
 private:
     bool wildOnly_;
+    std::optional<FoxOnly> fox_;
     std::optional<std::int32_t> found_;
 };
 

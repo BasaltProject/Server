@@ -229,9 +229,14 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
         add<LeapAtTargetGoal>(selector, 10, 0.4);
         add<RandomStrollGoal>(selector, 11, 1.0, RandomStrollGoal::AvoidWater{});
         add<LookAtPlayerGoal>(selector, 12, 24.0);
-        add<NearestAttackableEntityGoal>(selector, 4, Names{"chicken", "rabbit"}, false);
-        add<HatchlingTargetGoal>(selector, 4, false);
-        add<NearestAttackableEntityGoal>(selector, 6, Names{"cod", "salmon", "tropical_fish"}, false, 20);
+        const Names land{"chicken", "rabbit"};
+        const Names fish{"cod", "salmon", "tropical_fish"};
+        add<NearestAttackableEntityGoal>(selector, 4, land, FoxOnly{});
+        add<HatchlingTargetGoal>(selector, 4, FoxOnly{});
+        add<NearestAttackableEntityGoal>(selector, 6, fish, FoxOnly{}, 20);
+        add<NearestAttackableEntityGoal>(selector, 4, fish, FoxOnly{.snow = true}, 20);
+        add<NearestAttackableEntityGoal>(selector, 6, land, FoxOnly{.snow = true});
+        add<HatchlingTargetGoal>(selector, 6, FoxOnly{.snow = true});
         return true;
     }
     // parity: `Panda.registerGoals`.
