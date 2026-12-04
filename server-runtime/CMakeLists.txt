@@ -833,6 +833,7 @@ basalt_module(server-runtime-core
         src/entity/ai/PandaGoals.cpp
         src/entity/ai/FelineGoals.cpp
         src/entity/ai/FoxGoals.cpp
+        src/entity/ai/KillerRabbit.cpp
         src/entity/ai/MobGoalNames.cpp
         src/entity/ai/RabbitMoveControl.cpp
         src/entity/FoxTrust.cpp

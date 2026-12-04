@@ -694,7 +694,7 @@ void MobActionSystem::tickMobAi(world::LoadedWorld& world, ServerEntity& mob,
         return;
     }
     if (mob.goals == nullptr) {
-        mob.goals = entity::ai::mobGoals::forType(mob.type());
+        mob.goals = entity::ai::mobGoals::forMob(mob);
         if (mob.goals != nullptr && mob.tuning != nullptr && mob.tuning->disabledGoals.has_value()) {
             for (const std::string& goal : *mob.tuning->disabledGoals) {
                 mob.goals->remove(goal);

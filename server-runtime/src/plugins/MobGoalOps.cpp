@@ -64,7 +64,7 @@ entity::ai::GoalSelector* selectorOf(ServerEntity& entity, bool create) {
         return nullptr;
     }
     if (entity.goals == nullptr) {
-        entity.goals = entity::ai::mobGoals::forType(entity.type());
+        entity.goals = entity::ai::mobGoals::forMob(entity);
         if (entity.goals != nullptr && entity.tuning != nullptr && entity.tuning->disabledGoals.has_value()) {
             for (const std::string& goal : *entity.tuning->disabledGoals) {
                 entity.goals->remove(goal);
