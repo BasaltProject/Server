@@ -651,7 +651,8 @@ void tickSwimming(world::WorldState& world, ServerEntity& mob, double speed) {
             mob.headYaw = mob.yaw;
             const auto full = static_cast<float>(mob.moveSpeed * speed);
             if (wet) {
-                input = static_cast<double>(full * kInWater);
+                // parity: `AbstractFish.travelInWater` moves a tadpole at a hundredth, whatever its speed.
+                input = static_cast<double>(isFish(mob) ? 0.01F : full * kInWater);
                 const double flat = std::sqrt((dx * dx) + (dz * dz));
                 if (std::abs(dy) > 1.0e-5 || flat > 1.0e-5) {
                     float pitch = -static_cast<float>(std::atan2(dy, flat) * kDegrees);
@@ -769,7 +770,7 @@ bool swimsSmoothly(const ServerEntity& mob) {
 
 bool isFish(const ServerEntity& mob) {
     const std::string_view path = mob.type().path();
-    return path == "cod" || path == "salmon" || path == "tropical_fish" || path == "pufferfish";
+    return path == "cod" || path == "salmon" || path == "tropical_fish" || path == "pufferfish" || path == "tadpole";
 }
 
 bool isGuardian(const ServerEntity& mob) {

@@ -399,28 +399,16 @@ private:
     std::string_view onlyHolding_;
 };
 
-/// parity: `Squid.SquidRandomMovementGoal`.
+/// parity: `Squid.SquidRandomMovementGoal`, which holds no flags.
 class SwimAboutGoal final : public Goal {
 public:
-    /// parity: the 0.2 a squid pushes with.
-    static constexpr double kSquidPush = 0.2;
-
-    /// `claimsFlags` is false for a squid, whose goal has no flags in vanilla, and true for a tadpole.
-    explicit SwimAboutGoal(double push = kSquidPush, bool claimsFlags = false);
-
-    [[nodiscard]] std::set<GoalFlag> flags() const override {
-        return claimsFlags_ ? std::set<GoalFlag>{GoalFlag::Move, GoalFlag::Look} : std::set<GoalFlag>{};
-    }
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {}; }
 
     [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
 
     [[nodiscard]] bool canUse(MobContext& mob) override;
 
     void tick(MobContext& mob) override;
-
-private:
-    double push_;
-    bool claimsFlags_;
 };
 
 /// parity: `Squid.SquidFleeGoal`, no flags: it overwrites the squid's movement vector while its attacker is near.

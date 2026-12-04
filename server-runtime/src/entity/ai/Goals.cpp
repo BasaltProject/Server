@@ -493,8 +493,6 @@ void SwellGoal::tick(MobContext& mob) {
     mob.actions.explodeCreeper(mob.mob);
 }
 
-SwimAboutGoal::SwimAboutGoal(double push, bool claimsFlags) : push_(push), claimsFlags_(claimsFlags) {}
-
 bool SwimAboutGoal::canUse(MobContext& mob) {
     // parity: `AbstractSchoolingFish.canRandomSwim`, which a follower does not.
     return !mobMisc::isSchooling(mob.mob) ||
@@ -503,6 +501,7 @@ bool SwimAboutGoal::canUse(MobContext& mob) {
 
 void SwimAboutGoal::tick(MobContext& mob) {
     // parity: the tenth of a block up or down a squid picks, and the ten blocks ahead it looks.
+    constexpr double kPush = 0.2;
     constexpr double kRise = 0.1;
     constexpr std::int32_t kChangeInterval = 50;
     constexpr std::int32_t kIdleLimit = 100;
@@ -513,11 +512,6 @@ void SwimAboutGoal::tick(MobContext& mob) {
         static_cast<std::int32_t>(std::floor(mob.mob.x)), static_cast<std::int32_t>(std::floor(mob.mob.y)),
         static_cast<std::int32_t>(std::floor(mob.mob.z)));
     const bool wet = feetState.has_value() && reg::blockFluids::hasWaterFluid(*feetState);
-    if (!wet && claimsFlags_) {
-        mob.mob.velocityX = 0.0;
-        mob.mob.velocityZ = 0.0;
-        return;
-    }
     if (!wet) {
         // Squid: `MobActionSystem::travelMob` owns its out-of-water physics.
         return;
@@ -529,15 +523,9 @@ void SwimAboutGoal::tick(MobContext& mob) {
     } else if (mob.random.nextInt(reducedTickDelay(kChangeInterval)) == 0 ||
                (mob.mob.squidVectorX == 0.0 && mob.mob.squidVectorZ == 0.0)) {
         const auto angle = mob.random.nextFloat() * 2.0F * static_cast<float>(std::numbers::pi);
-        mob.mob.squidVectorX = static_cast<double>(std::cos(angle)) * push_;
+        mob.mob.squidVectorX = static_cast<double>(std::cos(angle)) * kPush;
         mob.mob.squidVectorY = -kRise + static_cast<double>(mob.random.nextFloat()) * (2 * kRise);
-        mob.mob.squidVectorZ = static_cast<double>(std::sin(angle)) * push_;
-    }
-    // The tadpole (`claimsFlags_`) swims on the vector itself; a squid only jets with it, see `travelMob`.
-    if (claimsFlags_) {
-        mob.mob.velocityX = mob.mob.squidVectorX;
-        mob.mob.velocityY = mob.mob.squidVectorY;
-        mob.mob.velocityZ = mob.mob.squidVectorZ;
+        mob.mob.squidVectorZ = static_cast<double>(std::sin(angle)) * kPush;
     }
     // parity: `Squid.aiStep`'s own turn towards where it is going.
     lookControl::lookAt(mob.mob, mob.mob.x + mob.mob.squidVectorX * kLookAhead, mob.mob.y + mob.mob.squidVectorY,
