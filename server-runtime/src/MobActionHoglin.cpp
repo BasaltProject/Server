@@ -107,7 +107,8 @@ void MobActionSystem::tickHoglin(world::LoadedWorld& world, entity::ai::MobConte
             }
             continue;
         }
-        if ((seen.type == "piglin" || seen.type == "piglin_brute") && !isBaby(*seen.mob)) {
+        // parity: `HoglinSpecificSensor` counts piglins only, brutes frighten no hoglin.
+        if (seen.type == "piglin" && !isBaby(*seen.mob)) {
             if (!sense.adultPiglin.has_value()) {
                 sense.adultPiglin = seen.id;
             }
@@ -133,7 +134,16 @@ void MobActionSystem::tickHoglin(world::LoadedWorld& world, entity::ai::MobConte
             const ServerEntity* by = world.state().entity(attacker);
             const std::string_view type =
                 by == nullptr ? std::string_view{"player"} : std::string_view{by->type().path()};
-            if ((state.activity != Activity::Avoid || type != "piglin") && type != "hoglin") {
+            // parity: `HoglinAi.maybeRetaliate`, which leaves a near target for none four blocks further off.
+            const auto squared = [&hoglin](const std::optional<kit::Vec>& at) {
+                return at.has_value() ? std::pow((*at)[0] - hoglin.x, 2) + std::pow((*at)[1] - hoglin.y, 2) +
+                                            std::pow((*at)[2] - hoglin.z, 2)
+                                      : 0.0;
+            };
+            const bool muchFurther =
+                hoglin.targetId.has_value() && squared(kit::positionOf(context, attacker, false)) >
+                                                   squared(kit::positionOf(context, *hoglin.targetId, false)) + 16.0;
+            if ((state.activity != Activity::Avoid || type != "piglin") && type != "hoglin" && !muchFurther) {
                 hoglinSetAttackTarget(world, hoglin, attacker);
                 for (ServerEntity* other : sense.adultHoglins) {
                     if (!hoglins::stateOf(*other).pacified.has(now)) {
