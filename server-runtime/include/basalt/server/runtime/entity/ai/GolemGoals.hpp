@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 namespace basalt::server::runtime::entity::ai {
 
@@ -53,6 +55,27 @@ public:
 
 private:
     std::optional<std::int32_t> found_;
+};
+
+/// parity: `MoveThroughVillageGoal`, a zombie going the rounds of the claimed beds and job sites by night.
+class MoveThroughVillageGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+    void stop(MobContext& mob) override;
+
+private:
+    [[nodiscard]] std::optional<std::array<std::int32_t, 3>> unvisitedNear(MobContext& mob, std::int32_t x,
+                                                                           std::int32_t y, std::int32_t z) const;
+
+    std::array<std::int32_t, 3> poi_{};
+    std::vector<std::array<std::int32_t, 3>> visited_;
 };
 
 /// parity: `MoveTowardsTargetGoal`, a step towards a target that is near enough.

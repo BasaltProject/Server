@@ -441,6 +441,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         add<TrampleTurtleEggGoal>(selector, 4);
         add<BreakDoorGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 3, 1.0);
+        add<MoveThroughVillageGoal>(selector, 6);
         monsterTail(selector);
         add<HurtByTargetGoal>(selector, 1, Names{}, true, Names{"zombified_piglin"});
         add<NearestAttackablePlayerGoal>(selector, 2);

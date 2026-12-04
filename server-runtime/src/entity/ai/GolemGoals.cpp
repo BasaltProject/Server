@@ -7,7 +7,9 @@
 #include <basalt/server/runtime/world/WorldState.hpp>
 #include <basalt/server/runtime/world/poi/PoiManager.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <vector>
@@ -237,6 +239,87 @@ bool DefendVillageTargetGoal::canUse(MobContext& mob) {
 void DefendVillageTargetGoal::start(MobContext& mob) {
     TargetGoal::start(mob);
     mob.mob.targetId = found_;
+}
+
+std::optional<std::array<std::int32_t, 3>> MoveThroughVillageGoal::unvisitedNear(MobContext& mob, std::int32_t x,
+                                                                                 std::int32_t y, std::int32_t z) const {
+    constexpr std::int32_t kSearch = 10;
+    std::vector<world::poi::PoiRecord> found;
+    mob.world.poi().inRange(world::poi::poiTypes::kVillage, {x, y, z}, kSearch, world::poi::Occupancy::kIsOccupied,
+                            found);
+    for (const world::poi::PoiRecord& record : found) {
+        const std::array<std::int32_t, 3> at{record.pos.x, record.pos.y, record.pos.z};
+        if (!std::ranges::contains(visited_, at)) {
+            return at;
+        }
+    }
+    return std::nullopt;
+}
+
+bool MoveThroughVillageGoal::canUse(MobContext& mob) {
+    constexpr std::size_t kRemembered = 15;
+    constexpr std::int32_t kNear = 6;
+    constexpr std::int32_t kDark = 4;
+    if (visited_.size() > kRemembered) {
+        visited_.erase(visited_.begin());
+    }
+    const auto own = [](double value) { return static_cast<std::int32_t>(std::floor(value)); };
+    // parity: only by night, and only within six sections of a village.
+    if (mob.skyDarken < kDark ||
+        !mob.world.poi().isCloseToVillage({own(mob.mob.x), own(mob.mob.y), own(mob.mob.z)}, kNear)) {
+        return false;
+    }
+    const std::optional<randomPos::Spot> spot =
+        randomPos::landPos(mob.world, mob.mob, mob.random, 15, 7, [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+            constexpr double kNowhere = -std::numeric_limits<double>::infinity();
+            if (!mob.world.poi().isVillage({x, y, z})) {
+                return kNowhere;
+            }
+            const std::optional<std::array<std::int32_t, 3>> poi = unvisitedNear(mob, x, y, z);
+            if (!poi.has_value()) {
+                return kNowhere;
+            }
+            const double dx = (*poi)[0] - own(mob.mob.x);
+            const double dy = (*poi)[1] - own(mob.mob.y);
+            const double dz = (*poi)[2] - own(mob.mob.z);
+            return -((dx * dx) + (dy * dy) + (dz * dz));
+        });
+    if (!spot.has_value()) {
+        return false;
+    }
+    const auto found = unvisitedNear(mob, own((*spot)[0]), own((*spot)[1]), own((*spot)[2]));
+    if (!found.has_value()) {
+        return false;
+    }
+    poi_ = *found;
+    return true;
+}
+
+bool MoveThroughVillageGoal::canContinueToUse(MobContext& mob) {
+    constexpr double kArrived = 4.0;
+    const double reach = mob.mob.width() + kArrived;
+    return !navigation::isDone(mob.mob) &&
+           mob.distanceSquaredTo(poi_[0] + 0.5, poi_[1] + 0.5, poi_[2] + 0.5) >= reach * reach;
+}
+
+void MoveThroughVillageGoal::start(MobContext& mob) {
+    if (navigation::moveTo(mob.world, mob.mob, poi_[0], poi_[1], poi_[2], 1.0)) {
+        return;
+    }
+    constexpr double kHalfPi = 1.5707963705062866;
+    const std::optional<randomPos::Spot> step = randomPos::defaultPosTowards(
+        mob.world, mob.mob, mob.random, 10, 7, {poi_[0] + 0.5, static_cast<double>(poi_[1]), poi_[2] + 0.5}, kHalfPi);
+    if (step.has_value()) {
+        static_cast<void>(navigation::moveTo(mob.world, mob.mob, (*step)[0], (*step)[1], (*step)[2], 1.0));
+    }
+}
+
+void MoveThroughVillageGoal::stop(MobContext& mob) {
+    constexpr double kArrivedSquared = 16.0;
+    if (navigation::isDone(mob.mob) ||
+        mob.distanceSquaredTo(poi_[0] + 0.5, poi_[1] + 0.5, poi_[2] + 0.5) < kArrivedSquared) {
+        visited_.push_back(poi_);
+    }
 }
 
 } // namespace basalt::server::runtime::entity::ai
