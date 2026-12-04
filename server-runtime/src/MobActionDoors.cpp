@@ -2,7 +2,9 @@
 #include <basalt/server/plugins/PluginHookEventTypes.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/BlockChangeBroadcaster.hpp>
+#include <basalt/server/runtime/CombatSystem.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
+#include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/MobOverrides.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
@@ -87,6 +89,35 @@ bool MobActionSystem::griefs(const ServerEntity& mob) {
     const world::LoadedWorld* world = worldOf(mob);
     return world != nullptr &&
            entity::mobOverrides::griefing(mob, world->gameRules().get(world::gameRules::kMobGriefing));
+}
+
+void MobActionSystem::hurtWithMagic(ServerEntity& mob, std::int32_t targetId, float damage) {
+    world::LoadedWorld* world = worldOf(mob);
+    if (world == nullptr) {
+        return;
+    }
+    const wire::common::Identifier type = wire::common::Identifier::vanilla("indirect_magic");
+    for (PlayerSession* player : watchersOf(*world)) {
+        if (player->entityId() == targetId && player->connection().hurt) {
+            player->connection().hurt(player::combat::afterDifficulty(damage, world->difficulty()), "indirectMagic",
+                                      type,
+                                      entity::DamageSource{.entityId = mob.entityId(),
+                                                           .x = mob.x,
+                                                           .z = mob.z,
+                                                           .name = entity::entityCombat::displayName(mob)});
+            return;
+        }
+    }
+    ServerEntity* target = world->state().entity(targetId);
+    if (target == nullptr) {
+        return;
+    }
+    entity::entityCombat::blame(*target, mob.entityId(), mob.entityId(), mob.type());
+    const entity::entityCombat::Result result = entity::entityCombat::hurt(*target, damage, mob.x, mob.z, hooks_.combat,
+                                                                           "indirect_magic", mob.type().toString());
+    if (result.landed) {
+        combat_->announceEntityHit(watchersOf(*world), *target, type, mob.entityId(), result.died);
+    }
 }
 
 void MobActionSystem::selfEffect(ServerEntity& mob, std::string_view effect, std::int32_t durationTicks) {

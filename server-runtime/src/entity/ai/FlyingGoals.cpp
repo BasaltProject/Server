@@ -554,6 +554,9 @@ void BeamAttackGoal::tick(MobContext& mob) {
     } else if (attackTime >= (isElder(mob.mob) ? kElderBeamTicks : kBeamTicks)) {
         // parity: `GuardianAttackGoal`, magic and melee share the invulnerability window: the larger lands.
         const float damage = entityCombat::attackDamageOf(mob.mob);
+        const float magic =
+            1.0F + (mob.actions.hardDifficulty(mob.mob) ? 2.0F : 0.0F) + (isElder(mob.mob) ? 2.0F : 0.0F);
+        mob.actions.hurtWithMagic(mob.mob, *mob.mob.targetId, magic);
         if (target->playerId.has_value()) {
             mob.actions.hurtPlayer(mob.mob, *target->playerId, damage);
         } else if (target->entity != nullptr) {

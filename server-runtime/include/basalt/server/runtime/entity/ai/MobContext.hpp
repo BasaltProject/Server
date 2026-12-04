@@ -314,6 +314,9 @@ public:
     /// parity: the mob griefing rule as this mob is held to it.
     [[nodiscard]] virtual bool griefs(const ServerEntity& /*mob*/) { return false; }
 
+    /// parity: `DamageSources.indirectMagic`, as the guardian's beam deals it before its bite.
+    virtual void hurtWithMagic(ServerEntity& /*mob*/, std::int32_t /*targetId*/, float /*damage*/) {}
+
     /// The mob gives itself an effect.
     virtual void selfEffect(ServerEntity& /*mob*/, std::string_view /*effect*/, std::int32_t /*durationTicks*/) {}
 
