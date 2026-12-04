@@ -518,6 +518,8 @@ public:
     std::optional<bool> navigationFloats;
     /// parity: `Mob.getMaxFallDistance` as of this tick, how far a path may drop.
     std::int32_t pathFallLimit = 3;
+    /// parity: `NearestHealableRaiderTargetGoal.cooldown`, while it runs a witch lets players be.
+    std::int32_t healCooldown = 0;
 
     /// `Mob.isAggressive`, the arms-up flag that melee goals raise and a plugin may set.
     bool aggressive = false;

@@ -254,6 +254,9 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
     if (entity.swellDirection < 0 && entity.swell > 0) {
         entity.swell--;
     }
+    if (entity.healCooldown > 0) {
+        entity.healCooldown--;
+    }
     if (entity.damageMemoryTicks > 0) {
         entity.damageMemoryTicks--;
     }

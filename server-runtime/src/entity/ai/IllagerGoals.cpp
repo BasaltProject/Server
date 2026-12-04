@@ -151,8 +151,14 @@ void ThrowPotionGoal::tick(MobContext& mob) {
         return target->entity->effects.contains(wire::common::Identifier::vanilla(std::string{effect}));
     };
     const double health = player != nullptr ? player->health : target->entity->health;
+    static constexpr std::array<std::string_view, 6> kRaiders{"pillager",   "vindicator", "evoker",
+                                                              "illusioner", "witch",      "ravager"};
+    const bool ally = player == nullptr && std::ranges::contains(kRaiders, target->entity->type().path());
     std::string_view potion = "harming";
-    if (distance >= kSlownessRange && !has("slowness")) {
+    if (ally) {
+        constexpr double kBadlyHurt = 4.0;
+        potion = health <= kBadlyHurt ? "healing" : "regeneration";
+    } else if (distance >= kSlownessRange && !has("slowness")) {
         potion = "slowness";
     } else if (health >= kPoisonHealth && !has("poison")) {
         potion = "poison";
@@ -162,6 +168,9 @@ void ThrowPotionGoal::tick(MobContext& mob) {
     const double eye = player != nullptr ? static_cast<double>(player->sneaking ? 1.27F : 1.62F)
                                          : mobBreathing::eyeHeightOf(*target->entity);
     mob.actions.throwPotion(mob.mob, target->x, target->y + eye, target->z, potion);
+    if (ally) {
+        mob.mob.targetId.reset();
+    }
 }
 
 bool CastingSpellGoal::canUse(MobContext& mob) { return mob.mob.spellType != 0; }

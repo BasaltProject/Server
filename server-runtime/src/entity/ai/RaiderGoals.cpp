@@ -255,6 +255,36 @@ void HoldGroundAttackGoal::tick(MobContext& mob) {
     }
 }
 
+bool HealRaiderGoal::canUse(MobContext& mob) {
+    if (mob.mob.healCooldown > 0 || !mob.random.nextBoolean() || !raiding(mob)) {
+        return false;
+    }
+    static constexpr std::array<std::string_view, 5> kHealable{"pillager", "vindicator", "evoker", "illusioner",
+                                                               "ravager"};
+    const double range = mob.mob.attributeWithModifiers("minecraft:follow_range");
+    double best = range * range;
+    found_.reset();
+    for (const ServerEntity* other : mob.entities) {
+        if (other == nullptr || other->removed || other->dying ||
+            !std::ranges::contains(kHealable, other->type().path())) {
+            continue;
+        }
+        const double distance = mob.distanceSquaredTo(other->x, other->y, other->z);
+        if (distance <= best && mob.canSee(*other)) {
+            best = distance;
+            found_ = other->entityId();
+        }
+    }
+    return found_.has_value();
+}
+
+void HealRaiderGoal::start(MobContext& mob) {
+    constexpr std::int32_t kCooldown = 100;
+    mob.mob.healCooldown = kCooldown;
+    TargetGoal::start(mob);
+    mob.mob.targetId = found_;
+}
+
 bool RaiderCelebrationGoal::canUse(MobContext& mob) {
     return mob.mob.health > 0.0 && !targetOf(mob).has_value() && mob.raid.has_value() && mob.raid->loss;
 }

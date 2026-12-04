@@ -656,7 +656,8 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
         add<LookAtPlayerGoal>(selector, 3, kLookFar);
         add<RandomLookAroundGoal>(selector, 3);
         add<HurtByTargetGoal>(selector, 1, raiderNames());
-        add<NearestAttackablePlayerGoal>(selector, 2);
+        add<HealRaiderGoal>(selector, 2);
+        add<NearestAttackablePlayerGoal>(selector, 3);
         return true;
     }
     if (path == "pillager") {

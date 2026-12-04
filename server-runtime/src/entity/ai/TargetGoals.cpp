@@ -117,6 +117,9 @@ NearestAttackablePlayerGoal::NearestAttackablePlayerGoal(std::int32_t randomInte
     : TargetGoal(true, unseenMemory), randomInterval_(randomInterval), needsDarkness_(needsDarkness) {}
 
 bool NearestAttackablePlayerGoal::canUse(MobContext& mob) {
+    if (mob.mob.healCooldown > 0) {
+        return false;
+    }
     if (randomInterval_ > 0 && mob.random.nextInt(reducedTickDelay(randomInterval_)) != 0) {
         return false;
     }

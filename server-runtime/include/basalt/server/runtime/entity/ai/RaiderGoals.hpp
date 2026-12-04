@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
+#include <basalt/server/runtime/entity/ai/TargetGoals.hpp>
 
 #include <array>
 #include <cstdint>
@@ -82,6 +83,19 @@ public:
     void stop(MobContext& mob) override;
 
     void tick(MobContext& mob) override;
+};
+
+/// parity: `NearestHealableRaiderTargetGoal`, a witch in a raid turning to one of its own.
+class HealRaiderGoal final : public TargetGoal {
+public:
+    HealRaiderGoal() : TargetGoal(true) {}
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+private:
+    std::optional<std::int32_t> found_;
 };
 
 /// parity: `Raider.RaiderCelebration`.
