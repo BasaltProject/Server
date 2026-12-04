@@ -12,6 +12,7 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/BeeNavigation.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/entity/ai/Goals.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
 #include <basalt/server/runtime/player/PlayerParticles.hpp>
@@ -196,12 +197,19 @@ void MobActionSystem::tickAllay(world::LoadedWorld& world, entity::ai::MobContex
     if (state.panicTicks > 0) {
         --state.panicTicks;
         if (entity::ai::navigation::isDone(allay)) {
-            if (const std::optional<Vec> spot = entity::ai::randomPos::landPos(context.world, allay, random, 5, 4);
-                spot.has_value()) {
+            // parity: `AnimalPanic.getPanicPos`, water first for one on fire.
+            std::optional<Vec> spot =
+                allay.fireTicks > 0 ? entity::ai::PanicGoal::waterNear(context.world, allay) : std::nullopt;
+            if (!spot.has_value()) {
+                spot = entity::ai::randomPos::landPos(context.world, allay, random, 5, 4);
+            }
+            if (spot.has_value()) {
                 state.walk = allays::WalkTarget{.at = *spot, .speed = kSpeedPanic};
             }
         }
-    } else {
+    }
+    // parity: the idle behaviours carry on through the panic, and a wanted item takes the walk back.
+    {
         // parity: `GoToWantedItem(1.75, interrupt, 32)`.
         if (wanted.has_value() && canPickUp) {
             state.walk = allays::WalkTarget{.at = {wanted->x, wanted->y, wanted->z}, .speed = kSpeedRetrieve};
