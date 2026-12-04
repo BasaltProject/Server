@@ -85,7 +85,10 @@ void MobActionSystem::tickBreeze(world::LoadedWorld& world, entity::ai::MobConte
         const ServerEntity* mob = context.entityById(*breeze.targetId);
         const bool alive =
             (player != nullptr && player->targetable) || (mob != nullptr && !mob->dying && !mob->removed);
-        if (nearestAttackable == breeze.targetId) {
+        // parity: `Sensor.wasEntityAttackableLastNTicks`, asked of the target itself, nearest or not.
+        if (alive && targetAt.has_value() && inSight(*targetAt) &&
+            context.distanceSquaredTo((*targetAt)[0], (*targetAt)[1], (*targetAt)[2]) <=
+                kTargetingRange * kTargetingRange) {
             state.targetSeen = now;
         }
         if (!targetAt.has_value() || !alive || now - state.targetSeen > breezes::kRememberTarget) {
