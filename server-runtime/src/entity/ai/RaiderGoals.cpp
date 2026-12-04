@@ -201,6 +201,60 @@ void RaiderMoveThroughVillageGoal::tick(MobContext& mob) {
     static_cast<void>(navigation::moveTo(mob.world, mob.mob, (*next)[0], (*next)[1], (*next)[2], kVillageSpeed));
 }
 
+namespace {
+
+/// Every raider within eight blocks takes up the same target.
+void shout(MobContext& mob, bool angry) {
+    constexpr double kRange = 8.0;
+    static constexpr std::array<std::string_view, 6> kRaiders{"pillager",   "vindicator", "evoker",
+                                                              "illusioner", "witch",      "ravager"};
+    for (ServerEntity* other : mob.entities) {
+        if (other == nullptr || other == &mob.mob || other->removed || other->dying ||
+            !std::ranges::contains(kRaiders, other->type().path()) || std::abs(other->x - mob.mob.x) > kRange ||
+            std::abs(other->y - mob.mob.y) > kRange || std::abs(other->z - mob.mob.z) > kRange) {
+            continue;
+        }
+        other->targetId = mob.mob.targetId;
+        other->aggressive = other->aggressive || angry;
+    }
+}
+
+} // namespace
+
+bool HoldGroundAttackGoal::canUse(MobContext& mob) {
+    constexpr std::int32_t kHurtMemory = 100;
+    const ServerEntity& self = mob.mob;
+    const bool struckByPlayer = self.lastHurtByMob.has_value() &&
+                                self.tickCount - self.lastHurtByMobTimestamp <= kHurtMemory &&
+                                mob.playerById(*self.lastHurtByMob) != nullptr;
+    return !mob.raid.has_value() && self.patrolling && targetOf(mob).has_value() && !self.aggressive && !struckByPlayer;
+}
+
+void HoldGroundAttackGoal::start(MobContext& mob) {
+    navigation::stop(mob.mob);
+    shout(mob, false);
+}
+
+void HoldGroundAttackGoal::stop(MobContext& mob) {
+    if (targetOf(mob).has_value()) {
+        shout(mob, true);
+        mob.mob.aggressive = true;
+    }
+}
+
+void HoldGroundAttackGoal::tick(MobContext& mob) {
+    constexpr double kHostileSquared = 100.0;
+    const std::optional<TargetView> target = targetOf(mob);
+    if (!target.has_value()) {
+        return;
+    }
+    if (mob.distanceSquaredTo(target->x, target->y, target->z) > kHostileSquared) {
+        lookControl::lookAt(mob.mob, target->x, target->y, target->z, 30.0F, 30.0F);
+    } else {
+        mob.mob.aggressive = true;
+    }
+}
+
 bool RaiderCelebrationGoal::canUse(MobContext& mob) {
     return mob.mob.health > 0.0 && !targetOf(mob).has_value() && mob.raid.has_value() && mob.raid->loss;
 }

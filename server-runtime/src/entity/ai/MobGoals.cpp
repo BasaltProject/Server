@@ -492,6 +492,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
                              path == "ravager");
         if (path == "vindicator") {
             // parity: `Vindicator.registerGoals`.
+            add<HoldGroundAttackGoal>(selector, 4);
             add<AvoidEntityGoal>(selector, 1, Names{"creaking"}, 8.0, 1.0, 1.2);
             add<RandomStrollGoal>(selector, 8, 0.6);
             add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);
@@ -660,6 +661,7 @@ bool buildIllager(GoalSelector& selector, std::string_view path) {
         addRaiderGoals(selector);
         add<FloatGoal>(selector, 0);
         add<AvoidEntityGoal>(selector, 1, Names{"creaking"}, 8.0, 1.0, 1.2);
+        add<HoldGroundAttackGoal>(selector, 2);
         add<CrossbowAttackGoal>(selector, 3, 1.0, kCrossbowRange);
         add<RandomStrollGoal>(selector, 8, 0.6);
         add<LookAtPlayerGoal>(selector, 9, kLookMeet, 1.0F);

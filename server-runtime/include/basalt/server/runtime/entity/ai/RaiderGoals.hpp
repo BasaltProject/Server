@@ -68,6 +68,22 @@ private:
     bool stuck_ = false;
 };
 
+/// parity: `Raider.HoldGroundAttackGoal`: a patrol halts at its first sight of prey and calls the others to it.
+class HoldGroundAttackGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move, GoalFlag::Look}; }
+
+    [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+    void stop(MobContext& mob) override;
+
+    void tick(MobContext& mob) override;
+};
+
 /// parity: `Raider.RaiderCelebration`.
 class RaiderCelebrationGoal final : public Goal {
 public:
