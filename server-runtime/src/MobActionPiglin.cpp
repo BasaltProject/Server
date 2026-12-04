@@ -112,7 +112,7 @@ void MobActionSystem::tickPiglin(world::LoadedWorld& world, entity::ai::MobConte
     if (state.brute && context.random.nextFloat() < 0.0125F && state.activity == Activity::Fight) {
         makeSound(world, piglin, "entity.piglin_brute.angry", 1.0F);
     }
-    if (!state.brute && !piglin.dying &&
+    if (!piglin.dying &&
         entity::mobOverrides::griefing(piglin, world.gameRules().get(world::gameRules::kMobGriefing))) {
         piglinPicksUp(world, piglin, state);
     }

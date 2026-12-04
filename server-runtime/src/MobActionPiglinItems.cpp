@@ -140,6 +140,11 @@ void MobActionSystem::throwFromMob(world::LoadedWorld& world, const ServerEntity
 
 bool MobActionSystem::piglinWantsToPickUp(const ServerEntity& piglin, const PiglinState& state, const ItemStack& stack,
                                           std::int64_t now) const {
+    // parity: `PiglinBrute.wantsToPickUp`, a golden axe and nothing else, for a hand without one.
+    if (state.brute) {
+        const std::optional<ItemStack> held = equipment::get(piglin, equipment::Slot::MainHand);
+        return stack.item.path() == "golden_axe" && (!held.has_value() || held->item.path() != "golden_axe");
+    }
     // parity: `Piglin.wantsToPickUp` over `PiglinAi.wantsToPickup`.
     if (isBaby(piglin) && itemTagged("minecraft:ignored_by_piglin_babies", stack.item)) {
         return false;
@@ -241,7 +246,15 @@ void MobActionSystem::piglinPicksUp(world::LoadedWorld& world, ServerEntity& pig
                                                     [&packet](wire::io::ByteBuffer& buffer) { packet.write(buffer); });
             }
         }
-        if (piglinLoves(state, taken.item)) {
+        if (state.brute) {
+            if (const std::optional<ItemStack> held = equipment::get(piglin, equipment::Slot::MainHand);
+                held.has_value()) {
+                throwFromMob(world, piglin, *held, {piglin.x, piglin.y, piglin.z});
+            }
+            equipment::set(piglin, equipment::Slot::MainHand, taken, true);
+            piglin.persistent = true;
+            equipmentChanged(piglin, static_cast<std::uint8_t>(equipment::Slot::MainHand));
+        } else if (piglinLoves(state, taken.item)) {
             state.timeTryingToReachItem.reset();
             if (const std::optional<ItemStack> offhand = equipment::get(piglin, equipment::Slot::OffHand);
                 offhand.has_value()) {
