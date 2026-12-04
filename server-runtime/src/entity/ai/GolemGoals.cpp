@@ -207,4 +207,36 @@ void MoveTowardsTargetGoal::start(MobContext& mob) {
     static_cast<void>(navigation::moveTo(mob.world, mob.mob, wanted_[0], wanted_[1], wanted_[2], speedModifier_));
 }
 
+bool DefendVillageTargetGoal::canUse(MobContext& mob) {
+    constexpr double kAcross = 10.0;
+    constexpr double kUp = 8.0;
+    constexpr double kRange = 64.0;
+    constexpr std::int32_t kHated = -100;
+    const auto near = [&mob](double x, double y, double z) {
+        return std::abs(x - mob.mob.x) <= kAcross + mob.mob.width() &&
+               std::abs(z - mob.mob.z) <= kAcross + mob.mob.width() && y <= mob.mob.y + mob.mob.height() + kUp &&
+               y >= mob.mob.y - kUp - 2.0;
+    };
+    found_.reset();
+    for (ServerEntity* villager : mob.entities) {
+        if (villager == nullptr || villager->removed || villager->type().path() != "villager" ||
+            !near(villager->x, villager->y, villager->z)) {
+            continue;
+        }
+        for (const PlayerView& player : mob.players) {
+            if (player.targetable && near(player.x, player.y, player.z) &&
+                mob.distanceSquaredTo(player.x, player.y, player.z) <= kRange * kRange && mob.canSee(player) &&
+                villager::villagerBrain::reputationOf(*villager, player.uuid) <= kHated) {
+                found_ = player.entityId;
+            }
+        }
+    }
+    return found_.has_value();
+}
+
+void DefendVillageTargetGoal::start(MobContext& mob) {
+    TargetGoal::start(mob);
+    mob.mob.targetId = found_;
+}
+
 } // namespace basalt::server::runtime::entity::ai

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
+#include <basalt/server/runtime/entity/ai/TargetGoals.hpp>
 
 #include <array>
 #include <cstdint>
@@ -39,6 +40,19 @@ public:
 
 private:
     std::array<double, 3> wanted_{};
+};
+
+/// parity: `DefendVillageTargetGoal`, a player some villager near by thinks very ill of.
+class DefendVillageTargetGoal final : public TargetGoal {
+public:
+    DefendVillageTargetGoal() : TargetGoal(false) {}
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+private:
+    std::optional<std::int32_t> found_;
 };
 
 /// parity: `MoveTowardsTargetGoal`, a step towards a target that is near enough.

@@ -403,7 +403,8 @@ bool buildTamed(GoalSelector& selector, const wire::common::Identifier& type, st
         // parity: `IronGolem` alone is a `NeutralMob`.
         add<AngryAtPlayerGoal>(selector, 3);
         add<ResetUniversalAngerTargetGoal>(selector, 4, false);
-        // parity: `DefendVillageTargetGoal` and the golem's list of what counts as a monster, creepers left alone.
+        add<DefendVillageTargetGoal>(selector, 1);
+        // parity: the golem's list of what counts as a monster, creepers left alone.
         Names monsters = enemyNames();
         monsters.erase("creeper");
         add<NearestAttackableEntityGoal>(selector, 3, std::move(monsters), false, 5);
