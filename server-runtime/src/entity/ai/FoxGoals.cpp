@@ -152,12 +152,38 @@ void FoxPounceGoal::tick(MobContext& mob) {
         return;
     }
     lookControl::lookAt(mob.mob, target->x, target->y, target->z);
+    // parity: `FoxPounceGoal.tick`, a leap that comes down into a snow layer ends there.
+    if (mob.mob.onGround && mob.mob.velocityY != 0.0 && !bit_) {
+        const std::optional<std::int32_t> state =
+            mob.world.blockState(blockOf(mob.mob.x), blockOf(mob.mob.y), blockOf(mob.mob.z));
+        const wire::common::Identifier* block =
+            state.has_value() ? server::registry::blockStateDefinitions::blockOf(*state) : nullptr;
+        if (block != nullptr && block->path() == "snow") {
+            setFlags(mob, foxFlags::kFaceplanted, true);
+            mob.mob.targetId.reset();
+            return;
+        }
+    }
     if (!bit_ && target->entity != nullptr && mob.distanceSquaredTo(target->x, target->y, target->z) <= 4.0) {
         bit_ = true;
         mob.actions.hurtMob(mob.mob, *target->entity,
                             static_cast<float>(mob.mob.attributeWithModifiers("minecraft:attack_damage")));
     }
 }
+
+bool FoxFaceplantGoal::canUse(MobContext& mob) { return (mob.mob.foxFlags & foxFlags::kFaceplanted) != 0; }
+
+bool FoxFaceplantGoal::canContinueToUse(MobContext& mob) { return canUse(mob) && countdown_ > 0; }
+
+void FoxFaceplantGoal::start(MobContext& mob) {
+    constexpr std::int32_t kDown = 40;
+    countdown_ = kDown;
+    navigation::stop(mob.mob);
+}
+
+void FoxFaceplantGoal::stop(MobContext& mob) { setFlags(mob, foxFlags::kFaceplanted, false); }
+
+void FoxFaceplantGoal::tick(MobContext& /*mob*/) { --countdown_; }
 
 bool FoxSleepGoal::canSleep(MobContext& mob) {
     constexpr std::int32_t kWait = 140;

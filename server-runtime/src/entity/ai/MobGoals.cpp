@@ -209,6 +209,7 @@ bool buildAnimal(GoalSelector& selector, const wire::common::Identifier& type, s
     }
     // parity: `Fox.registerGoals`.
     if (path == "fox") {
+        add<FoxFaceplantGoal>(selector, 1);
         add<ClimbPowderSnowGoal>(selector, 0);
         add<FloatGoal>(selector, 0);
         add<PanicGoal>(selector, 2, 2.2);

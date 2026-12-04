@@ -11,6 +11,7 @@ namespace foxFlags {
 inline constexpr std::uint8_t kCrouching = 4;
 inline constexpr std::uint8_t kInterested = 8;
 inline constexpr std::uint8_t kPouncing = 16;
+inline constexpr std::uint8_t kFaceplanted = 64;
 inline constexpr std::uint8_t kDefending = 128;
 } // namespace foxFlags
 
@@ -48,6 +49,27 @@ public:
 private:
     std::int32_t crouched_ = 0;
     bool bit_ = false;
+};
+
+/// parity: `Fox.FaceplantGoal`, two seconds head first in the snow.
+class FoxFaceplantGoal final : public Goal {
+public:
+    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Move, GoalFlag::Look, GoalFlag::Jump}; }
+
+    [[nodiscard]] bool canUse(MobContext& mob) override;
+
+    [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
+
+    void start(MobContext& mob) override;
+
+    void stop(MobContext& mob) override;
+
+    [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
+
+    void tick(MobContext& mob) override;
+
+private:
+    std::int32_t countdown_ = 0;
 };
 
 /// parity: `Fox.SleepGoal`, by day, under cover and with nobody about.
