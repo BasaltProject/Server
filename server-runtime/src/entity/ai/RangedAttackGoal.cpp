@@ -27,7 +27,17 @@ bool RangedAttackGoal::canContinueToUse(MobContext& mob) {
     return targetOf(mob).has_value() || !navigation::isDone(mob.mob);
 }
 
+// parity: `DrownedTridentAttackGoal`, which raises the arm that holds the trident while it hunts.
+void RangedAttackGoal::start(MobContext& mob) {
+    if (!onlyHolding_.empty()) {
+        mob.mob.aggressive = true;
+    }
+}
+
 void RangedAttackGoal::stop(MobContext& mob) {
+    if (!onlyHolding_.empty()) {
+        mob.mob.aggressive = false;
+    }
     seeTime_ = 0;
     attackTime_ = -1;
     navigation::stop(mob.mob);

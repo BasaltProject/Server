@@ -382,6 +382,8 @@ public:
 
     [[nodiscard]] bool canContinueToUse(MobContext& mob) override;
 
+    void start(MobContext& mob) override;
+
     void stop(MobContext& mob) override;
 
     void tick(MobContext& mob) override;
