@@ -477,7 +477,10 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         if (patrollingTypes().contains(path)) {
             addRaiderGoals(selector);
         }
-        add<FloatGoal>(selector, 0);
+        // parity: neither `ZoglinAi` nor a skeleton swims, so those two sink.
+        if (path != "zoglin" && path != "wither_skeleton") {
+            add<FloatGoal>(selector, 0);
+        }
         // parity: `AbstractSkeleton.meleeGoal` runs at 1.2.
         add<MeleeAttackGoal>(selector, path == "vindicator" ? 5 : 4, path == "wither_skeleton" ? 1.2 : 1.0,
                              path == "ravager");

@@ -4,6 +4,7 @@
 #include <basalt/server/runtime/entity/Attributes.hpp>
 #include <basalt/server/runtime/entity/MobCombat.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
+#include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/brain/BrainBehaviors.hpp>
 #include <basalt/server/runtime/entity/villager/VillagerBrain.hpp>
 #include <basalt/server/runtime/world/Beds.hpp>
@@ -30,6 +31,10 @@ void MobActionSystem::tickVillager(world::LoadedWorld& world, entity::ServerEnti
     entity::villager::villagerBrain::tick(context, villagersIn(world));
     if (villager.brainState != nullptr) {
         entity::brain::runBehaviors(context, *villager.brainState);
+    }
+    // parity: the core's `Swim(0.8)`.
+    if (entity::ai::inWater(world.state(), villager) && random.nextFloat() < 0.8F) {
+        villager.velocityY += 0.04;
     }
     travelMob(world, villager, context.speed);
 }
