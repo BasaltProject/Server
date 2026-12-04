@@ -1,4 +1,6 @@
 #include <basalt/server/registry/BlockShapes.hpp>
+#include <basalt/server/registry/BlockStateDefinitions.hpp>
+#include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/entity/FlyingPathFinder.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
@@ -138,6 +140,31 @@ template <typename Supplier>
     return best;
 }
 
+/// parity: `ParrotWanderGoal.getTreePos`, the first two open squares over leaves or a log near by.
+[[nodiscard]] std::optional<Block> treePerch(MobContext& mob) {
+    const Block own{mth::floor(mob.mob.x), mth::floor(mob.mob.y), mth::floor(mob.mob.z)};
+    const auto open = [&mob](std::int32_t x, std::int32_t y, std::int32_t z) {
+        const std::optional<std::int32_t> state = mob.world.blockState(x, y, z);
+        return state.has_value() && server::registry::blocks::isAir(*state);
+    };
+    for (std::int32_t z = mth::floor(mob.mob.z - 3.0); z <= mth::floor(mob.mob.z + 3.0); ++z) {
+        for (std::int32_t y = mth::floor(mob.mob.y - 6.0); y <= mth::floor(mob.mob.y + 6.0); ++y) {
+            for (std::int32_t x = mth::floor(mob.mob.x - 3.0); x <= mth::floor(mob.mob.x + 3.0); ++x) {
+                const std::optional<std::int32_t> below = mob.world.blockState(x, y - 1, z);
+                if (Block{x, y, z} == own || !below.has_value() || !open(x, y, z) || !open(x, y + 1, z)) {
+                    continue;
+                }
+                const wire::common::Identifier* block = server::registry::blockStateDefinitions::blockOf(*below);
+                if (block != nullptr && (block->path().ends_with("_leaves") ||
+                                         mob.actions.blockTagged("minecraft:logs", *block).value_or(false))) {
+                    return Block{x, y, z};
+                }
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 HoverWanderGoal::HoverWanderGoal(std::int32_t interval, bool whenIdle) : interval_(interval), whenIdle_(whenIdle) {}
@@ -152,7 +179,15 @@ bool HoverWanderGoal::canUse(MobContext& mob) {
     const float pitch = mob.mob.pitch * (std::numbers::pi_v<float> / 180.0F);
     const auto xDir = static_cast<double>(mth::sin(yaw) * mth::cos(pitch));
     const auto zDir = static_cast<double>(mth::cos(yaw) * mth::cos(pitch));
-    std::optional<Block> target = bestOf(mob, [&] { return hoverCandidate(mob, xDir, zDir); });
+    // parity: `ParrotWanderGoal.getPosition`, a tree all but one time in a thousand.
+    constexpr float kPlainOdds = 0.001F;
+    std::optional<Block> target;
+    if (mob.mob.type().path() == "parrot" && mob.random.nextFloat() >= kPlainOdds) {
+        target = treePerch(mob);
+    }
+    if (!target.has_value()) {
+        target = bestOf(mob, [&] { return hoverCandidate(mob, xDir, zDir); });
+    }
     if (!target.has_value()) {
         target = bestOf(mob, [&] { return airCandidate(mob, xDir, zDir); });
     }
