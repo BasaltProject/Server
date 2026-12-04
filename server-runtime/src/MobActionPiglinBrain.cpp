@@ -434,9 +434,10 @@ void MobActionSystem::piglinSpearFight(world::LoadedWorld& world, entity::ai::Mo
     // parity: the ridden distance bonus both reposition behaviours give a passenger.
     const std::int32_t mountDistance = piglin.vehicleId.has_value() ? 2 : 0;
     const kit::Vec targetPos{target.x, target.y, target.z};
-    const auto awayFromTarget = [&](double maxDistance) {
-        const int horizontal = static_cast<std::int32_t>(std::max(1.0, maxDistance));
-        return entity::ai::randomPos::landPosAway(context.world, piglin, context.random, horizontal, 7, targetPos);
+    const auto awayFromTarget = [&](double least, double most) {
+        const int horizontal = static_cast<std::int32_t>(std::max(1.0, most));
+        return entity::ai::randomPos::landPosAway(context.world, piglin, context.random, horizontal, 7, targetPos,
+                                                  std::max(0.0, least));
     };
     switch (state.spear) {
     case piglins::SpearStatus::Approach: {
@@ -454,6 +455,10 @@ void MobActionSystem::piglinSpearFight(world::LoadedWorld& world, entity::ai::Mo
     }
     case piglins::SpearStatus::Charging: {
         // parity: `SpearAttack`, the charge runs its engage time then hands over to the retreat.
+        if (piglin.targetId.has_value()) {
+            spearStrike(piglin, spear->delayTicks + spear->damage.maxDurationTicks - state.spearEngageTime,
+                        *piglin.targetId);
+        }
         --state.spearEngageTime;
         if (state.spearEngageTime <= 0) {
             state.spear = piglins::SpearStatus::Retreat;
@@ -474,7 +479,9 @@ void MobActionSystem::piglinSpearFight(world::LoadedWorld& world, entity::ai::Mo
         kit::walkTo(state.motion, targetPos, 1.0F, 0, piglin.targetId);
         if (distanceSquared < 4.0 || entity::ai::navigation::isDone(piglin)) {
             const double distance = std::sqrt(distanceSquared);
-            if (const std::optional<kit::Vec> away = awayFromTarget(7 + mountDistance - distance); away.has_value()) {
+            if (const std::optional<kit::Vec> away =
+                    awayFromTarget(6 + mountDistance - distance, 7 + mountDistance - distance);
+                away.has_value()) {
                 state.spearChargePos =
                     kit::Block{mth::floor((*away)[0]), mth::floor((*away)[1]), mth::floor((*away)[2])};
             } else {
@@ -487,7 +494,8 @@ void MobActionSystem::piglinSpearFight(world::LoadedWorld& world, entity::ai::Mo
         // parity: `SpearRetreat`, a position away kept for a hundred ticks at most.
         if (!state.spearFleeingPos.has_value()) {
             const double distance = std::sqrt(distanceSquared);
-            const std::optional<kit::Vec> away = awayFromTarget(11 + mountDistance - distance);
+            const std::optional<kit::Vec> away =
+                awayFromTarget(9 + mountDistance - distance, 11 + mountDistance - distance);
             if (!away.has_value()) {
                 state.spear = piglins::SpearStatus::Approach;
                 state.spearFleeingTime = 0;

@@ -520,6 +520,11 @@ public:
     std::int32_t pathFallLimit = 3;
     /// parity: `NearestHealableRaiderTargetGoal.cooldown`, while it runs a witch lets players be.
     std::int32_t healCooldown = 0;
+    /// parity: `Entity.getKnownSpeed`, how far the last tick actually carried it.
+    std::array<double, 3> knownSpeed{};
+    std::optional<std::array<double, 3>> lastTickPosition;
+    /// parity: `LivingEntity.wasRecentlyStabbed`, when its spear last went into its target.
+    std::int64_t lastStabTime = 0;
 
     /// `Mob.isAggressive`, the arms-up flag that melee goals raise and a plugin may set.
     bool aggressive = false;

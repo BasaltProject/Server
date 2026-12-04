@@ -280,11 +280,12 @@ namespace {
 
 [[nodiscard]] std::optional<Spot> landInDirection(world::WorldState& world, const ServerEntity& mob,
                                                   random::RandomSource& random, double maxHorizontal,
-                                                  std::int32_t vertical, double dirX, double dirZ, bool restrict) {
+                                                  std::int32_t vertical, double dirX, double dirZ, bool restrict,
+                                                  double minHorizontal = 0.0) {
     return best(
         [&]() -> std::optional<Block> {
             const std::optional<Block> offset =
-                directionWithin(random, 0.0, maxHorizontal, vertical, dirX, dirZ, kQuarterTurn);
+                directionWithin(random, minHorizontal, maxHorizontal, vertical, dirX, dirZ, kQuarterTurn);
             if (!offset.has_value()) {
                 return std::nullopt;
             }
@@ -303,7 +304,8 @@ std::optional<Spot> landPosTowards(world::WorldState& world, const ServerEntity&
 }
 
 std::optional<Spot> landPosAway(world::WorldState& world, const ServerEntity& mob, random::RandomSource& random,
-                                std::int32_t horizontal, std::int32_t vertical, const Spot& away) {
+                                std::int32_t horizontal, std::int32_t vertical, const Spot& away,
+                                double minHorizontal) {
     double dirX = mob.x - away[0];
     double dirZ = mob.z - away[2];
     const double dirY = mob.y - away[1];
@@ -311,7 +313,8 @@ std::optional<Spot> landPosAway(world::WorldState& world, const ServerEntity& mo
         dirX = random.nextDouble() - 0.5;
         dirZ = random.nextDouble() - 0.5;
     }
-    return landInDirection(world, mob, random, horizontal, vertical, dirX, dirZ, restricted(mob, horizontal));
+    return landInDirection(world, mob, random, horizontal, vertical, dirX, dirZ, restricted(mob, horizontal),
+                           minHorizontal);
 }
 
 } // namespace basalt::server::runtime::entity::ai::randomPos

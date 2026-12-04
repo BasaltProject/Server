@@ -268,6 +268,9 @@ public:
     virtual void levelEvent(ServerEntity& /*mob*/, std::int32_t /*event*/, std::int32_t /*x*/, std::int32_t /*y*/,
                             std::int32_t /*z*/, std::int32_t /*data*/) {}
 
+    /// parity: `KineticWeapon.damageEntities`, one tick of a charge `ticksUsed` ticks old against its target.
+    virtual void spearStrike(ServerEntity& /*mob*/, std::int32_t /*ticksUsed*/, std::int32_t /*targetId*/) {}
+
     /// parity: `DoorInteractGoal.setOpen`.
     virtual void openDoor(ServerEntity& /*mob*/, std::int32_t /*x*/, std::int32_t /*y*/, std::int32_t /*z*/) {}
 

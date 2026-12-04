@@ -29,6 +29,7 @@
 #include <basalt/server/runtime/entity/ai/RaiderGoals.hpp>
 #include <basalt/server/runtime/entity/ai/ShulkerGoals.hpp>
 #include <basalt/server/runtime/entity/ai/SilverfishGoals.hpp>
+#include <basalt/server/runtime/entity/ai/SpearUseGoal.hpp>
 #include <basalt/server/runtime/entity/ai/SpecialGoals.hpp>
 #include <basalt/server/runtime/entity/ai/StriderGoals.hpp>
 #include <basalt/server/runtime/entity/ai/SunGoals.hpp>
@@ -447,6 +448,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         add<BreakDoorGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 3, 1.0);
         add<MoveThroughVillageGoal>(selector, 6);
+        add<SpearUseGoal>(selector, 2);
         monsterTail(selector);
         add<HurtByTargetGoal>(selector, 1, Names{}, true, Names{"zombified_piglin"});
         add<NearestAttackablePlayerGoal>(selector, 2);
@@ -460,6 +462,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         // parity: `ZombifiedPiglin.addBehaviourGoals`.
         add<TrampleTurtleEggGoal>(selector, 4);
         add<BreakDoorGoal>(selector, 1);
+        add<SpearUseGoal>(selector, 1);
         add<MeleeAttackGoal>(selector, 2, 1.0);
         monsterTail(selector);
         add<HurtByTargetGoal>(selector, 1, HurtByTargetGoal::Types{}, true);

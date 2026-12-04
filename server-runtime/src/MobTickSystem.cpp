@@ -254,6 +254,11 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
     if (entity.swellDirection < 0 && entity.swell > 0) {
         entity.swell--;
     }
+    if (entity.lastTickPosition.has_value()) {
+        entity.knownSpeed = {entity.x - (*entity.lastTickPosition)[0], entity.y - (*entity.lastTickPosition)[1],
+                             entity.z - (*entity.lastTickPosition)[2]};
+    }
+    entity.lastTickPosition = std::array<double, 3>{entity.x, entity.y, entity.z};
     if (entity.healCooldown > 0) {
         entity.healCooldown--;
     }

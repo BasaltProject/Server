@@ -282,6 +282,7 @@ basalt_module(server-runtime-core
         src/ContainerSlotsCrafting.cpp
         src/ContainerRecipeAwards.cpp
         src/ContainerRecipePlacing.cpp
+        src/MobActionSpear.cpp
         src/MobActionSystem.cpp
         src/ItemUseTimers.cpp
         src/PlayerLifecycle.cpp
@@ -801,6 +802,7 @@ basalt_module(server-runtime-core
         src/entity/ai/BreedingGoals.cpp
         src/entity/ai/Visibility.cpp
         src/entity/ai/LookAtPlayerGoal.cpp
+        src/entity/ai/SpearUseGoal.cpp
         src/entity/ai/SunGoals.cpp
         src/entity/ai/BlockRaidGoals.cpp
         src/entity/ai/CompanionGoals.cpp

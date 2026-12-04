@@ -119,6 +119,7 @@ public:
     float localDifficulty(const entity::ServerEntity& mob) override;
     bool easyDifficulty(const entity::ServerEntity& mob) override;
     void openDoor(entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
+    void spearStrike(entity::ServerEntity& mob, std::int32_t ticksUsed, std::int32_t targetId) override;
     void changeBlock(entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at, std::int32_t stateId) override;
     float walkTargetValue(const entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
 

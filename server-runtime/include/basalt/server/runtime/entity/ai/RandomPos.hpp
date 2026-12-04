@@ -59,7 +59,7 @@ using Weight = std::function<double(std::int32_t x, std::int32_t y, std::int32_t
 /// parity: `LandRandomPos.getPosAway`.
 [[nodiscard]] std::optional<Spot> landPosAway(world::WorldState& world, const ServerEntity& mob,
                                               random::RandomSource& random, std::int32_t horizontal,
-                                              std::int32_t vertical, const Spot& away);
+                                              std::int32_t vertical, const Spot& away, double minHorizontal = 0.0);
 
 } // namespace randomPos
 
