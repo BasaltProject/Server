@@ -400,7 +400,8 @@ std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look
             continue;
         }
         const double distance = mob.distanceSquaredTo(other->x, other->y, other->z);
-        if (distance < best) {
+        // parity: `findValidBreedPartner` picks among the visible ones only.
+        if (distance < best && mob.canSee(*other)) {
             best = distance;
             partner = other;
         }
