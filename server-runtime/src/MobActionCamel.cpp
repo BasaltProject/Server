@@ -194,6 +194,18 @@ void MobActionSystem::tickCamel(world::LoadedWorld& world, entity::ai::MobContex
     }
 }
 
+void MobActionSystem::camelLeashPulled(world::LoadedWorld& world, ServerEntity& camel) {
+    CamelState& state = camels::stateOf(camel);
+    const std::int64_t now = world.gameTime();
+    if (!camels::sitting(state) || camels::poseTime(state, now) < camels::kSitDownTicks ||
+        !canChangePose(world.state(), camel, state)) {
+        return;
+    }
+    makeSound(world, camel, std::string{husk(camel) ? "entity.camel_husk." : "entity.camel."} + "stand", 1.0F);
+    state.lastPoseTick = now;
+    world::vibrations::emit(world.state(), "entity_action", camel.x, camel.y, camel.z, now, {.entity = camel.uuid()});
+}
+
 void MobActionSystem::camelRidden(world::LoadedWorld& world, ServerEntity& camel, const player::PlayerSession& rider) {
     // parity: `Camel.tickRidden`: forward on the keys gets a settled sitting camel up.
     CamelState& state = camels::stateOf(camel);

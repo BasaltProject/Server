@@ -263,6 +263,9 @@ void MobActionSystem::tickLeash(world::LoadedWorld& world, ServerEntity& leashed
         leashed.velocityX += pull->push[0];
         leashed.velocityY += pull->push[1];
         leashed.velocityZ += pull->push[2];
+        if (leashed.camel != nullptr) {
+            camelLeashPulled(world, leashed);
+        }
     } else if (!entity::boats::isBoat(leashed.type()) && leashed.type().path() != "allay" &&
                leashed.type().path() != "happy_ghast" && leashed.panicTicks <= 0 && !leashed.noAi) {
         // parity: `PathfinderMob.closeRangeLeashBehaviour`.

@@ -260,6 +260,8 @@ public:
                        const world::fallLanding::Landing& landing);
 
     void camelRidden(world::LoadedWorld& world, entity::ServerEntity& camel, const player::PlayerSession& rider);
+    /// parity: `Camel.onElasticLeashPull`, which gets a settled sitting camel up.
+    void camelLeashPulled(world::LoadedWorld& world, entity::ServerEntity& camel);
 
     void tickParrot(world::LoadedWorld& world, entity::ServerEntity& parrot);
 
