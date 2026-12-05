@@ -1,3 +1,4 @@
+#include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
@@ -29,7 +30,8 @@ Submersion computeSubmersion(std::int32_t stateId) {
     if (path == "lava") {
         return Submersion::Lava;
     }
-    return Submersion::None;
+    // parity: `BlockState.getFluidState`, kelp, seagrass, bubble columns and waterlogged blocks hold water.
+    return registry::blockFluids::hasWaterFluid(stateId) ? Submersion::Water : Submersion::None;
 }
 
 } // namespace

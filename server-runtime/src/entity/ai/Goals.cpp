@@ -44,8 +44,12 @@ constexpr double kEyeShare = 0.85;
 /// parity: `LivingEntity.aiStep` jumping: `jumpInLiquid` unless it stands in a shallow one.
 void swimUpOrJump(MobContext& mob) {
     const auto fluidAt = [&mob](double y) {
-        const std::string_view path = blockPathAt(mob.world, blockOf(mob.mob.x), blockOf(y), blockOf(mob.mob.z));
-        return path == "water" || path == "lava";
+        // parity: `Entity.getFluidHeight`, so kelp, seagrass and waterlogged blocks hold water too.
+        const std::optional<std::int32_t> state =
+            mob.world.blockState(blockOf(mob.mob.x), blockOf(y), blockOf(mob.mob.z));
+        return state.has_value() &&
+               (reg::blockFluids::hasWaterFluid(*state) ||
+                blockPathAt(mob.world, blockOf(mob.mob.x), blockOf(y), blockOf(mob.mob.z)) == "lava");
     };
     constexpr double kShallow = 0.4;
     if (fluidAt(mob.mob.y) && (!mob.mob.onGround || fluidAt(mob.mob.y + kShallow + 0.6))) {

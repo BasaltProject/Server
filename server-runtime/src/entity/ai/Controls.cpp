@@ -788,8 +788,8 @@ bool inWater(world::WorldState& world, const ServerEntity& mob) {
     if (!state.has_value()) {
         return false;
     }
-    const wire::common::Identifier* block = reg::blockStateDefinitions::blockOf(*state);
-    return block != nullptr && block->path() == "water";
+    // parity: `Entity.isInWater`, which kelp and waterlogged blocks hold as well.
+    return reg::blockFluids::hasWaterFluid(*state);
 }
 
 bool isPassable(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
