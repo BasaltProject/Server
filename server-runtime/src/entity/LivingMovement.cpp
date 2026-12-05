@@ -409,7 +409,6 @@ void jump(world::WorldState& world, ServerEntity& entity) {
     const double power =
         entity.tuning != nullptr ? entity.attributeWithModifiers("minecraft:jump_strength") : kJumpPower;
     entity.velocityY = power * static_cast<double>(registry::blockMovement::jumpFactorOf(blockUnder(world, entity)));
-    entity.onGround = false;
 }
 
 } // namespace basalt::server::runtime::entity::livingMovement

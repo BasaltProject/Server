@@ -22,19 +22,20 @@ namespace {
 }
 
 /// parity: `Rabbit.jumpFromGround`, with a push forward when it takes off from a standstill.
-void takeOff(world::WorldState& world, ServerEntity& rabbit) {
+bool takeOff(world::WorldState& world, ServerEntity& rabbit) {
     constexpr double kStrength = 0.42;
     constexpr double kStill = 0.01;
     constexpr double kPush = 0.1;
     const double power = hopPower(rabbit);
+    const double before = rabbit.velocityY;
     livingMovement::jump(world, rabbit);
-    if (rabbit.onGround) {
-        return;
+    if (rabbit.velocityY == before) {
+        return false;
     }
     rabbit.velocityY *= power / kStrength;
     const double flat = (rabbit.velocityX * rabbit.velocityX) + (rabbit.velocityZ * rabbit.velocityZ);
     if (rabbit.moveSpeed <= 0.0 || flat >= kStill) {
-        return;
+        return true;
     }
     const double rise = rabbit.age < 0 ? 0.5 : 1.5;
     const double share = kPush / std::sqrt((rise * rise) + 1.0);
@@ -42,6 +43,7 @@ void takeOff(world::WorldState& world, ServerEntity& rabbit) {
     rabbit.velocityX -= std::sin(radians) * share;
     rabbit.velocityY += rise * share;
     rabbit.velocityZ += std::cos(radians) * share;
+    return true;
 }
 
 } // namespace
@@ -70,8 +72,7 @@ void tickRabbit(world::WorldState& world, ServerEntity& mob, double speed) {
     }
     hop.rabbitWasOnGround = mob.onGround;
     if (mob.onGround && hop.rabbitHop > 0) {
-        takeOff(world, mob);
-        hop.rabbitHopped = !mob.onGround;
+        hop.rabbitHopped = takeOff(world, mob);
     }
     // parity: `RabbitMoveControl.tick`: it goes nowhere sitting between hops.
     const bool going =
