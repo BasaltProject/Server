@@ -274,10 +274,13 @@ void MobActionSystem::tickHoglin(world::LoadedWorld& world, entity::ai::MobConte
         if (const std::optional<kit::Vec> from = kit::positionOf(context, *state.avoidTarget.value, false);
             from.has_value() && !state.motion.walk.has_value() &&
             context.distanceSquaredTo((*from)[0], (*from)[1], (*from)[2]) < 225.0) {
-            if (const std::optional<kit::Vec> flee =
-                    entity::ai::randomPos::landPosAway(context.world, hoglin, context.random, 16, 7, *from);
-                flee.has_value()) {
-                kit::walkTo(state.motion, *flee, 1.3F, 0);
+            for (std::int32_t attempt = 0; attempt < 10; ++attempt) {
+                if (const std::optional<kit::Vec> flee =
+                        entity::ai::randomPos::landPosAway(context.world, hoglin, context.random, 16, 7, *from);
+                    flee.has_value()) {
+                    kit::walkTo(state.motion, *flee, 1.3F, 0);
+                    break;
+                }
             }
         }
         hoglinIdleMovement(context, state, sense.repellent);
