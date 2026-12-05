@@ -263,13 +263,12 @@ bool mobDespawn::shouldDespawn(ServerEntity& mob, MobCategory category, const Ra
         "pig",       "polar_bear", "rabbit",       "sheep",       "skeleton_horse",
         "sniffer",   "strider",    "trader_llama", "turtle",      "wolf"};
 
-    if (mobPersistence::keeps(mob)) {
-        mob.idleTicks = 0;
-        return false;
-    }
     // parity: `Mob.checkDespawn` restarts the clock beside a player, whether or not the mob could ever despawn.
     if (nearestDistance.has_value() && *nearestDistance < ranges.soft) {
         mob.idleTicks = 0;
+        return false;
+    }
+    if (mobPersistence::keeps(mob)) {
         return false;
     }
     const std::string_view path = mob.type().path();
