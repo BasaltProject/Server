@@ -145,7 +145,12 @@ void MobActionSystem::tickSniffer(world::LoadedWorld& world, entity::ai::MobCont
     }
     const bool wasPanicking = state.panicTicks > 0;
     const bool panicking = kit::panic(context, state.motion, state.panicTicks, 2.0F);
-    const auto tempted = [&state] { return state.temptation.following; };
+    const auto bait = [this](const wire::common::Identifier& item) {
+        return itemTagged("minecraft:sniffer_food", item);
+    };
+    // parity: `Sniffer.isTempted` reads the sensor, so food stops a search or a dig too.
+    const bool baited = kit::baited(context, bait);
+    const auto tempted = [&state, baited] { return baited || state.temptation.following; };
     // parity: `Sniffer.canSniff`.
     const auto canSniff = [&] {
         return !tempted() && state.panicTicks <= 0 && !inWater && sniffer.loveTicks <= 0 && sniffer.onGround &&
@@ -225,15 +230,17 @@ void MobActionSystem::tickSniffer(world::LoadedWorld& world, entity::ai::MobCont
     switch (state.activity) {
     case Activity::Idle: {
         const bool hadBreedTarget = state.breedTarget.has_value();
-        state.breedTarget = kit::makeLove(context, state.motion, state.look, 1.0F, 2);
+        // parity: `Sniffer.canMate`, only between idle, scenting or happy ones.
+        state.breedTarget = kit::makeLove(context, state.motion, state.look, 1.0F, 2, [](const ServerEntity& one) {
+            const Pose pose = one.sniffer != nullptr ? one.sniffer->pose : Pose::Idling;
+            return pose == Pose::Idling || pose == Pose::Scenting || pose == Pose::FeelingHappy;
+        });
         if (state.breedTarget.has_value() && !hadBreedTarget) {
             resetSniffing();
         }
         const bool wasFollowing = state.temptation.following;
-        static_cast<void>(kit::tempt(
-            context, state.motion, state.look, state.temptation, 1.25F,
-            [this](const wire::common::Identifier& item) { return itemTagged("minecraft:sniffer_food", item); },
-            baby ? 2.5 : 3.5));
+        static_cast<void>(
+            kit::tempt(context, state.motion, state.look, state.temptation, 1.25F, bait, baby ? 2.5 : 3.5));
         if (state.temptation.following && !wasFollowing) {
             resetSniffing();
         }

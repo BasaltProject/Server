@@ -400,10 +400,10 @@ void chaseTarget(MobContext& mob, Motion& motion, Look& look, float speed) {
     walkTo(motion, {target->x, target->y, target->z}, speed, 0, mob.mob.targetId);
 }
 
-std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed,
-                                     std::int32_t closeEnough) {
+std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed, std::int32_t closeEnough,
+                                     const std::function<bool(const ServerEntity&)>& suits) {
     // parity: `AnimalMakeLove` needs the same.
-    if (mob.mob.loveTicks <= 0 || mob.mob.age != 0 || motion.panicking) {
+    if (mob.mob.loveTicks <= 0 || mob.mob.age != 0 || motion.panicking || (suits && !suits(mob.mob))) {
         mob.mob.courtshipTicks = 0;
         return std::nullopt;
     }
@@ -413,7 +413,7 @@ std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look
     double best = reach * reach;
     for (ServerEntity* other : mob.entities) {
         if (other == &mob.mob || other->removed || other->dying || other->type() != mob.mob.type() ||
-            other->loveTicks <= 0 || other->age != 0) {
+            other->loveTicks <= 0 || other->age != 0 || (suits && !suits(*other))) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(other->x, other->y, other->z);
@@ -613,6 +613,13 @@ bool tempt(MobContext& mob, Motion& motion, Look& look, Temptation& temptation, 
         walkTo(motion, {player->x, player->y, player->z}, speed, 2, player->entityId);
     }
     return true;
+}
+
+bool baited(const MobContext& mob, const std::function<bool(const wire::common::Identifier&)>& tempts) {
+    return std::ranges::any_of(mob.players, [&](const PlayerView& player) {
+        return !player.spectator && player.holding(tempts) &&
+               mob.distanceSquaredTo(player.x, player.y, player.z) <= 100.0;
+    });
 }
 
 } // namespace basalt::server::runtime::entity::ai::brainKit

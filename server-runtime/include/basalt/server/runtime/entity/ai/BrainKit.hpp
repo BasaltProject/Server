@@ -130,8 +130,8 @@ bool meleeAttack(MobContext& mob, std::int64_t& coolingUntil, std::int32_t coold
 void chaseTarget(MobContext& mob, Motion& motion, Look& look, float speed);
 
 /// parity: `AnimalMakeLove`.
-std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed,
-                                     std::int32_t closeEnough);
+std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed, std::int32_t closeEnough,
+                                     const std::function<bool(const ServerEntity&)>& suits = {});
 
 /// parity: `BabyFollowAdult`.
 bool followAdult(MobContext& mob, Motion& motion, Look& look, std::int32_t minRange, std::int32_t maxRange,
@@ -159,6 +159,9 @@ struct Temptation {
     std::int32_t cooldown = 0;
     bool following = false;
 };
+
+/// parity: `TemptingSensor`, whether a player within ten blocks holds the bait.
+[[nodiscard]] bool baited(const MobContext& mob, const std::function<bool(const wire::common::Identifier&)>& tempts);
 
 bool tempt(MobContext& mob, Motion& motion, Look& look, Temptation& temptation, float speed,
            const std::function<bool(const wire::common::Identifier&)>& tempts, double closeEnough = 2.5);
