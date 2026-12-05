@@ -2,7 +2,9 @@
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/Aabb.hpp>
 #include <basalt/server/runtime/entity/EntityCollision.hpp>
+#include <basalt/server/runtime/entity/PathTypes.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
+#include <basalt/server/runtime/entity/WalkNodeEvaluator.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/LongJump.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
@@ -151,9 +153,10 @@ std::optional<Vec> vectorForAngle(MobContext& context, const Vec& target, float 
 
 bool defaultAcceptable(const MobContext& mob, const Block& target) {
     const std::optional<std::int32_t> below = mob.world.blockState(target[0], target[1] - 1, target[2]);
-    const std::optional<std::int32_t> at = mob.world.blockState(target[0], target[1], target[2]);
-    return below.has_value() && at.has_value() && registry::blockShapes::isSolidRender(*below) &&
-           registry::blockShapes::isEmptyShape(*at);
+    // parity: the path type at the spot must cost nothing for this mob, so water, fire and cacti are out.
+    const pathTypes::PathType type = walkNodes::staticType(mob.world, {target[0], target[1], target[2]});
+    return below.has_value() && registry::blockShapes::isSolidRender(*below) &&
+           pathTypes::malusOf(pathTypes::of(mob.mob.type()), type) == 0.0F;
 }
 
 void countDown(State& state) {
