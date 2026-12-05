@@ -400,10 +400,10 @@ void chaseTarget(MobContext& mob, Motion& motion, Look& look, float speed) {
     walkTo(motion, {target->x, target->y, target->z}, speed, 0, mob.mob.targetId);
 }
 
-std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed, std::int32_t closeEnough,
-                                     const std::function<bool(const ServerEntity&)>& suits) {
+std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed,
+                                     std::int32_t closeEnough) {
     // parity: `AnimalMakeLove` needs the same.
-    if (mob.mob.loveTicks <= 0 || mob.mob.age != 0 || motion.panicking || (suits && !suits(mob.mob))) {
+    if (mob.mob.loveTicks <= 0 || mob.mob.age != 0 || motion.panicking) {
         mob.mob.courtshipTicks = 0;
         return std::nullopt;
     }
@@ -412,8 +412,9 @@ std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look
     const double reach = mob.mob.attributeWithModifiers("minecraft:follow_range");
     double best = reach * reach;
     for (ServerEntity* other : mob.entities) {
-        if (other == &mob.mob || other->removed || other->dying || other->type() != mob.mob.type() ||
-            other->loveTicks <= 0 || other->age != 0 || (suits && !suits(*other))) {
+        // parity: `Animal.canMate` and its overrides decide who counts as a partner.
+        if (other == &mob.mob || other->removed || other->dying || other->age != 0 ||
+            !breeding::canMate(mob.mob, *other)) {
             continue;
         }
         const double distance = mob.distanceSquaredTo(other->x, other->y, other->z);

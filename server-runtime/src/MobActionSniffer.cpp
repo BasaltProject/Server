@@ -230,11 +230,7 @@ void MobActionSystem::tickSniffer(world::LoadedWorld& world, entity::ai::MobCont
     switch (state.activity) {
     case Activity::Idle: {
         const bool hadBreedTarget = state.breedTarget.has_value();
-        // parity: `Sniffer.canMate`, only between idle, scenting or happy ones.
-        state.breedTarget = kit::makeLove(context, state.motion, state.look, 1.0F, 2, [](const ServerEntity& one) {
-            const Pose pose = one.sniffer != nullptr ? one.sniffer->pose : Pose::Idling;
-            return pose == Pose::Idling || pose == Pose::Scenting || pose == Pose::FeelingHappy;
-        });
+        state.breedTarget = kit::makeLove(context, state.motion, state.look, 1.0F, 2);
         if (state.breedTarget.has_value() && !hadBreedTarget) {
             resetSniffing();
         }

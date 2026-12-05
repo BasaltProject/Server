@@ -130,8 +130,8 @@ bool meleeAttack(MobContext& mob, std::int64_t& coolingUntil, std::int32_t coold
 void chaseTarget(MobContext& mob, Motion& motion, Look& look, float speed);
 
 /// parity: `AnimalMakeLove`.
-std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed, std::int32_t closeEnough,
-                                     const std::function<bool(const ServerEntity&)>& suits = {});
+std::optional<std::int32_t> makeLove(MobContext& mob, Motion& motion, Look& look, float speed,
+                                     std::int32_t closeEnough);
 
 /// parity: `BabyFollowAdult`.
 bool followAdult(MobContext& mob, Motion& motion, Look& look, std::int32_t minRange, std::int32_t maxRange,
