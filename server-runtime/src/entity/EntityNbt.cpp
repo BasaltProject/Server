@@ -397,6 +397,11 @@ std::unique_ptr<ServerEntity> decode(const NbtCompound& tag, std::int32_t entity
     if (path == "wandering_trader") {
         if (const std::span<const std::int32_t> target = tag.getIntArray("wander_target"); target.size() >= 3) {
             entity->wanderTarget = std::array<std::int32_t, 3>{target[0], target[1], target[2]};
+        } else if (const wire::nbt::NbtList* listed = tag.getList("wander_target");
+                   listed != nullptr && listed->size() == 3 && listed->elementType() == wire::nbt::NbtType::Int) {
+            // parity: `BlockPos.CODEC` reads a list of three ints as well as an int array.
+            const auto at = [listed](std::size_t index) { return *(*listed)[index].get<std::int32_t>(); };
+            entity->wanderTarget = std::array<std::int32_t, 3>{at(0), at(1), at(2)};
         }
     }
     if (path == "wandering_trader") {
