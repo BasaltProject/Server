@@ -9,7 +9,9 @@
 #include <basalt/server/runtime/entity/EntityNbt.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobConversions.hpp>
+#include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/MobStatusEffects.hpp>
+#include <basalt/server/runtime/entity/Piglins.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/villager/Gossips.hpp>
 #include <basalt/server/runtime/entity/villager/VillagerBrain.hpp>
@@ -108,6 +110,25 @@ bool MobActionSystem::tickConversion(world::LoadedWorld& world, const std::vecto
     }
     if (!due.has_value()) {
         return false;
+    }
+    if (mob.type().path() == "piglin") {
+        // parity: `Piglin.finishConversion`, which drops what it was admiring and everything it carried.
+        entity::piglins::PiglinState& held = entity::piglins::stateOf(mob);
+        const std::array<double, 3> here{mob.x, mob.y, mob.z};
+        if (held.admiring.has(world.gameTime())) {
+            if (const std::optional<server::world::loot::ItemStack> offhand =
+                    entity::mobEquipment::get(mob, entity::mobEquipment::Slot::OffHand);
+                offhand.has_value()) {
+                throwFromMob(world, mob, *offhand, here);
+                entity::mobEquipment::set(mob, entity::mobEquipment::Slot::OffHand, std::nullopt, false);
+            }
+        }
+        for (std::optional<server::world::loot::ItemStack>& slot : held.inventory) {
+            if (slot.has_value()) {
+                throwFromMob(world, mob, *slot, here);
+                slot.reset();
+            }
+        }
     }
     if (mob.type().path() != "zombie_villager") {
         return convertMob(world, watchers, mob, *due, {});
