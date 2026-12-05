@@ -341,7 +341,7 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
         if ((entity.tickKinds() & entity::kinds::kDolphin) != 0) {
             actions_->dolphinPicksUp(world, entity);
         }
-        if (entity.tuning != nullptr) {
+        if (entity.canPickUpLoot) {
             actions_->mobPicksUpLoot(world, entity);
         }
         entity::breeding::tick(entity);

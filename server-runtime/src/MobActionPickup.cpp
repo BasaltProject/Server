@@ -1,5 +1,6 @@
 #include <basalt/server/runtime/MobActionSystem.hpp>
 #include <basalt/server/runtime/config/MobsConfig.hpp>
+#include <basalt/server/runtime/entity/ItemReplace.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/MobOverrides.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
@@ -42,8 +43,7 @@ namespace equipment = entity::mobEquipment;
 } // namespace
 
 void MobActionSystem::mobPicksUpLoot(world::LoadedWorld& world, entity::ServerEntity& mob) {
-    if (mob.tuning == nullptr || mob.tuning->canPickUpLoot != true || mob.dying ||
-        handledElsewhere(mob.type().path()) ||
+    if (!mob.canPickUpLoot || mob.dying || handledElsewhere(mob.type().path()) ||
         !entity::mobOverrides::griefing(mob, world.gameRules().get(world::gameRules::kMobGriefing))) {
         return;
     }
@@ -59,8 +59,13 @@ void MobActionSystem::mobPicksUpLoot(world::LoadedWorld& world, entity::ServerEn
         }
         const ItemStack whole{.item = item.item, .count = item.count, .components = item.components};
         const equipment::Slot slot = slotOf(whole);
-        if (equipment::get(mob, slot).has_value()) {
+        const std::optional<ItemStack> current = equipment::get(mob, slot);
+        // parity: `Mob.equipItemIfPossible`, which swaps for a better item and drops the worse one.
+        if (!entity::itemReplace::canReplace(whole, current, slot)) {
             continue;
+        }
+        if (current.has_value()) {
+            throwFromMob(world, mob, *current, {mob.x, mob.y, mob.z});
         }
         equipment::set(mob, slot, whole, true);
         equipmentChanged(mob, static_cast<std::uint8_t>(slot));

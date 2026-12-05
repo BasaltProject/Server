@@ -763,6 +763,7 @@ basalt_module(server-runtime-core
         src/entity/WardenBrain.cpp
         src/entity/Allays.cpp
         src/entity/Bees.cpp
+        src/entity/ItemReplace.cpp
         src/entity/MobEquipment.cpp
         src/entity/NeutralAnger.cpp
         src/entity/Piglins.cpp

@@ -771,6 +771,8 @@ private:
     [[nodiscard]] bool piglinLoves(const entity::piglins::PiglinState& state,
                                    const wire::common::Identifier& item) const;
 
+    [[nodiscard]] bool piglinCanReplace(const entity::ServerEntity& piglin, const entity::piglins::PiglinState& state,
+                                        const server::world::loot::ItemStack& stack) const;
     [[nodiscard]] bool piglinWantsToPickUp(const entity::ServerEntity& piglin,
                                            const entity::piglins::PiglinState& state,
                                            const server::world::loot::ItemStack& stack, std::int64_t now) const;

@@ -3,6 +3,7 @@
 #include <basalt/server/runtime/BlockChangeBroadcaster.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
 #include <basalt/server/runtime/entity/BlockRay.hpp>
+#include <basalt/server/runtime/entity/ItemReplace.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/Piglins.hpp>
@@ -168,30 +169,34 @@ bool MobActionSystem::piglinWantsToPickUp(const ServerEntity& piglin, const Pigl
         return !state.ateRecently.has(now) && space;
     }
     if (!piglinLoves(state, stack.item)) {
-        // parity: `canReplaceCurrentItem`.
-        const equipment::Slot slot = slotFor(stack);
-        const std::optional<ItemStack> current = equipment::get(piglin, slot);
-        const bool newWanted = !isBaby(piglin) && itemTagged("minecraft:piglin_preferred_weapons", stack.item);
-        const bool currentWanted =
-            current.has_value() &&
-            (piglinLoves(state, current->item) ||
-             (!isBaby(piglin) && itemTagged("minecraft:piglin_preferred_weapons", current->item)));
-        if (newWanted && !currentWanted) {
-            return true;
-        }
-        return !current.has_value() && !currentWanted;
+        return piglinCanReplace(piglin, state, stack);
     }
     return !lovesOffhand && space;
+}
+
+bool MobActionSystem::piglinCanReplace(const ServerEntity& piglin, const PiglinState& state,
+                                       const ItemStack& stack) const {
+    // parity: `Piglin.canReplaceCurrentItem`, loved items and preferred weapons first, then `Mob`'s own comparison.
+    const equipment::Slot slot = slotFor(stack);
+    const std::optional<ItemStack> current = equipment::get(piglin, slot);
+    const auto preferred = [this, &piglin](const ItemStack& other) {
+        return !isBaby(piglin) && itemTagged("minecraft:piglin_preferred_weapons", other.item);
+    };
+    const bool newWanted = piglinLoves(state, stack.item) || preferred(stack);
+    const bool currentWanted = current.has_value() && (piglinLoves(state, current->item) || preferred(*current));
+    if (newWanted && !currentWanted) {
+        return true;
+    }
+    if (!newWanted && currentWanted) {
+        return false;
+    }
+    return entity::itemReplace::canReplace(stack, current, slot, preferred);
 }
 
 bool MobActionSystem::piglinEquip(world::LoadedWorld& world, ServerEntity& piglin, const ItemStack& stack) {
     const equipment::Slot slot = slotFor(stack);
     const std::optional<ItemStack> current = equipment::get(piglin, slot);
-    const bool newWanted = !isBaby(piglin) && itemTagged("minecraft:piglin_preferred_weapons", stack.item);
-    const bool currentWanted =
-        current.has_value() && (piglinLoves(piglins::stateOf(piglin), current->item) ||
-                                (!isBaby(piglin) && itemTagged("minecraft:piglin_preferred_weapons", current->item)));
-    if (current.has_value() && !(newWanted && !currentWanted)) {
+    if (!piglinCanReplace(piglin, piglins::stateOf(piglin), stack)) {
         return false;
     }
     if (current.has_value()) {
