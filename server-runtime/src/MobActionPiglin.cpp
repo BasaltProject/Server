@@ -439,13 +439,20 @@ std::optional<std::int32_t> MobActionSystem::piglinAttackTarget(world::LoadedWor
     }
     // parity: `ANGRY_AT` first, whoever it names, if it can still be fought.
     if (state.angryAt.has(now)) {
+        // parity: `Sensor.isEntityAttackableIgnoringLineOfSight`, which holds to the follow range.
+        const double range = context.mob.attributeWithModifiers("minecraft:follow_range");
+        const auto near = [&](double x, double y, double z) {
+            return context.distanceSquaredTo(x, y, z) <= range * range;
+        };
         for (const entity::ai::PlayerView& player : context.players) {
-            if (player.uuid == state.angryAt.value->toString() && player.targetable) {
+            if (player.uuid == state.angryAt.value->toString() && player.targetable &&
+                near(player.x, player.y, player.z)) {
                 return player.entityId;
             }
         }
         for (const ServerEntity* other : context.entities) {
-            if (other->uuid() == *state.angryAt.value && !other->dying && !other->removed) {
+            if (other->uuid() == *state.angryAt.value && !other->dying && !other->removed &&
+                near(other->x, other->y, other->z)) {
                 return other->entityId();
             }
         }
