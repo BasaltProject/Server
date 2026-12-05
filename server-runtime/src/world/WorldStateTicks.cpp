@@ -46,7 +46,18 @@ std::uint64_t WorldState::shapeChangesSince(std::uint64_t seen, std::vector<std:
 }
 
 bool WorldState::hasSculkSensorNear(double x, double y, double z, std::int32_t range) const {
-    return sculkSensors_.hasNear(x, y, z, range);
+    if (sculkSensors_.hasNear(x, y, z, range)) {
+        return true;
+    }
+    // parity: wardens and allays are vibration listeners too, within the sixteen blocks they hear.
+    const auto chunkX = static_cast<std::int32_t>(std::floor(x)) >> 4;
+    const auto chunkZ = static_cast<std::int32_t>(std::floor(z)) >> 4;
+    std::vector<entity::ServerEntity*> around;
+    entityRegistry_.entitiesInRange(chunkX - 1, chunkX + 1, chunkZ - 1, chunkZ + 1, around);
+    return std::ranges::any_of(around, [](const entity::ServerEntity* mob) {
+        const std::string_view type = mob->type().path();
+        return type == "warden" || type == "allay";
+    });
 }
 
 void WorldState::scheduleFluidTick(std::int32_t x, std::int32_t y, std::int32_t z, const wire::common::Identifier& type,
