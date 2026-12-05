@@ -49,6 +49,9 @@ struct CreakingState {
     std::int32_t invulnerabilityTicks = 0;
     std::int32_t attackAnimationTicks = 0;
     std::int32_t playerStuckCounter = 0;
+    /// parity: `Sensor.timeToTick` of the player sensors, which scan once every twenty ticks.
+    std::int32_t sensorCountdown = -1;
+    std::vector<std::int32_t> visiblePlayers;
     bool hurtPending = false;
     bool hurtByPlayer = false;
     /// parity: `Node.type` of each node of the path its navigation walks, as `PathType` ids.

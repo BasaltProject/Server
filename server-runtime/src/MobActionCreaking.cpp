@@ -282,16 +282,23 @@ void MobActionSystem::tickCreaking(world::LoadedWorld& world, entity::ai::MobCon
         }
         return 0;
     }();
-    // parity: `NEAREST_VISIBLE_ATTACKABLE_PLAYER(S)`.
-    std::vector<std::int32_t> visible;
-    const entity::blockRay::ClipViewer ownView{.feetY = creaking.y, .fallDistance = creaking.fallDistance};
-    for (const Nearby& seen : players) {
-        if (attackable(*seen.player) &&
-            hasLineOfSight(world.state(), creaking.x, creakingEye(creaking), creaking.z, seen.player->x,
-                           eyeOf(*seen.player), seen.player->z, entity::blockRay::ClipShape::Collider, ownView)) {
-            visible.push_back(seen.player->entityId());
+    // parity: `NEAREST_VISIBLE_ATTACKABLE_PLAYER(S)`, which a sensor refreshes every twenty ticks.
+    if (state.sensorCountdown < 0) {
+        state.sensorCountdown = context.random.nextInt(20);
+    }
+    if (--state.sensorCountdown <= 0) {
+        state.sensorCountdown = 20;
+        state.visiblePlayers.clear();
+        const entity::blockRay::ClipViewer ownView{.feetY = creaking.y, .fallDistance = creaking.fallDistance};
+        for (const Nearby& seen : players) {
+            if (attackable(*seen.player) &&
+                hasLineOfSight(world.state(), creaking.x, creakingEye(creaking), creaking.z, seen.player->x,
+                               eyeOf(*seen.player), seen.player->z, entity::blockRay::ClipShape::Collider, ownView)) {
+                state.visiblePlayers.push_back(seen.player->entityId());
+            }
         }
     }
+    const std::vector<std::int32_t>& visible = state.visiblePlayers;
     // parity: the core's `Swim(0.8)`, only while it may move.
     if (state.canMove && entity::ai::inWater(context.world, creaking) && context.random.nextFloat() < 0.8F) {
         creaking.velocityY += 0.04;
