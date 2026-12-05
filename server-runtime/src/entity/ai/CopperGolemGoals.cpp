@@ -651,7 +651,7 @@ bool LookAtPlayerSometimesGoal::canUse(MobContext& mob) {
     double best = kRangeSquared;
     for (const PlayerView& player : mob.players) {
         const double distance = mob.distanceSquaredTo(player.x, player.y, player.z);
-        if (!player.spectator && distance <= best) {
+        if (!player.spectator && distance <= best && mob.canSee(player)) {
             best = distance;
             nearest = &player;
         }
@@ -664,7 +664,9 @@ bool LookAtPlayerSometimesGoal::canUse(MobContext& mob) {
         ticksUntilNextStart_ = 40 + mob.random.nextInt(41) - 1;
         return false;
     }
-    if (--ticksUntilNextStart_ != 0) {
+    // parity: the ticker counts every tick, and a goal is only asked every other one.
+    ticksUntilNextStart_ = std::max(ticksUntilNextStart_ - 2, 0);
+    if (ticksUntilNextStart_ != 0) {
         return false;
     }
     player_ = nearest->entityId;
