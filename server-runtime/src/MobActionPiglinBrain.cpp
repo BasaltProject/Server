@@ -390,8 +390,8 @@ void MobActionSystem::piglinFight(world::LoadedWorld& world, entity::ai::MobCont
     if (distanceSquared < 25.0) {
         entity::ai::moveControl::strafe(piglin, -0.75, 0.0, 0.75);
     }
-    // parity: `CrossbowAttack`.
-    if (!inRange) {
+    // parity: `CrossbowAttack.checkExtraStartConditions`, which also wants the target in sight.
+    if (!inRange || !entity::ai::sees(context, *target)) {
         state.crossbow = piglins::Crossbow::Uncharged;
         state.chargingCrossbow = false;
         return;
