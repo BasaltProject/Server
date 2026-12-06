@@ -760,6 +760,7 @@ basalt_module(server-runtime-core
         src/entity/MobBreathing.cpp
         src/entity/MobConversions.cpp
         src/entity/MobStatusEffects.cpp
+        src/entity/WardenAnger.cpp
         src/entity/WardenBrain.cpp
         src/entity/Allays.cpp
         src/entity/Bees.cpp

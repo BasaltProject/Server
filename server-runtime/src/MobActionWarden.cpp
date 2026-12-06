@@ -188,8 +188,76 @@ void MobActionSystem::wardenStruck(ServerEntity& warden, std::int32_t attackerId
     warden.targetId = attackerId;
 }
 
+namespace {
+
+[[nodiscard]] std::optional<wire::common::Uuid>
+uuidOfSuspect(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers, std::int32_t id) {
+    for (const PlayerSession* player : watchers) {
+        if (player->entityId() == id) {
+            return player->uuid();
+        }
+    }
+    const ServerEntity* mob = world.state().entity(id);
+    return mob == nullptr ? std::nullopt : std::optional{mob->uuid()};
+}
+
+/// parity: `AngerManagement.convertFromUuids`, suspects that were saved and are in the world now.
+void resolveAnger(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers, ServerEntity& warden) {
+    brain::WardenState& state = brain::stateOf(warden);
+    for (auto entry = state.pendingAnger.begin(); entry != state.pendingAnger.end();) {
+        std::optional<std::int32_t> found;
+        for (const PlayerSession* player : watchers) {
+            if (player->uuid() == entry->first) {
+                found = player->entityId();
+            }
+        }
+        if (!found.has_value()) {
+            for (const ServerEntity* mob : world.state().entities()) {
+                if (!mob->removed && mob->uuid() == entry->first) {
+                    found = mob->entityId();
+                    break;
+                }
+            }
+        }
+        if (!found.has_value()) {
+            ++entry;
+            continue;
+        }
+        if (!warden.anger.has_value()) {
+            warden.anger.emplace();
+        }
+        (*warden.anger)[*found] = entry->second;
+        entry = state.pendingAnger.erase(entry);
+    }
+}
+
+void saveAnger(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers, ServerEntity& warden) {
+    brain::WardenState& state = brain::stateOf(warden);
+    for (auto entry = state.pendingAnger.begin(); entry != state.pendingAnger.end();) {
+        if (entry->second <= 1) {
+            entry = state.pendingAnger.erase(entry);
+        } else {
+            --entry->second;
+            ++entry;
+        }
+    }
+    state.savedAnger.clear();
+    if (!warden.anger.has_value()) {
+        return;
+    }
+    for (const auto& [id, level] : *warden.anger) {
+        if (const std::optional<wire::common::Uuid> uuid = uuidOfSuspect(world, watchers, id); uuid.has_value()) {
+            state.savedAnger.emplace_back(*uuid, level);
+        }
+    }
+}
+
+} // namespace
+
 void MobActionSystem::tickWarden(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers,
                                  ServerEntity& warden) {
+    brain::readAnger(warden);
+    resolveAnger(world, watchers, warden);
     // parity: `AngerManagement.tick`, once a second.
     if (warden.tickCount % kAngerSyncInterval == 0) {
         entity::wardens::tick(warden, [&](std::int32_t id) {
@@ -203,6 +271,7 @@ void MobActionSystem::tickWarden(world::LoadedWorld& world, const std::vector<Pl
             return mob != nullptr && !mob->removed && mob->livingType() && !mob->dying &&
                    !entity::wardens::isWarden(mob->type()) && mob->type().path() != "armor_stand";
         });
+        saveAnger(world, watchers, warden);
     }
     if (warden.touchCooldown > 0) {
         warden.touchCooldown--;

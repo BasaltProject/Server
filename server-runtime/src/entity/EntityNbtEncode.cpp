@@ -17,6 +17,7 @@
 #include <basalt/server/runtime/entity/MobRules.hpp>
 #include <basalt/server/runtime/entity/MobStatusEffects.hpp>
 #include <basalt/server/runtime/entity/NeutralAnger.hpp>
+#include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/Piglins.hpp>
 #include <basalt/server/runtime/entity/Projectiles.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
@@ -222,6 +223,9 @@ NbtCompound encode(const ServerEntity& entity) {
     }
     if (path == "allay") {
         allays::write(entity, tag);
+    }
+    if (wardens::isWarden(entity.type())) {
+        wardenBrain::writeAnger(entity, tag);
     }
     if (piglins::isPiglin(entity.type())) {
         piglins::write(entity, tag);

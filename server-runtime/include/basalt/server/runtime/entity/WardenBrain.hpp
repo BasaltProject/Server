@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/wire/common/Uuid.hpp>
+#include <basalt/wire/nbt/NbtTag.hpp>
 #include <basalt/wire/protocol/play/BlockPos.hpp>
 
 #include <array>
@@ -8,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace basalt::server::runtime::entity {
@@ -74,6 +76,11 @@ struct WardenState {
     std::int32_t sniffTicks = 0;
     std::optional<std::array<std::int32_t, 3>> disturbance;
     std::int32_t disturbanceTicks = 0;
+    /// parity: `AngerManagement.angerByUuid`, suspects not in the world yet.
+    std::vector<std::pair<wire::common::Uuid, std::int32_t>> pendingAnger;
+    /// What `anger` saves: every suspect by uuid, refreshed once a second.
+    std::vector<std::pair<wire::common::Uuid, std::int32_t>> savedAnger;
+    bool angerRead = false;
 };
 
 struct Action {
@@ -94,6 +101,12 @@ struct View {
 };
 
 [[nodiscard]] WardenState& stateOf(ServerEntity& warden);
+
+/// parity: `Warden.readAdditionalSaveData`, `anger.suspects` into the suspects waiting for the world.
+void readAnger(ServerEntity& warden);
+
+/// parity: `Warden.addAdditionalSaveData`, `anger.suspects` from the saved and the waiting suspects.
+void writeAnger(const ServerEntity& warden, wire::nbt::NbtCompound& tag);
 
 [[nodiscard]] bool isDiggingOrEmerging(const ServerEntity& warden);
 
