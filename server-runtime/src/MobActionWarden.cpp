@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/player/PlayerAttributes.hpp>
 #include <basalt/server/runtime/player/PlayerRegistry.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
@@ -126,6 +127,9 @@ void MobActionSystem::sonicBlast(world::LoadedWorld& world, const std::vector<Pl
     }
     playSound(world, warden, "entity.warden.sonic_boom", 3.0F);
     if (player != nullptr) {
+        const std::int32_t invulnerableBefore = player->invulnerableTicks;
+        const float healthBefore = player->health();
+        const float lastHurtBefore = player->lastHurt;
         if (player->connection().hurt) {
             player->connection().hurt(player::combat::afterDifficulty(brain::kSonicDamage, world.difficulty()),
                                       "sonic_boom", world::damageTypes::kSonicBoom,
@@ -134,8 +138,15 @@ void MobActionSystem::sonicBlast(world::LoadedWorld& world, const std::vector<Pl
                                                            .z = warden.z,
                                                            .name = entity::entityCombat::displayName(warden)});
         }
-        if (player->connection().pushBack) {
-            player->connection().pushBack(nx * kPushHorizontal, ny * kPushVertical, nz * kPushHorizontal, warden.yaw);
+        const bool landed = player->invulnerableTicks != invulnerableBefore || player->health() != healthBefore ||
+                            player->lastHurt != lastHurtBefore;
+        // parity: `SonicBoom` pushes only a target it hurt, scaled by its knockback resistance.
+        if (landed && player->connection().pushBack) {
+            const world::weaponDamage::DefinitionOf none;
+            const double kept =
+                1.0 - player::playerAttributes::valueOf(*player, "minecraft:knockback_resistance", none);
+            player->connection().pushBack(nx * kPushHorizontal * kept, ny * kPushVertical * kept,
+                                          nz * kPushHorizontal * kept, warden.yaw);
         }
         return;
     }
