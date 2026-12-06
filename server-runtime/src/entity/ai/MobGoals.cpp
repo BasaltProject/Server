@@ -478,7 +478,7 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         add<MeleeAttackGoal>(selector, 4, static_cast<double>(1.2F));
         add<WardenInvestigateGoal>(selector, 5);
         add<WardenSniffGoal>(selector, 6);
-        monsterTail(selector);
+        add<WardenIdleGoal>(selector, 7);
         add<AngerTargetGoal>(selector, 1);
         return true;
     }

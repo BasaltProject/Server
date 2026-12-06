@@ -4,6 +4,7 @@
 #include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/entity/ai/RandomPos.hpp>
 #include <basalt/server/runtime/entity/ai/WardenGoals.hpp>
 #include <basalt/wire/common/Mth.hpp>
 
@@ -21,6 +22,9 @@ constexpr double kSenseRange = 24.0;
 constexpr double kSniffAngerXZ = 6.0;
 constexpr double kSniffAngerY = 20.0;
 constexpr double kInvestigateSpeed = static_cast<double>(0.7F);
+constexpr double kStrollSpeed = static_cast<double>(0.5F);
+constexpr std::int32_t kWaitMin = 30;
+constexpr std::int32_t kWaitMax = 60;
 
 /// Nearest fightable thing and its id. parity: `WardenEntitySensor`: nearest player first.
 struct Nearest {
@@ -132,6 +136,39 @@ void WardenSniffGoal::tick(MobContext& mob) {
     if (!state.disturbance.has_value()) {
         brain::setDisturbance(mob.mob, {mth::floor(nearest->x), mth::floor(nearest->y), mth::floor(nearest->z)});
     }
+}
+
+bool WardenIdleGoal::canUse(MobContext& mob) { return mob.mob.warden == nullptr || mob.mob.warden->sniffTicks <= 0; }
+
+bool WardenIdleGoal::canContinueToUse(MobContext& mob) { return canUse(mob); }
+
+void WardenIdleGoal::start(MobContext& /*mob*/) { waiting_ = 0; }
+
+void WardenIdleGoal::stop(MobContext& mob) {
+    waiting_ = 0;
+    navigation::stop(mob.mob);
+}
+
+void WardenIdleGoal::tick(MobContext& mob) {
+    if (waiting_ > 0) {
+        --waiting_;
+        return;
+    }
+    // parity: `ShufflingList.shuffle` orders by -random^(1/weight), so the stroll of weight two usually goes first.
+    const double stroll = -std::pow(static_cast<double>(mob.random.nextFloat()), 1.0 / 2.0);
+    const double wait = -static_cast<double>(mob.random.nextFloat());
+    if (stroll < wait && navigation::isDone(mob.mob) && mob.mob.onGround) {
+        const randomPos::Weight weight = [&mob](std::int32_t x, std::int32_t y, std::int32_t z) -> double {
+            return static_cast<double>(mob.actions.walkTargetValue(mob.mob, x, y, z));
+        };
+        if (const std::optional<randomPos::Spot> spot =
+                randomPos::landPos(mob.world, mob.mob, mob.random, 10, 7, weight);
+            spot.has_value()) {
+            static_cast<void>(navigation::moveTo(mob.world, mob.mob, (*spot)[0], (*spot)[1], (*spot)[2], kStrollSpeed));
+            return;
+        }
+    }
+    waiting_ = kWaitMin + mob.random.nextInt(kWaitMax + 1 - kWaitMin);
 }
 
 } // namespace basalt::server::runtime::entity::ai
