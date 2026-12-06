@@ -627,16 +627,17 @@ void CopyOwnerTargetGoal::start(MobContext& mob) {
 
 namespace {
 
+// It must still be here and worth hitting: a creative, spectating, logged-out or dead suspect is nobody to walk to.
+[[nodiscard]] bool worthHitting(MobContext& mob, std::int32_t id) {
+    if (const PlayerView* player = mob.playerById(id); player != nullptr) {
+        return player->targetable;
+    }
+    return mob.entityById(id) != nullptr;
+}
+
 [[nodiscard]] std::optional<std::int32_t> suspect(MobContext& mob) {
     const std::optional<std::int32_t> angriest = wardens::target(mob.mob);
-    if (!angriest.has_value()) {
-        return std::nullopt;
-    }
-    // It must still be here and worth hitting: a creative, spectating, logged-out or dead suspect is nobody to walk to.
-    if (const PlayerView* player = mob.playerById(*angriest); player != nullptr) {
-        return player->targetable ? angriest : std::nullopt;
-    }
-    return mob.entityById(*angriest) != nullptr ? angriest : std::nullopt;
+    return angriest.has_value() && worthHitting(mob, *angriest) ? angriest : std::nullopt;
 }
 
 } // namespace
@@ -658,14 +659,20 @@ void AngerTargetGoal::stop(MobContext& mob) { mob.mob.targetId.reset(); }
 
 void AngerTargetGoal::tick(MobContext& mob) {
     const std::optional<std::int32_t> angriest = suspect(mob);
+    // parity: `StartAttacking` only looks while there is no target, and `StopAttackingIfTargetInvalid` lets it go.
+    if (mob.mob.targetId.has_value()) {
+        if (!angriest.has_value() || !worthHitting(mob, *mob.mob.targetId)) {
+            mob.mob.targetId.reset();
+        }
+        return;
+    }
     // parity: `SetRoarTarget`.
-    if (angriest.has_value() && !mob.mob.targetId.has_value()) {
+    if (angriest.has_value()) {
         if (!wardenBrain::isBusy(mob.mob)) {
             mob.actions.wardenRoar(mob.mob, *angriest);
         }
         return;
     }
-    mob.mob.targetId = angriest;
 }
 
 } // namespace basalt::server::runtime::entity::ai
