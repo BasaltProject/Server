@@ -349,17 +349,29 @@ void wardens::tick(ServerEntity& warden) {
 }
 
 std::optional<std::int32_t> wardens::target(const ServerEntity& warden) {
+    return target(warden, [](std::int32_t) { return false; });
+}
+
+std::optional<std::int32_t> wardens::target(const ServerEntity& warden,
+                                            const std::function<bool(std::int32_t)>& isPlayer) {
     if (!warden.anger.has_value()) {
         return std::nullopt;
     }
+    // parity: `AngerManagement.Sorter` puts the angry ones first, then players, then the greater anger.
     std::optional<std::int32_t> best;
-    std::int32_t bestAnger = kAngry - 1;
+    bool bestPlayer = false;
+    std::int32_t bestAnger = 0;
     for (const auto& [suspect, level] : *warden.anger) {
-        if (level <= bestAnger) {
+        if (level < kAngry) {
             continue;
         }
-        bestAnger = level;
+        const bool player = isPlayer(suspect);
+        if (best.has_value() && (bestPlayer != player ? !player : level <= bestAnger)) {
+            continue;
+        }
         best = suspect;
+        bestPlayer = player;
+        bestAnger = level;
     }
     return best;
 }

@@ -636,7 +636,8 @@ namespace {
 }
 
 [[nodiscard]] std::optional<std::int32_t> suspect(MobContext& mob) {
-    const std::optional<std::int32_t> angriest = wardens::target(mob.mob);
+    const std::optional<std::int32_t> angriest =
+        wardens::target(mob.mob, [&mob](std::int32_t id) { return mob.playerById(id) != nullptr; });
     return angriest.has_value() && worthHitting(mob, *angriest) ? angriest : std::nullopt;
 }
 

@@ -6,6 +6,7 @@
 #include <basalt/wire/common/Identifier.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -149,6 +150,9 @@ std::int32_t anger(ServerEntity& warden, std::int32_t suspectId, std::int32_t am
 void tick(ServerEntity& warden);
 
 [[nodiscard]] std::optional<std::int32_t> target(const ServerEntity& warden);
+
+[[nodiscard]] std::optional<std::int32_t> target(const ServerEntity& warden,
+                                                 const std::function<bool(std::int32_t)>& isPlayer);
 
 [[nodiscard]] std::int32_t angerAt(const ServerEntity& warden, std::int32_t suspectId);
 
