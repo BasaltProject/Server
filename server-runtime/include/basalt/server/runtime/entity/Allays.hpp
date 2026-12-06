@@ -60,6 +60,7 @@ struct AllayState {
     std::optional<std::int32_t> lookEntity;
     std::optional<std::array<double, 3>> lookAt;
     std::int32_t lookTicks = 0;
+    std::int32_t lookLimit = 90;
     std::int32_t lookCooldown = 0;
     /// parity: `GoAndGiveItemsToTarget`'s run, twenty ticks at most; negative when idle.
     std::int32_t giveTicks = -1;

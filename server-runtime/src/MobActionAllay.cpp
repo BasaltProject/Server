@@ -239,15 +239,35 @@ void MobActionSystem::tickAllay(world::LoadedWorld& world, entity::ai::MobContex
             state.walk = allays::WalkTarget{.at = *deposit, .speed = kSpeedDeposit, .closeEnough = kStayCloseEnough};
             state.lookAt = deposit;
         }
-        // parity: `SetEntityLookTargetSometimes(6, 30..60)`.
+        // parity: `SetEntityLookTargetSometimes(6, 30..60)`, over every visible living thing near it.
         if (!state.lookAt.has_value() && !state.lookEntity.has_value()) {
-            const entity::ai::PlayerView* nearest = context.nearestPlayer(kLookRange);
-            if (nearest != nullptr) {
+            std::optional<std::int32_t> nearest;
+            double nearestDistance = kLookRange * kLookRange;
+            for (const entity::ai::PlayerView& player : context.players) {
+                const double distance = context.distanceSquaredTo(player.x, player.y, player.z);
+                if (!player.spectator && distance <= nearestDistance && context.canSee(player)) {
+                    nearestDistance = distance;
+                    nearest = player.entityId;
+                }
+            }
+            for (const ServerEntity* other : context.entities) {
+                if (other == &allay || other->removed || other->dying || !other->livingType()) {
+                    continue;
+                }
+                const double distance = context.distanceSquaredTo(other->x, other->y, other->z);
+                if (distance < nearestDistance && context.canSee(*other)) {
+                    nearestDistance = distance;
+                    nearest = other->entityId();
+                }
+            }
+            if (nearest.has_value()) {
                 if (state.lookCooldown == 0) {
-                    state.lookCooldown = 30 + random.nextInt(31);
-                    state.lookEntity = nearest->entityId;
-                } else {
-                    --state.lookCooldown;
+                    state.lookCooldown = 30 + random.nextInt(31) - 1;
+                } else if (--state.lookCooldown == 0) {
+                    state.lookEntity = nearest;
+                    state.lookTicks = 0;
+                    // parity: `LookAtTargetSink` runs for 45 to 90 ticks.
+                    state.lookLimit = 45 + random.nextInt(46);
                 }
             }
         }
@@ -270,6 +290,9 @@ void MobActionSystem::tickAllay(world::LoadedWorld& world, entity::ai::MobContex
                         if (const entity::ai::PlayerView* player = context.playerById(*state.lookEntity);
                             player != nullptr) {
                             at = {player->x, player->y, player->z};
+                        } else if (const ServerEntity* other = context.entityById(*state.lookEntity);
+                                   other != nullptr) {
+                            at = {other->x, other->y, other->z};
                         }
                     }
                     state.walk = allays::WalkTarget{.at = at, .speed = kSpeedIdle, .closeEnough = 3};
@@ -286,10 +309,14 @@ void MobActionSystem::tickAllay(world::LoadedWorld& world, entity::ai::MobContex
     if (state.lookEntity.has_value()) {
         if (const entity::ai::PlayerView* player = context.playerById(*state.lookEntity); player != nullptr) {
             entity::ai::lookControl::lookAt(allay, player->x, player->y + static_cast<double>(1.62F), player->z);
+        } else if (const ServerEntity* other = context.entityById(*state.lookEntity);
+                   other != nullptr && !other->removed && !other->dying) {
+            entity::ai::lookControl::lookAt(allay, other->x, other->y + entity::mobBreathing::eyeHeightOf(*other),
+                                            other->z);
         } else {
             state.lookEntity.reset();
         }
-        if (++state.lookTicks > 90) {
+        if (++state.lookTicks > state.lookLimit) {
             state.lookEntity.reset();
             state.lookTicks = 0;
         }
