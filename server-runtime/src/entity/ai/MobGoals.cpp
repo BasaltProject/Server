@@ -5,6 +5,7 @@
 #include <basalt/server/runtime/entity/ai/BeeGoals.hpp>
 #include <basalt/server/runtime/entity/ai/BlockRaidGoals.hpp>
 #include <basalt/server/runtime/entity/ai/BowAttackGoal.hpp>
+#include <basalt/server/runtime/entity/ai/BrainIdleGoal.hpp>
 #include <basalt/server/runtime/entity/ai/BreakDoorGoal.hpp>
 #include <basalt/server/runtime/entity/ai/CatGoals.hpp>
 #include <basalt/server/runtime/entity/ai/CompanionGoals.hpp>
@@ -511,8 +512,8 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
             add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability,
                                   LookAtPlayerGoal::Mobs{});
         } else if (path == "zoglin") {
-            // parity: `ZoglinAi`'s `RandomStroll.stroll(0.4F)`.
-            monsterTail(selector, 0.4, 0.0F);
+            // parity: `ZoglinAi.initIdleActivity`.
+            add<BrainIdleGoal>(selector, 7, 0.4, 8.0);
         } else {
             monsterTail(selector);
         }

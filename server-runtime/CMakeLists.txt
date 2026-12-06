@@ -851,6 +851,7 @@ basalt_module(server-runtime-core
         src/entity/ai/CopperGolemGoals.cpp
         src/entity/ai/BeeGoals.cpp
         src/entity/ai/BowAttackGoal.cpp
+        src/entity/ai/BrainIdleGoal.cpp
         src/entity/ai/RangedAttackGoal.cpp
         src/entity/ai/BeeNavigation.cpp
         src/entity/ai/BrainKit.cpp
