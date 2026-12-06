@@ -333,13 +333,13 @@ std::int32_t wardens::anger(ServerEntity& warden, std::int32_t suspectId, std::i
     return level;
 }
 
-void wardens::tick(ServerEntity& warden) {
+void wardens::tick(ServerEntity& warden, const std::function<bool(std::int32_t)>& valid) {
     if (!warden.anger.has_value()) {
         return;
     }
     std::map<std::int32_t, std::int32_t>& anger = *warden.anger;
     for (auto entry = anger.begin(); entry != anger.end();) {
-        if (entry->second <= 1) {
+        if (entry->second <= 1 || !valid(entry->first)) {
             entry = anger.erase(entry);
         } else {
             --entry->second;

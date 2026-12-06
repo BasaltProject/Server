@@ -147,7 +147,8 @@ inline constexpr double kHearingRange = 16.0;
 
 std::int32_t anger(ServerEntity& warden, std::int32_t suspectId, std::int32_t amount);
 
-void tick(ServerEntity& warden);
+/// parity: `AngerManagement.tick`, which drops a suspect that is no longer a valid target.
+void tick(ServerEntity& warden, const std::function<bool(std::int32_t)>& valid);
 
 [[nodiscard]] std::optional<std::int32_t> target(const ServerEntity& warden);
 

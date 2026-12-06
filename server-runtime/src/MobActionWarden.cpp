@@ -181,7 +181,17 @@ void MobActionSystem::tickWarden(world::LoadedWorld& world, const std::vector<Pl
                                  ServerEntity& warden) {
     // parity: `AngerManagement.tick`, once a second.
     if (warden.tickCount % kAngerSyncInterval == 0) {
-        entity::wardens::tick(warden);
+        entity::wardens::tick(warden, [&](std::int32_t id) {
+            for (const PlayerSession* player : watchers) {
+                if (player->entityId() == id) {
+                    return !player->dead && (player->gamemode == wire::protocol::play::Gamemode::Survival ||
+                                             player->gamemode == wire::protocol::play::Gamemode::Adventure);
+                }
+            }
+            const ServerEntity* mob = world.state().entity(id);
+            return mob != nullptr && !mob->removed && mob->livingType() && !mob->dying &&
+                   !entity::wardens::isWarden(mob->type()) && mob->type().path() != "armor_stand";
+        });
     }
     if (warden.touchCooldown > 0) {
         warden.touchCooldown--;
