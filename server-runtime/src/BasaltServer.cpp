@@ -727,15 +727,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         const std::optional<double> fromZ = from.has_value() ? std::optional{(*from)[1]} : std::nullopt;
         const entity::entityCombat::Result result = entity::entityCombat::hurt(
             entity, amount, fromX, fromZ, mobCombatHooks_, type.path(), std::nullopt, byPlayer);
-        if (!result.landed) {
-            return false;
-        }
-        if (causeId.has_value()) {
-            entity.hurtBy = causeId;
-            // parity: `PanicGoal` and `AnimalPanic` read the attack for forty ticks.
-            entity.panicTicks = 40;
-        }
-        // parity: `Warden.hurtServer`.
+        // parity: `Warden.hurtServer` angers it even when the blow does no damage.
         if (causeId.has_value() && entity::wardens::isWarden(entity.type())) {
             entity::wardens::anger(entity, *causeId, entity::wardens::kHurt);
             const entity::ServerEntity* source = world.state().entity(*causeId);
@@ -743,6 +735,14 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
             const double dy = byPlayer ? (*attacker)->y - entity.y : source != nullptr ? source->y - entity.y : 0.0;
             const double dz = byPlayer ? (*attacker)->z - entity.z : source != nullptr ? source->z - entity.z : 0.0;
             MobActionSystem::wardenStruck(entity, *causeId, directId == causeId, (dx * dx) + (dy * dy) + (dz * dz));
+        }
+        if (!result.landed) {
+            return false;
+        }
+        if (causeId.has_value()) {
+            entity.hurtBy = causeId;
+            // parity: `PanicGoal` and `AnimalPanic` read the attack for forty ticks.
+            entity.panicTicks = 40;
         }
         if (byPlayer) {
             entity::entityCombat::rememberPlayer(entity, (*attacker)->uuid());

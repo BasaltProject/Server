@@ -243,6 +243,11 @@ void CombatHandler::handleAttack(const wire::protocol::play::AttackPacket& attac
     const entity::entityCombat::Result result = entity::entityCombat::hurt(
         *target, damage, session->x, session->z, mobKnocks(), smash ? "mace_smash" : "attack", session->name(), true,
         player::mace::armorFractionAdd(heldStack, definitionOf));
+    // parity: `Warden.hurtServer` angers it even when the blow does no damage.
+    if (entity::wardens::isWarden(target->type())) {
+        entity::wardens::anger(*target, session->entityId(), entity::wardens::kHurt);
+        MobActionSystem::wardenStruck(*target, session->entityId(), true, 0.0);
+    }
     if (!result.landed) {
         owner_->broadcastSound(kSoundAttackNoDamage, session->x, session->y, session->z, SoundSource::Players);
         return;
@@ -274,11 +279,6 @@ void CombatHandler::handleAttack(const wire::protocol::play::AttackPacket& attac
     target->hurtBy = session->entityId();
     entity::entityCombat::rememberPlayer(*target, session->uuid(),
                                          world->state().gameplay().mechanics.mobLastHurtByPlayerTime);
-    // parity: `Warden.hurtServer`.
-    if (entity::wardens::isWarden(target->type())) {
-        entity::wardens::anger(*target, session->entityId(), entity::wardens::kHurt);
-        MobActionSystem::wardenStruck(*target, session->entityId(), true, 0.0);
-    }
     target->panicTicks = kPanicTicks;
     // parity: `OwnerHurtTargetGoal`, which sends a pet after whatever its owner just hit.
     for (ServerEntity* pet : world->state().entities()) {

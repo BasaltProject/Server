@@ -252,6 +252,18 @@ CombatSystem::ArrowHit CombatSystem::hitEntityAlong(world::LoadedWorld& world,
         const entity::entityCombat::Result result =
             entity::entityCombat::hurt(mob, static_cast<float>(damage), fromX, fromZ, hooks_, "projectile",
                                        std::nullopt, firedByPlayer(watchers, arrow));
+        // parity: `Warden.hurtServer` angers it at whoever shot, hurt or not.
+        if (arrow.ownerId.has_value() && entity::wardens::isWarden(mob.type())) {
+            static_cast<void>(entity::wardens::anger(mob, *arrow.ownerId, entity::wardens::kHurt));
+            for (const PlayerSession* shooter : watchers) {
+                if (shooter->entityId() == *arrow.ownerId) {
+                    const double dx = shooter->x - mob.x;
+                    const double dy = shooter->y - mob.y;
+                    const double dz = shooter->z - mob.z;
+                    MobActionSystem::wardenStruck(mob, *arrow.ownerId, false, (dx * dx) + (dy * dy) + (dz * dz));
+                }
+            }
+        }
         if (!result.landed) {
             // parity: an arrow that found somebody still inside their hurt cooldown bounces off.
             deflectArrow(arrow);
@@ -273,18 +285,6 @@ CombatSystem::ArrowHit CombatSystem::hitEntityAlong(world::LoadedWorld& world,
         // parity: `AbstractArrow.onHitEntity` leaves a non-piercing arrow stuck in it.
         if (!piercing) {
             ++mob.arrowCount;
-        }
-        // parity: `Warden.hurtServer` angers it at whoever shot.
-        if (arrow.ownerId.has_value() && entity::wardens::isWarden(mob.type())) {
-            static_cast<void>(entity::wardens::anger(mob, *arrow.ownerId, entity::wardens::kHurt));
-            for (const PlayerSession* shooter : watchers) {
-                if (shooter->entityId() == *arrow.ownerId) {
-                    const double dx = shooter->x - mob.x;
-                    const double dy = shooter->y - mob.y;
-                    const double dz = shooter->z - mob.z;
-                    MobActionSystem::wardenStruck(mob, *arrow.ownerId, false, (dx * dx) + (dy * dy) + (dz * dz));
-                }
-            }
         }
         arrow.removed = !piercing;
         rememberShooter(watchers, arrow, mob);
