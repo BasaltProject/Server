@@ -118,13 +118,24 @@ void moveToTarget(MobContext& mob, Motion& motion) {
     }
     if (moved) {
         // parity: `MoveToTargetSink.tryComputePath` asks for a path that ends on the target itself.
-        const bool started = navigation::moveTo(mob.world, mob.mob, motion.walk->at[0], motion.walk->at[1],
-                                                motion.walk->at[2], static_cast<double>(motion.walk->speed), 0);
+        bool started = navigation::moveTo(mob.world, mob.mob, motion.walk->at[0], motion.walk->at[1],
+                                          motion.walk->at[2], static_cast<double>(motion.walk->speed), 0);
         // parity: a path that stops short is still walked, but counts as out of reach.
         if (started && endsOn(mob.mob, target)) {
             motion.cantReachSince.reset();
         } else if (!motion.cantReachSince.has_value()) {
             motion.cantReachSince = mob.gameTime;
+        }
+        // parity: with no path at all `tryComputePath` takes a step of up to ten blocks toward the target.
+        if (!started) {
+            const randomPos::Spot toward{static_cast<double>(target[0]) + 0.5, static_cast<double>(target[1]),
+                                         static_cast<double>(target[2]) + 0.5};
+            if (const std::optional<randomPos::Spot> step =
+                    randomPos::defaultPosTowards(mob.world, mob.mob, mob.random, 10, 7, toward, std::numbers::pi / 2.0);
+                step.has_value()) {
+                started = navigation::moveTo(mob.world, mob.mob, (*step)[0], (*step)[1], (*step)[2],
+                                             static_cast<double>(motion.walk->speed), 0);
+            }
         }
         if (!started) {
             motion.walk.reset();
