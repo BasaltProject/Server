@@ -42,6 +42,8 @@ RouteOptions bodied(const ServerEntity& mob, RouteOptions options) {
     options.height = mob.height();
     options.stepHeight = mob.attributeWithModifiers("minecraft:step_height");
     options.passDoors = mob.navigationPassesDoors.value_or(true);
+    // parity: `Camel` is the one mob that calls `setCanWalkOverFences(true)`.
+    options.walkOverFences = mob.type().path() == "camel";
     options.at = std::array<double, 3>{mob.x, mob.y, mob.z};
     options.onGround = mob.onGround;
     options.maxFall = mob.pathFallLimit;
@@ -105,6 +107,7 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
                            .canFloat = options.floats,
                            .canPassDoors = options.passDoors,
                            .canOpenDoors = options.openDoors,
+                           .canWalkOverFences = options.walkOverFences,
                            .amphibious = options.amphibious};
     // A mob measured in full sets out as vanilla would; a bare search from the square it was given.
     if (known && !options.amphibious) {

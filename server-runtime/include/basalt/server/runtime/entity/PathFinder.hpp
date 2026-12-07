@@ -29,6 +29,7 @@ struct RouteOptions {
     bool amphibious = false;
     bool floats = false;
     bool passDoors = true;
+    bool walkOverFences = false;
     double width = 0.6;
     double height = 1.8;
     double stepHeight = 0.6;
