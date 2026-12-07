@@ -336,6 +336,12 @@ public:
     virtual void changeBlock(ServerEntity& /*mob*/, const std::array<std::int32_t, 3>& /*at*/,
                              std::int32_t /*stateId*/) {}
 
+    /// parity: `Block.updateFromNeighbourShapes`, what the state settles to at that spot.
+    [[nodiscard]] virtual std::int32_t settledBlock(ServerEntity& /*mob*/, const std::array<std::int32_t, 3>& /*at*/,
+                                                    std::int32_t stateId) {
+        return stateId;
+    }
+
     /// parity: `PathfinderMob.getWalkTargetValue`.
     [[nodiscard]] virtual float walkTargetValue(const ServerEntity& /*mob*/, std::int32_t /*x*/, std::int32_t /*y*/,
                                                 std::int32_t /*z*/) {

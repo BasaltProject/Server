@@ -121,6 +121,8 @@ public:
     void openDoor(entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
     void spearStrike(entity::ServerEntity& mob, std::int32_t ticksUsed, std::int32_t targetId) override;
     void changeBlock(entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at, std::int32_t stateId) override;
+    [[nodiscard]] std::int32_t settledBlock(entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at,
+                                            std::int32_t stateId) override;
     float walkTargetValue(const entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
 
     bool pluginGoal(entity::ServerEntity& mob, std::string_view key, entity::ai::PluginGoalPhase phase) override;

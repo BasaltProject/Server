@@ -170,6 +170,12 @@ void MobActionSystem::changeBlock(ServerEntity& mob, const std::array<std::int32
                                 world::BlockChange{.x = at[0], .y = at[1], .z = at[2], .stateId = stateId});
 }
 
+std::int32_t MobActionSystem::settledBlock(ServerEntity& mob, const std::array<std::int32_t, 3>& at,
+                                           std::int32_t stateId) {
+    world::LoadedWorld* world = worldOf(mob);
+    return world == nullptr ? stateId : broadcaster_->validState(*world, at[0], at[1], at[2], stateId);
+}
+
 float MobActionSystem::walkTargetValue(const ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) {
     world::LoadedWorld* world = worldOf(mob);
     if (world == nullptr) {

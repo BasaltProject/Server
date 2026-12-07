@@ -88,14 +88,15 @@ void EndermanLeaveBlockGoal::tick(MobContext& mob) {
         !server::registry::blocks::isAir(*target) || server::registry::blocks::isAir(*below)) {
         return;
     }
+    // parity: `Block.updateFromNeighbourShapes` settles the carried state before anything is asked of it.
+    const std::int32_t carried = mob.actions.settledBlock(mob.mob, at, *mob.mob.carriedBlock);
     const wire::common::Identifier* floor = server::registry::blockStateDefinitions::blockOf(*below);
     if ((floor != nullptr && floor->path() == "bedrock") || !server::registry::blockShapes::isFullCube(*below) ||
-        !world::blockSurvival::isSupported(mob.world, at[0], at[1], at[2], *mob.mob.carriedBlock) ||
-        occupied(mob, at)) {
+        !world::blockSurvival::isSupported(mob.world, at[0], at[1], at[2], carried) || occupied(mob, at)) {
         return;
     }
-    mob.actions.changeBlock(mob.mob, at, *mob.mob.carriedBlock);
-    if (mob.world.blockState(at[0], at[1], at[2]) == mob.mob.carriedBlock) {
+    mob.actions.changeBlock(mob.mob, at, carried);
+    if (mob.world.blockState(at[0], at[1], at[2]) == carried) {
         mob.mob.carriedBlock.reset();
     }
 }
