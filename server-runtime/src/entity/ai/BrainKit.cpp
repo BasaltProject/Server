@@ -81,6 +81,12 @@ void moveToTarget(MobContext& mob, Motion& motion) {
     const Block own{mth::floor(mob.mob.x), mth::floor(mob.mob.y), mth::floor(mob.mob.z)};
     const std::int32_t manhattan =
         std::abs(target[0] - own[0]) + std::abs(target[1] - own[1]) + std::abs(target[2] - own[2]);
+    const bool running = motion.pathTarget.has_value();
+    // parity: `MoveToTargetSink.checkExtraStartConditions` waits out its cooldown with the walk target kept.
+    if (!running && motion.cooldown > 0) {
+        --motion.cooldown;
+        return;
+    }
     if (manhattan <= motion.walk->closeEnough) {
         motion.walk.reset();
         motion.pathTarget.reset();
@@ -88,14 +94,26 @@ void moveToTarget(MobContext& mob, Motion& motion) {
         navigation::stop(mob.mob);
         return;
     }
-    const bool moved = !motion.pathTarget.has_value() || std::pow(target[0] - (*motion.pathTarget)[0], 2) +
-                                                                 std::pow(target[1] - (*motion.pathTarget)[1], 2) +
-                                                                 std::pow(target[2] - (*motion.pathTarget)[2], 2) >
-                                                             4.0;
-    if (!moved && navigation::isDone(mob.mob)) {
-        // parity: the run ends with the path, and the walk target goes with it.
+    // parity: `MoveToTargetSink.stop`, a run that ended stuck short of the target sits out up to forty ticks.
+    const auto endRun = [&] {
+        if (mob.mob.navigationWatch.stuck) {
+            motion.cooldown = mob.random.nextInt(40);
+        }
+        navigation::stop(mob.mob);
         motion.walk.reset();
         motion.pathTarget.reset();
+    };
+    if (running && ++motion.sinkTicks > motion.sinkLimit) {
+        endRun();
+        return;
+    }
+    const bool moved = !running || std::pow(target[0] - (*motion.pathTarget)[0], 2) +
+                                           std::pow(target[1] - (*motion.pathTarget)[1], 2) +
+                                           std::pow(target[2] - (*motion.pathTarget)[2], 2) >
+                                       4.0;
+    if (!moved && navigation::isDone(mob.mob)) {
+        // parity: the run ends with the path, and the walk target goes with it.
+        endRun();
         return;
     }
     if (moved) {
@@ -112,6 +130,10 @@ void moveToTarget(MobContext& mob, Motion& motion) {
             motion.walk.reset();
             motion.pathTarget.reset();
             return;
+        }
+        if (!running) {
+            motion.sinkTicks = 0;
+            motion.sinkLimit = 150 + mob.random.nextInt(101);
         }
         motion.pathTarget = target;
     }

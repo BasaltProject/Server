@@ -64,6 +64,11 @@ struct Motion {
     std::optional<std::int64_t> cantReachSince;
     /// Set by `panic`, while which neither food nor a partner moves the mob.
     bool panicking = false;
+    /// parity: `MoveToTargetSink`'s run, which ends after a hundred and fifty to two hundred and fifty ticks.
+    std::int32_t sinkTicks = 0;
+    std::int32_t sinkLimit = 0;
+    /// parity: `MoveToTargetSink.remainingCooldown`, set when a run ended stuck.
+    std::int32_t cooldown = 0;
 };
 
 /// parity: `MoveToTargetSink`.
