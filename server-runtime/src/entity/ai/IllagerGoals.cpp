@@ -208,6 +208,21 @@ void CastSpellGoal::start(MobContext& mob) {
     if (spell_ == Spell::Blindness) {
         blinded_ = mob.mob.targetId;
     }
+    // parity: `SpellcasterUseSpellGoal.getSpellPrepareSound`.
+    switch (spell_) {
+    case Spell::Fangs:
+        mob.actions.mobSound(mob.mob, "entity.evoker.prepare_attack");
+        break;
+    case Spell::SummonVexes:
+        mob.actions.mobSound(mob.mob, "entity.evoker.prepare_summon");
+        break;
+    case Spell::Mirror:
+        mob.actions.mobSound(mob.mob, "entity.illusioner.prepare_mirror");
+        break;
+    case Spell::Blindness:
+        mob.actions.mobSound(mob.mob, "entity.illusioner.prepare_blindness");
+        break;
+    }
     mob.actions.setCasting(mob.mob, true);
 }
 
@@ -229,6 +244,9 @@ void CastSpellGoal::tick(MobContext& mob) {
     if (++casting_ != std::min(kWarmup, castingTime_)) {
         return;
     }
+    // parity: `SpellcasterIllager.getCastingSoundEvent`, played right after the spell lands.
+    mob.actions.mobSound(mob.mob, mob.mob.type().path() == "evoker" ? "entity.evoker.cast_spell"
+                                                                    : "entity.illusioner.cast_spell");
     switch (spell_) {
     case Spell::Fangs:
         mob.actions.castFangs(mob.mob, target->x, target->y, target->z);
@@ -286,6 +304,7 @@ void WololoSpellGoal::start(MobContext& mob) {
     constexpr std::int32_t kInterval = 140;
     warmup_ = adjustedTickDelay(kWarmup);
     nextCast_ = mob.mob.tickCount + kInterval;
+    mob.actions.mobSound(mob.mob, "entity.evoker.prepare_wololo");
     mob.actions.setCasting(mob.mob, true);
 }
 
@@ -298,6 +317,7 @@ void WololoSpellGoal::tick(MobContext& mob) {
     if (--warmup_ != 0) {
         return;
     }
+    mob.actions.mobSound(mob.mob, "entity.evoker.cast_spell");
     if (const mobMisc::State* misc = mobMisc::peek(mob.mob); misc != nullptr && misc->wololoTarget.has_value()) {
         static_cast<void>(mob.actions.wololo(mob.mob, *misc->wololoTarget));
     }
