@@ -70,6 +70,32 @@ void MobActionSystem::pickBerries(entity::ServerEntity& fox, const std::array<st
     namespace states = server::registry::blockStateDefinitions;
     const std::optional<std::int32_t> before = world->state().blockState(bush[0], bush[1], bush[2]);
     const wire::common::Identifier* block = before.has_value() ? states::blockOf(*before) : nullptr;
+    // parity: `CaveVines.use`, the glow berries off a vine, which the fox leaves lying where they fall.
+    if (block != nullptr && (block->path() == "cave_vines" || block->path() == "cave_vines_plant")) {
+        if (states::propertiesOf(*before)["berries"] != "true") {
+            return;
+        }
+        const std::optional<std::int32_t> picked = states::stateIdOf(*block, {{"berries", "false"}}, *before);
+        if (!picked.has_value() ||
+            !plugins::hookEvents::changeBlockAllowed(world->events(), world->name(), fox, bush[0], bush[1], bush[2],
+                                                     *before, *picked, "harvest") ||
+            !world->state().setBlockState(bush[0], bush[1], bush[2], *picked)) {
+            return;
+        }
+        broadcaster_->announceBlock(watchersOf(*world),
+                                    world::BlockChange{.x = bush[0], .y = bush[1], .z = bush[2], .stateId = *picked});
+        world->state().spawnItem(world::DroppedItem{.entityId = players_->allocateEntityId(),
+                                                    .uuid = wire::common::Uuid::random(),
+                                                    .item = wire::common::Identifier::vanilla("glow_berries"),
+                                                    .count = 1,
+                                                    .x = bush[0] + 0.5,
+                                                    .y = bush[1] + 0.5,
+                                                    .z = bush[2] + 0.5});
+        random::RandomSource pitch = freshRandom();
+        playSound(*world, fox, "block.cave_vines.pick_berries", 1.0F, 0.8F + (pitch.nextFloat() * 0.4F),
+                  wire::protocol::play::SoundSource::Blocks);
+        return;
+    }
     if (block == nullptr || block->path() != "sweet_berry_bush") {
         return;
     }

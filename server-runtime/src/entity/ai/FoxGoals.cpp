@@ -238,6 +238,8 @@ void FoxEatBerriesGoal::tick(MobContext& mob) {
         } else {
             ++waited_;
         }
+    } else if (mob.random.nextFloat() < 0.05F) {
+        mob.actions.mobSound(mob.mob, "entity.fox.sniff");
     }
     MoveToBlockGoal::tick(mob);
 }
@@ -248,7 +250,14 @@ bool FoxEatBerriesGoal::isValidTarget(MobContext& mob, std::int32_t x, std::int3
         return false;
     }
     const wire::common::Identifier* block = server::registry::blockStateDefinitions::blockOf(*state);
-    if (block == nullptr || block->path() != "sweet_berry_bush") {
+    if (block == nullptr) {
+        return false;
+    }
+    // parity: `CaveVines.hasGlowBerries`.
+    if (block->path() == "cave_vines" || block->path() == "cave_vines_plant") {
+        return server::registry::blockStateDefinitions::propertiesOf(*state)["berries"] == "true";
+    }
+    if (block->path() != "sweet_berry_bush") {
         return false;
     }
     const std::string age = server::registry::blockStateDefinitions::propertiesOf(*state)["age"];
