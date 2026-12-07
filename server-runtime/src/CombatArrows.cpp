@@ -291,6 +291,19 @@ CombatSystem::ArrowHit CombatSystem::hitEntityAlong(world::LoadedWorld& world,
         if (arrow.ownerId.has_value()) {
             mob.hurtBy = *arrow.ownerId;
         }
+        // parity: `OwnerHurtTargetGoal` reads the owner's last hurt mob, which an arrow of theirs sets as well.
+        if (arrow.ownerId.has_value()) {
+            for (const PlayerSession* shooter : watchers) {
+                if (shooter->entityId() != *arrow.ownerId) {
+                    continue;
+                }
+                for (ServerEntity* pet : world.state().entities()) {
+                    if (pet->owner.has_value() && *pet->owner == shooter->uuid().toString()) {
+                        pet->ownerHurt = mob.entityId();
+                    }
+                }
+            }
+        }
         mob.panicTicks = kPanicTicks;
         announceEntityHit(watchers, mob, world::damageTypes::kArrow, arrow.entityId(), result.died);
         arrowHitSound(watchers, arrow);
