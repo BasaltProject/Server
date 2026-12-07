@@ -344,6 +344,10 @@ void moveTick(Ctx& ctx, const Node& /*node*/, NodeState& state) {
 }
 
 void moveStop(Ctx& ctx, const Node& /*node*/, NodeState& state) {
+    // parity: `MoveToTargetSink.stop`, a run that ended stuck short of its target waits up to forty ticks.
+    if (ctx.mem.walkTarget.present() && !reached(ctx, *ctx.mem.walkTarget.value) && ctx.self.navigationWatch.stuck) {
+        state.i0 = ctx.random.nextInt(40);
+    }
     ai::navigation::stop(ctx.self);
     ctx.mem.walkTarget.erase();
     ctx.mem.path.erase();
