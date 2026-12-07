@@ -23,6 +23,7 @@
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/SkeletonHorseTrap.hpp>
+#include <basalt/server/runtime/world/SpawnPlacementRules.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -404,6 +405,11 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
 
 void MobTickSystem::despawnCheck(world::LoadedWorld& world, ServerEntity& entity,
                                  const std::vector<PlayerSession*>& watchers, random::RandomSource& random) {
+    // parity: `Mob.checkDespawn` discards what peaceful difficulty forbids, persistent or not.
+    if (world.difficulty() == "peaceful" && !world::spawnPlacements::isAllowedInPeaceful(entity.type())) {
+        entity.removed = true;
+        return;
+    }
     const auto category = static_cast<entity::MobCategory>(entity.mobCategoryIndex());
     const config::MobSettings& mobs = world.mobSettings();
     const auto categoryAt = static_cast<std::size_t>(category);
