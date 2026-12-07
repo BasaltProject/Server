@@ -21,6 +21,7 @@ namespace reg = server::registry;
 
 using executeCommand::blockPosOf;
 using executeCommand::conditional;
+using executeCommand::countedConditional;
 using executeCommand::storing;
 using executeCommand::targetsOf;
 using executeCommand::typedStore;
@@ -148,7 +149,7 @@ void ExecuteCommand::buildConditions(const CommandNodeBuilder& builder, CommandN
                         for (const bool masked : {false, true}) {
                             destination.literal(
                                 masked ? "masked" : "all", [&execute, positive, masked](const CommandNodeBuilder& one) {
-                                    conditional(one, execute, positive, [masked](const CommandContext& context) {
+                                    countedConditional(one, execute, positive, [masked](const CommandContext& context) {
                                         return compareRegions(context, masked);
                                     });
                                 });
@@ -169,13 +170,13 @@ void ExecuteCommand::buildConditions(const CommandNodeBuilder& builder, CommandN
         form.literal("block", [&execute, positive, existing](const CommandNodeBuilder& one) {
             one.argument(
                 "sourcePos", blockPosArgument(), [&execute, positive, existing](const CommandNodeBuilder& pos) {
-                    pos.argument("path", nbtPathArgument(),
-                                 [&execute, positive, existing](const CommandNodeBuilder& path) {
-                                     conditional(path, execute, positive, [existing](const CommandContext& context) {
-                                         return existing(context, DataHolderRef{DataHolderRef::Block{
-                                                                      .pos = blockPosOf(context, "sourcePos")}});
-                                     });
-                                 });
+                    pos.argument(
+                        "path", nbtPathArgument(), [&execute, positive, existing](const CommandNodeBuilder& path) {
+                            countedConditional(path, execute, positive, [existing](const CommandContext& context) {
+                                return existing(context, DataHolderRef{DataHolderRef::Block{
+                                                             .pos = blockPosOf(context, "sourcePos")}});
+                            });
+                        });
                 });
         });
         form.literal("entity", [&execute, positive, existing](const CommandNodeBuilder& one) {
@@ -183,16 +184,17 @@ void ExecuteCommand::buildConditions(const CommandNodeBuilder& builder, CommandN
                 "source", entitiesArgument(true), [&execute, positive, existing](const CommandNodeBuilder& source) {
                     source.argument(
                         "path", nbtPathArgument(), [&execute, positive, existing](const CommandNodeBuilder& path) {
-                            conditional(path, execute, positive,
-                                        [existing](const CommandContext& context) -> std::optional<std::int32_t> {
-                                            const std::vector<CommandTarget>& matched = targetsOf(context, "source");
-                                            const std::optional<DataHolderRef> holder =
-                                                matched.empty() ? std::nullopt : entityHolderOf(matched.front());
-                                            if (!holder.has_value()) {
-                                                return std::nullopt;
-                                            }
-                                            return existing(context, *holder);
-                                        });
+                            countedConditional(
+                                path, execute, positive,
+                                [existing](const CommandContext& context) -> std::optional<std::int32_t> {
+                                    const std::vector<CommandTarget>& matched = targetsOf(context, "source");
+                                    const std::optional<DataHolderRef> holder =
+                                        matched.empty() ? std::nullopt : entityHolderOf(matched.front());
+                                    if (!holder.has_value()) {
+                                        return std::nullopt;
+                                    }
+                                    return existing(context, *holder);
+                                });
                         });
                 });
         });
@@ -201,14 +203,15 @@ void ExecuteCommand::buildConditions(const CommandNodeBuilder& builder, CommandN
                 "source", resourceLocationArgument(), [&execute, positive, existing](const CommandNodeBuilder& source) {
                     source.argument(
                         "path", nbtPathArgument(), [&execute, positive, existing](const CommandNodeBuilder& path) {
-                            conditional(path, execute, positive,
-                                        [existing](const CommandContext& context) -> std::optional<std::int32_t> {
-                                            const auto* id = context.get<Identifier>("source");
-                                            if (id == nullptr) {
-                                                return std::nullopt;
-                                            }
-                                            return existing(context, DataHolderRef{DataHolderRef::Storage{.id = *id}});
-                                        });
+                            countedConditional(
+                                path, execute, positive,
+                                [existing](const CommandContext& context) -> std::optional<std::int32_t> {
+                                    const auto* id = context.get<Identifier>("source");
+                                    if (id == nullptr) {
+                                        return std::nullopt;
+                                    }
+                                    return existing(context, DataHolderRef{DataHolderRef::Storage{.id = *id}});
+                                });
                         });
                 });
         });
@@ -227,10 +230,11 @@ void ExecuteCommand::buildConditions(const CommandNodeBuilder& builder, CommandN
 
     builder.literal("entity", [&execute, positive](const CommandNodeBuilder& form) {
         form.argument("entities", optionalEntitiesArgument(), [&execute, positive](const CommandNodeBuilder& entities) {
-            conditional(entities, execute, positive, [](const CommandContext& context) -> std::optional<std::int32_t> {
-                const std::size_t count = targetsOf(context, "entities").size();
-                return count > 0 ? std::optional{static_cast<std::int32_t>(count)} : std::nullopt;
-            });
+            countedConditional(entities, execute, positive,
+                               [](const CommandContext& context) -> std::optional<std::int32_t> {
+                                   const std::size_t count = targetsOf(context, "entities").size();
+                                   return count > 0 ? std::optional{static_cast<std::int32_t>(count)} : std::nullopt;
+                               });
         });
     });
 
@@ -398,7 +402,7 @@ void ExecuteCommand::buildConditions(const CommandNodeBuilder& builder, CommandN
             node.argument("slots", itemSlotsArgument(), [&execute, positive, never](const CommandNodeBuilder& slots) {
                 slots.argument("item_predicate", itemPredicateArgument(),
                                [&execute, positive, never](const CommandNodeBuilder& one) {
-                                   conditional(one, execute, positive, never);
+                                   countedConditional(one, execute, positive, never);
                                });
             });
         };

@@ -53,14 +53,24 @@ std::shared_ptr<const CommandSource> facing(const CommandSource& source, double 
                                                                  kDegreesPerRadian)}});
 }
 
-void conditional(const CommandNodeBuilder& builder, CommandNode& execute, bool positive, Test test,
-                 const bool terminal) {
+void conditional(const CommandNodeBuilder& builder, CommandNode& execute, bool positive, Test test, const bool terminal,
+                 bool counting) {
     if (terminal) {
-        builder.executes([test, positive](const CommandContext& context) -> Parsed<std::int32_t> {
+        builder.executes([test, positive, counting](const CommandContext& context) -> Parsed<std::int32_t> {
             const std::int32_t count = counted(test, context, positive);
-            context.success(count > 0 ? Component::translatable("commands.execute.conditional.pass_count",
-                                                                {Component::text(std::to_string(count))})
-                                      : Component::translatable("commands.execute.conditional.fail"));
+            // parity: only `entity`, `blocks`, `data` and `items` report a count, and `unless` passes without one.
+            if (count > 0) {
+                context.success(counting && positive
+                                    ? Component::translatable("commands.execute.conditional.pass_count",
+                                                              {Component::text(std::to_string(count))})
+                                    : Component::translatable("commands.execute.conditional.pass"));
+            } else if (const std::optional<std::int32_t> hits = counting && !positive ? test(context) : std::nullopt;
+                       hits.has_value()) {
+                context.success(Component::translatable("commands.execute.conditional.fail_count",
+                                                        {Component::text(std::to_string(*hits))}));
+            } else {
+                context.success(Component::translatable("commands.execute.conditional.fail"));
+            }
             return count;
         });
     }
@@ -72,6 +82,10 @@ void conditional(const CommandNodeBuilder& builder, CommandNode& execute, bool p
         }
         return onwards;
     });
+}
+
+void countedConditional(const CommandNodeBuilder& builder, CommandNode& execute, bool positive, Test test) {
+    conditional(builder, execute, positive, std::move(test), true, true);
 }
 
 void storing(const CommandNodeBuilder& builder, CommandNode& execute, bool fromSuccess, WriteFactory write) {

@@ -32,7 +32,10 @@ using Test = std::function<std::optional<std::int32_t>(const CommandContext&)>;
 
 /// `terminal` false leaves only the fork, so the line cannot end there. parity: `if function`.
 void conditional(const CommandNodeBuilder& builder, CommandNode& execute, bool positive, Test test,
-                 bool terminal = true);
+                 const bool terminal = true, bool counting = false);
+
+/// parity: the conditions that report a count, `entity`, `blocks`, `data` and `items`.
+void countedConditional(const CommandNodeBuilder& builder, CommandNode& execute, bool positive, Test test);
 
 using Write = std::function<void(std::int32_t)>;
 using WriteFactory = std::function<Write(const CommandContext&)>;
