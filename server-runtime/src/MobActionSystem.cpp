@@ -207,6 +207,16 @@ void MobActionSystem::swing(ServerEntity& mob) {
     }
 }
 
+namespace {
+
+/// parity: `Rabbit.playAttackSound`, only the evil one makes it.
+[[nodiscard]] bool isEvilRabbit(const ServerEntity& mob) {
+    constexpr std::int32_t kEvil = 99;
+    return mob.type().path() == "rabbit" && mob.sourceNbt.has_value() && mob.sourceNbt->getInt("RabbitType") == kEvil;
+}
+
+} // namespace
+
 void MobActionSystem::hurtPlayer(ServerEntity& mob, std::int32_t playerId, float damage) {
     PlayerSession* player = nullptr;
     for (PlayerSession* candidate : players_->snapshot()) {
@@ -259,6 +269,11 @@ void MobActionSystem::hurtPlayer(ServerEntity& mob, std::int32_t playerId, float
             .entityId = mob.entityId(), .x = mob.x, .z = mob.z, .name = entity::entityCombat::displayName(mob)});
     const bool landed = player->invulnerableTicks != invulnerableBefore || player->health() != healthBefore ||
                         player->lastHurt != lastHurtBefore;
+    if (landed && isEvilRabbit(mob)) {
+        random::RandomSource pitch = freshRandom();
+        playSound(*world, mob, "entity.rabbit.attack", 1.0F, ((pitch.nextFloat() - pitch.nextFloat()) * 0.2F) + 1.0F,
+                  wire::protocol::play::SoundSource::Hostile);
+    }
     if (bee && landed) {
         beeStung(*world, mob, player, nullptr);
     }
@@ -296,6 +311,11 @@ void MobActionSystem::hurtMob(ServerEntity& mob, ServerEntity& target, float dam
                                    mob.z, hooks_.combat, bee ? "sting" : "mob_attack", mob.type().toString());
     if (!result.landed) {
         return;
+    }
+    if (isEvilRabbit(mob)) {
+        random::RandomSource pitch = freshRandom();
+        playSound(*world, mob, "entity.rabbit.attack", 1.0F, ((pitch.nextFloat() - pitch.nextFloat()) * 0.2F) + 1.0F,
+                  wire::protocol::play::SoundSource::Hostile);
     }
     if (bee) {
         beeStung(*world, mob, nullptr, &target);
