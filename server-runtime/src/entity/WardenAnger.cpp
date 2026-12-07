@@ -3,6 +3,8 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace basalt::server::runtime::entity::wardenBrain {
@@ -27,6 +29,17 @@ void readAnger(ServerEntity& warden) {
     state.angerRead = true;
     if (!warden.sourceNbt.has_value()) {
         return;
+    }
+    // parity: the `Brain` memories that outlive a restart, `dig_cooldown` and `sniff_cooldown`, by their ticks to live.
+    if (const NbtCompound* brain = warden.sourceNbt->getCompound("Brain"); brain != nullptr) {
+        if (const NbtCompound* memories = brain->getCompound("memories"); memories != nullptr) {
+            const auto remaining = [memories](std::string_view key) -> std::int32_t {
+                const NbtCompound* memory = memories->getCompound(key);
+                return memory == nullptr ? 0 : static_cast<std::int32_t>(memory->getLong("ttl"));
+            };
+            state.digCooldown = remaining("minecraft:dig_cooldown");
+            state.sniffCooldown = remaining("minecraft:sniff_cooldown");
+        }
     }
     const NbtCompound* anger = warden.sourceNbt->getCompound("anger");
     const NbtList* suspects = anger == nullptr ? nullptr : anger->getList("suspects");
@@ -71,6 +84,40 @@ void writeAnger(const ServerEntity& warden, NbtCompound& tag) {
     NbtCompound anger;
     anger.set("suspects", NbtTag::ofList(NbtList{NbtType::Compound, std::move(suspects)}));
     tag.set("anger", NbtTag::ofCompound(std::move(anger)));
+    if (warden.warden == nullptr) {
+        return;
+    }
+    NbtCompound memories;
+    if (const NbtCompound* old = tag.getCompound("Brain"); old != nullptr) {
+        if (const NbtCompound* kept = old->getCompound("memories"); kept != nullptr) {
+            memories = *kept;
+        }
+    }
+    const auto expiring = [&memories](std::string_view key, std::int32_t ticks) {
+        if (ticks <= 0) {
+            static_cast<void>(memories.remove(std::string{key}));
+            return;
+        }
+        NbtCompound memory;
+        memory.set("value", NbtTag::ofCompound(NbtCompound{}));
+        memory.putLong("ttl", ticks);
+        memories.set(std::string{key}, NbtTag::ofCompound(std::move(memory)));
+    };
+    expiring("minecraft:dig_cooldown", warden.warden->digCooldown);
+    expiring("minecraft:sniff_cooldown", warden.warden->sniffCooldown);
+    if (warden.warden->sniffTicks > 0) {
+        NbtCompound sniffing;
+        sniffing.set("value", NbtTag::ofCompound(NbtCompound{}));
+        memories.set("minecraft:is_sniffing", NbtTag::ofCompound(std::move(sniffing)));
+    } else {
+        static_cast<void>(memories.remove("minecraft:is_sniffing"));
+    }
+    NbtCompound brain;
+    if (const NbtCompound* old = tag.getCompound("Brain"); old != nullptr) {
+        brain = *old;
+    }
+    brain.set("memories", NbtTag::ofCompound(std::move(memories)));
+    tag.set("Brain", NbtTag::ofCompound(std::move(brain)));
 }
 
 } // namespace basalt::server::runtime::entity::wardenBrain
