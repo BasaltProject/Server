@@ -220,7 +220,14 @@ void MobActionSystem::nautilusCharges(world::LoadedWorld& world, entity::ai::Mob
 void MobActionSystem::nautilusRams(world::LoadedWorld& world, ServerEntity& mob, std::int32_t targetId, double speed) {
     // parity: `ChargeAttack.dealDamageToTarget` and `dealKnockBack`.
     const float damage = static_cast<float>(mob.attributeWithModifiers("minecraft:attack_damage"));
-    const double power = std::clamp(speed * mob.attributeWithModifiers("minecraft:movement_speed"), 0.2, 2.0) * 2.0;
+    const auto level = [&mob](std::string_view effect) {
+        const auto found = mob.effects.find(wire::common::Identifier::vanilla(std::string{effect}));
+        return found == mob.effects.end() ? 0 : found->second.amplifier + 1;
+    };
+    // parity: `ChargeAttack.dealKnockBack` adds a quarter for each level of speed and takes one for each of slowness.
+    const double boost = 0.25 * static_cast<double>(level("speed") - level("slowness"));
+    const double power =
+        (std::clamp(speed * mob.attributeWithModifiers("minecraft:movement_speed"), 0.2, 2.0) + boost) * 2.0;
     const double radians = static_cast<double>(mob.yaw) * 3.14159265358979323846 / 180.0;
     const double kx = std::sin(radians);
     const double kz = -std::cos(radians);
