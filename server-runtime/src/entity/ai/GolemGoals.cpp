@@ -156,15 +156,27 @@ bool OfferFlowerGoal::canUse(MobContext& mob) {
     if (mob.skyDarken >= 4 || mob.random.nextInt(kOdds) != 0) {
         return false;
     }
+    // parity: `getNearestEntity(CANDIDATE_FOR_IRON_GOLEM_GIFT, forNonCombat().range(6))`, box inflated 6, 2, 6.
+    const ServerEntity* nearest = nullptr;
+    double nearestDistance = 6.0 * 6.0;
     for (const ServerEntity* other : mob.entities) {
-        if (other != nullptr && !other->removed && other->type().path() == "villager" &&
-            std::abs(other->x - mob.mob.x) <= 6.0 && std::abs(other->y - mob.mob.y) <= 2.0 &&
-            std::abs(other->z - mob.mob.z) <= 6.0) {
-            villager_ = other->entityId();
-            return true;
+        if (other == nullptr || other->removed || other->dying ||
+            (other->type().path() != "villager" && other->type().path() != "copper_golem") ||
+            std::abs(other->x - mob.mob.x) > 6.0 || std::abs(other->y - mob.mob.y) > 2.0 ||
+            std::abs(other->z - mob.mob.z) > 6.0) {
+            continue;
+        }
+        const double distance = mob.distanceSquaredTo(other->x, other->y, other->z);
+        if (distance <= nearestDistance) {
+            nearestDistance = distance;
+            nearest = other;
         }
     }
-    return false;
+    if (nearest == nullptr) {
+        return false;
+    }
+    villager_ = nearest->entityId();
+    return true;
 }
 
 void OfferFlowerGoal::start(MobContext& mob) {
@@ -173,8 +185,38 @@ void OfferFlowerGoal::start(MobContext& mob) {
 }
 
 void OfferFlowerGoal::stop(MobContext& mob) {
+    const bool finished = ticksLeft_ == 0;
     ticksLeft_ = 0;
     mob.actions.entityEvent(mob.mob, 34);
+    // parity: `OfferFlowerGoal.stop` crowns a copper golem with an empty antenna slot with the poppy.
+    ServerEntity* golem = finished ? mob.entityById(villager_) : nullptr;
+    if (golem == nullptr || golem->removed || golem->type().path() != "copper_golem" ||
+        std::abs(golem->x - mob.mob.x) > 6.0 || std::abs(golem->y - mob.mob.y) > 2.0 ||
+        std::abs(golem->z - mob.mob.z) > 6.0) {
+        return;
+    }
+    if (!golem->sourceNbt.has_value()) {
+        golem->sourceNbt.emplace();
+    }
+    wire::nbt::NbtCompound equipment;
+    if (const wire::nbt::NbtCompound* old = golem->sourceNbt->getCompound("equipment"); old != nullptr) {
+        equipment = *old;
+    }
+    if (equipment.getCompound("saddle") != nullptr) {
+        return;
+    }
+    wire::nbt::NbtCompound poppy;
+    poppy.putString("id", "minecraft:poppy");
+    poppy.putInt("count", 1);
+    equipment.set("saddle", wire::nbt::NbtTag::ofCompound(std::move(poppy)));
+    golem->sourceNbt->set("equipment", wire::nbt::NbtTag::ofCompound(std::move(equipment)));
+    wire::nbt::NbtCompound chances;
+    if (const wire::nbt::NbtCompound* old = golem->sourceNbt->getCompound("drop_chances"); old != nullptr) {
+        chances = *old;
+    }
+    chances.putFloat("saddle", 2.0F);
+    golem->sourceNbt->set("drop_chances", wire::nbt::NbtTag::ofCompound(std::move(chances)));
+    mob.actions.heldItemChanged(*golem);
 }
 
 void OfferFlowerGoal::tick(MobContext& mob) {
