@@ -248,6 +248,10 @@ void MobActionSystem::hurtPlayer(ServerEntity& mob, std::int32_t playerId, float
     const bool bee = entity::bees::isBee(mob.type());
     // parity: `HoglinBase.hurtAndThrowTarget`.
     const bool boar = mob.type().path() == "hoglin" || mob.type().path() == "zoglin";
+    // parity: `Zoglin.doHurtTarget` makes its attack sound before the blow, whether or not it lands.
+    if (mob.type().path() == "zoglin") {
+        makeSound(*world, mob, "entity.zoglin.attack", 1.0F);
+    }
     // parity: `Hoglin.ageBoundariesChanged`, a young one bites for half a point.
     if (boar && mob.age < 0) {
         damage = 0.5F;
@@ -297,6 +301,10 @@ void MobActionSystem::hurtMob(ServerEntity& mob, ServerEntity& target, float dam
     entity::entityCombat::blame(target, mob.entityId(), mob.entityId(), mob.type());
     const bool bee = entity::bees::isBee(mob.type());
     const bool boar = mob.type().path() == "hoglin" || mob.type().path() == "zoglin";
+    // parity: `Zoglin.doHurtTarget` makes its attack sound before the blow, whether or not it lands.
+    if (mob.type().path() == "zoglin") {
+        makeSound(*world, mob, "entity.zoglin.attack", 1.0F);
+    }
     // parity: `Hoglin.ageBoundariesChanged`, a young one bites for half a point.
     if (boar && mob.age < 0) {
         damage = 0.5F;
