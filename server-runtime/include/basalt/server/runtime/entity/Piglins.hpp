@@ -75,6 +75,8 @@ struct PiglinState {
     std::int64_t attackCoolingUntil = 0;
     std::int32_t idleLookTicks = 0;
     std::int32_t idleMoveTicks = 0;
+    std::int64_t nextStrollToHome = 0;
+    std::int64_t nextStrollAroundHome = 0;
     Crossbow crossbow = Crossbow::Uncharged;
     std::int32_t crossbowTicks = 0;
     std::int32_t crossbowDelay = 0;

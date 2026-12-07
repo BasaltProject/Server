@@ -289,7 +289,9 @@ void MobActionSystem::piglinIdle(world::LoadedWorld& world, entity::ai::MobConte
             state.idleMoveTicks = 30 + context.random.nextInt(31);
             return;
         }
-        if (state.motion.walk.has_value()) {
+        // parity: the two home strolls only ask for the walk target to be registered, so they may replace one.
+        const bool homeStroll = state.brute && choice >= 3;
+        if (state.motion.walk.has_value() && !homeStroll) {
             continue;
         }
         if (choice == 0) {
@@ -320,19 +322,28 @@ void MobActionSystem::piglinIdle(world::LoadedWorld& world, entity::ai::MobConte
             }
             continue;
         }
-        // parity: `StrollToPoi(HOME, 0.6, 2, 100)` and `StrollAroundPoi(HOME, 0.6, 5)`.
+        // parity: `StrollToPoi(HOME, 0.6, 2, 100)` waits 80 ticks, `StrollAroundPoi(HOME, 0.6, 5)` 180.
         if (state.home.has_value()) {
-            const kit::Vec home{(*state.home)[0] + 0.5, static_cast<double>((*state.home)[1]), (*state.home)[2] + 0.5};
+            const kit::Vec home{(*state.home)[0] + 0.5, (*state.home)[1] + 0.5, (*state.home)[2] + 0.5};
             const double distance = context.distanceSquaredTo(home[0], home[1], home[2]);
-            if (choice == 3 && distance > 4.0 && distance < 100.0 * 100.0) {
-                kit::walkTo(state.motion, home, 0.6F, 2);
+            const std::int64_t now = context.gameTime;
+            if (choice == 3 && distance < 100.0 * 100.0) {
+                if (now > state.nextStrollToHome) {
+                    kit::walkTo(state.motion, {home[0], static_cast<double>((*state.home)[1]), home[2]}, 0.6F, 2);
+                    state.nextStrollToHome = now + 80;
+                }
                 return;
             }
-            if (choice == 4 && distance < 25.0) {
-                if (const std::optional<kit::Vec> spot = kit::strollSpot(context, 5, 7); spot.has_value()) {
-                    kit::walkTo(state.motion, *spot, 0.6F, 0);
-                    return;
+            if (choice == 4 && distance < 5.0 * 5.0) {
+                if (now > state.nextStrollAroundHome) {
+                    if (const std::optional<kit::Vec> spot = kit::strollSpot(context, 8, 6); spot.has_value()) {
+                        kit::walkTo(state.motion, *spot, 0.6F, 1);
+                    } else {
+                        state.motion.walk.reset();
+                    }
+                    state.nextStrollAroundHome = now + 180;
                 }
+                return;
             }
         }
     }
