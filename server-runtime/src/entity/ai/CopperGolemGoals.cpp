@@ -604,7 +604,8 @@ private:
 
 bool CopperGolemTransportGoal::canUse(MobContext& mob) {
     const GolemState& state = golems::stateOf(mob.mob, mob.random);
-    return state.transportCooldown <= 0 && mob.mob.panicTicks <= 0;
+    // parity: `TransportItemsBetweenContainers` neither starts nor goes on while the golem is leashed.
+    return state.transportCooldown <= 0 && mob.mob.panicTicks <= 0 && !mob.mob.leashHolderId.has_value();
 }
 
 void CopperGolemTransportGoal::stop(MobContext& mob) {

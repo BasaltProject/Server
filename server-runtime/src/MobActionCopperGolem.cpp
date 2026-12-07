@@ -219,6 +219,8 @@ void MobActionSystem::turnToStatue(world::LoadedWorld& world, ServerEntity& gole
     }
     mobSound(golem, "entity.copper_golem_become_statue");
     golem.removed = true;
+    // parity: `CopperGolem.turnToStatue` drops the lead as an item only when entities drop things.
+    dropLeash(world, golem, world.gameRules().get(world::gameRules::kEntityDrops), "unknown");
 }
 
 MobActionSystem::GolemUse MobActionSystem::useOnCopperGolem(world::LoadedWorld& world, PlayerSession& player,
