@@ -218,7 +218,9 @@ public:
 
     void dolphinPicksUp(world::LoadedWorld& world, entity::ServerEntity& dolphin);
 
-    /// An override's `can-pick-up-loot` mob takes a dropped item whose equipment slot is empty.
+    /// parity: `SulfurCube.pickUpItem`, a grown cube with an empty body swallows one swallowable item.
+    void sulfurSwallows(world::LoadedWorld& world, entity::ServerEntity& cube);
+
     void mobPicksUpLoot(world::LoadedWorld& world, entity::ServerEntity& mob);
 
     void shulkerPeek(entity::ServerEntity& shulker, std::int32_t amount) override;

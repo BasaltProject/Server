@@ -43,6 +43,10 @@ namespace equipment = entity::mobEquipment;
 } // namespace
 
 void MobActionSystem::mobPicksUpLoot(world::LoadedWorld& world, entity::ServerEntity& mob) {
+    if (mob.type().path() == "sulfur_cube") {
+        sulfurSwallows(world, mob);
+        return;
+    }
     if (!mob.canPickUpLoot || mob.dying || handledElsewhere(mob.type().path()) ||
         !entity::mobOverrides::griefing(mob, world.gameRules().get(world::gameRules::kMobGriefing))) {
         return;

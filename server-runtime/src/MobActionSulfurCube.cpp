@@ -15,6 +15,7 @@
 #include <basalt/server/runtime/world/GameRules.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/Redstone.hpp>
+#include <basalt/wire/protocol/play/EntityPackets.hpp>
 
 #include <cmath>
 
@@ -63,6 +64,14 @@ void MobActionSystem::tickSulfurCube(world::LoadedWorld& world, ServerEntity& cu
     }
     refreshSulfurBody(cube);
     entity::mobMisc::State& misc = entity::mobMisc::of(cube);
+    const bool hasBody = equipment::get(cube, equipment::Slot::Body).has_value();
+    if (misc.sulfurHadBody && !hasBody) {
+        misc.sulfurPickupTimer = 100;
+    }
+    misc.sulfurHadBody = hasBody;
+    if (misc.sulfurPickupTimer > 0) {
+        --misc.sulfurPickupTimer;
+    }
     // parity: `SulfurCube.primeTime`, which never lights a fuse while `tnt_explodes` is off.
     if (cube.fuse >= 0 && !world.gameRules().get(world::gameRules::kTntExplodes)) {
         cube.fuse = -1;
@@ -184,6 +193,46 @@ MobActionSystem::SulfurUse MobActionSystem::useOnSulfurCube(ServerEntity& cube, 
     equipmentChanged(cube, static_cast<std::uint8_t>(equipment::Slot::Body));
     refreshSulfurBody(cube);
     return SulfurUse::Consume;
+}
+
+void MobActionSystem::sulfurSwallows(world::LoadedWorld& world, ServerEntity& cube) {
+    entity::mobMisc::State& misc = entity::mobMisc::of(cube);
+    if (cube.dying || cube.removed || cube.age < 0 || misc.sulfurPickupTimer > 0 ||
+        equipment::get(cube, equipment::Slot::Body).has_value() ||
+        !entity::mobOverrides::griefing(cube, world.gameRules().get(world::gameRules::kMobGriefing))) {
+        return;
+    }
+    // parity: `Mob.ITEM_PICKUP_REACH`, a block across and none up or down.
+    const double half = cube.width() / 2.0;
+    constexpr double kItemHalf = 0.125;
+    for (const world::DroppedItem& item :
+         world.state().nearbyItems(cube.x, cube.y, cube.z, 2.0 + cube.width() + cube.height())) {
+        if (!item.canBePickedUpByMob() || item.count <= 0 || item.x + kItemHalf < cube.x - half - 1.0 ||
+            item.x - kItemHalf > cube.x + half + 1.0 || item.z + kItemHalf < cube.z - half - 1.0 ||
+            item.z - kItemHalf > cube.z + half + 1.0 || item.y + 0.25 < cube.y || item.y > cube.y + cube.height() ||
+            !itemTagged("minecraft:sulfur_cube_swallowable", item.item)) {
+            continue;
+        }
+        ItemStack one{.item = item.item, .count = 1, .components = item.components};
+        equipment::set(cube, equipment::Slot::Body, one, true);
+        equipmentChanged(cube, static_cast<std::uint8_t>(equipment::Slot::Body));
+        refreshSulfurBody(cube);
+        playSound(world, cube, "entity.sulfur_cube.absorb");
+        const wire::protocol::play::TakeItemEntityPacket packet{
+            .collectedEntityId = item.entityId, .collectorEntityId = cube.entityId(), .pickupItemCount = 1};
+        for (player::PlayerSession* player : watchersOf(world)) {
+            if (player->connection().sendPlayPacket) {
+                player->connection().sendPlayPacket(wire::protocol::play::TakeItemEntityPacket::kId,
+                                                    [&packet](wire::io::ByteBuffer& buffer) { packet.write(buffer); });
+            }
+        }
+        if (item.count > 1) {
+            static_cast<void>(world.state().setItemCount(item.entityId, item.count - 1));
+        } else {
+            static_cast<void>(world.state().removeItem(item.entityId));
+        }
+        return;
+    }
 }
 
 } // namespace basalt::server::runtime

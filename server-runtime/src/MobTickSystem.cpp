@@ -17,6 +17,7 @@
 #include <basalt/server/runtime/entity/PathFinder.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/Shulkers.hpp>
+#include <basalt/server/runtime/entity/SulfurCubes.hpp>
 #include <basalt/server/runtime/entity/WanderingTraderLifetime.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/brain/BrainState.hpp>
@@ -346,7 +347,8 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
         if ((entity.tickKinds() & entity::kinds::kDolphin) != 0) {
             actions_->dolphinPicksUp(world, entity);
         }
-        if (entity.canPickUpLoot) {
+        // parity: `SulfurCube.canPickUpLoot` is whether its body is empty, whatever the loot flag says.
+        if (entity.canPickUpLoot || entity::sulfurCubes::isSulfurCube(entity)) {
             actions_->mobPicksUpLoot(world, entity);
         }
         entity::breeding::tick(entity);
