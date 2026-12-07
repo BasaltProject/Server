@@ -24,7 +24,6 @@ using entity::ServerEntity;
 using player::PlayerSession;
 namespace mth = wire::common::mth;
 
-constexpr std::string_view kSoundFangs = "entity.evoker.prepare_attack";
 constexpr float kFangDamage = 6.0F;
 constexpr std::int32_t kStrikeTick = -8;
 constexpr std::int8_t kSpikeEvent = 4;
@@ -117,7 +116,6 @@ void MobActionSystem::castFangs(ServerEntity& mob, double targetX, double target
             entity::evokerFangs::State{.warmup = spot.warmup, .ownerId = mob.entityId()});
         static_cast<void>(world->state().spawnEntity(std::move(fang)));
     }
-    playSound(*world, mob, kSoundFangs);
 }
 
 void MobActionSystem::tickFangs(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers,
