@@ -94,7 +94,15 @@ public:
 
     LookAtPlayerGoal(double lookDistance, float probability, Mobs mobs);
 
-    [[nodiscard]] std::set<GoalFlag> flags() const override { return {GoalFlag::Look}; }
+    /// parity: `InteractGoal`, which holds the Move flag too while it watches.
+    struct Interacts {};
+
+    LookAtPlayerGoal(double lookDistance, float probability, Interacts)
+        : lookDistance_(lookDistance), probability_(probability), interacts_(true) {}
+
+    [[nodiscard]] std::set<GoalFlag> flags() const override {
+        return interacts_ ? std::set<GoalFlag>{GoalFlag::Look, GoalFlag::Move} : std::set<GoalFlag>{GoalFlag::Look};
+    }
 
     [[nodiscard]] bool requiresUpdateEveryTick() const override { return true; }
 
@@ -114,6 +122,7 @@ private:
 
     double lookDistance_;
     float probability_;
+    bool interacts_ = false;
     std::optional<Mobs> mobs_;
     std::optional<std::int32_t> lookAt_;
     std::int32_t lookTime_ = 0;

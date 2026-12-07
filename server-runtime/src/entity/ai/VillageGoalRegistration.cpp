@@ -25,7 +25,7 @@ bool buildVillage(GoalSelector& selector, std::string_view path) {
         add<MoveTowardsRestrictionGoal>(selector, 4);
         add<RandomStrollGoal>(selector, 8, 0.35, RandomStrollGoal::AvoidWater{});
         // parity: `InteractGoal`, and the look at any mob after it.
-        add<LookAtPlayerGoal>(selector, 9, 3.0, 1.0F);
+        add<LookAtPlayerGoal>(selector, 9, 3.0, 1.0F, LookAtPlayerGoal::Interacts{});
         add<LookAtPlayerGoal>(selector, 10, kLookFar, LookAtPlayerGoal::kDefaultProbability, LookAtPlayerGoal::Mobs{});
         return true;
     }
