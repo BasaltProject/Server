@@ -609,13 +609,16 @@ bool tempt(MobContext& mob, Motion& motion, Look& look, Temptation& temptation, 
             player = &candidate;
         }
     }
+    // parity: the core's `CountDownCooldownTicks` runs every tick, panic or not, ahead of the behaviours.
+    if (temptation.cooldown > 0) {
+        --temptation.cooldown;
+    }
     // parity: `FollowTemptation` needs the mob not to be panicking.
     if (motion.panicking) {
         temptation.following = false;
         return false;
     }
     if (temptation.cooldown > 0) {
-        --temptation.cooldown;
         return false;
     }
     if (player == nullptr) {
