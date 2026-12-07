@@ -1,3 +1,4 @@
+#include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/GolemGoals.hpp>
@@ -345,14 +346,28 @@ bool MoveThroughVillageGoal::canContinueToUse(MobContext& mob) {
 }
 
 void MoveThroughVillageGoal::start(MobContext& mob) {
-    if (navigation::moveTo(mob.world, mob.mob, poi_[0], poi_[1], poi_[2], 1.0)) {
+    bool started = navigation::moveTo(mob.world, mob.mob, poi_[0], poi_[1], poi_[2], 1.0);
+    if (!started) {
+        constexpr double kHalfPi = 1.5707963705062866;
+        const std::optional<randomPos::Spot> step =
+            randomPos::defaultPosTowards(mob.world, mob.mob, mob.random, 10, 7,
+                                         {poi_[0] + 0.5, static_cast<double>(poi_[1]), poi_[2] + 0.5}, kHalfPi);
+        started = step.has_value() && navigation::moveTo(mob.world, mob.mob, (*step)[0], (*step)[1], (*step)[2], 1.0);
+    }
+    if (!started || !mob.mob.path.has_value()) {
         return;
     }
-    constexpr double kHalfPi = 1.5707963705062866;
-    const std::optional<randomPos::Spot> step = randomPos::defaultPosTowards(
-        mob.world, mob.mob, mob.random, 10, 7, {poi_[0] + 0.5, static_cast<double>(poi_[1]), poi_[2] + 0.5}, kHalfPi);
-    if (step.has_value()) {
-        static_cast<void>(navigation::moveTo(mob.world, mob.mob, (*step)[0], (*step)[1], (*step)[2], 1.0));
+    // parity: the path is cut short at the first wooden door, so the door is dealt with before going on.
+    for (const std::array<std::int32_t, 3>& node : *mob.mob.path) {
+        const std::optional<std::int32_t> above = mob.world.blockState(node[0], node[1] + 1, node[2]);
+        const wire::common::Identifier* block =
+            above.has_value() ? server::registry::blockStateDefinitions::blockOf(*above) : nullptr;
+        if (block != nullptr && block->path().ends_with("_door") && block->path() != "iron_door" &&
+            block->path().find("copper") == std::string_view::npos) {
+            const std::array<std::int32_t, 3> door = node;
+            static_cast<void>(navigation::moveTo(mob.world, mob.mob, door[0], door[1], door[2], 1.0));
+            return;
+        }
     }
 }
 
