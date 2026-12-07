@@ -515,6 +515,10 @@ void MeleeAttackGoal::start(MobContext& mob) {
     pathedTarget_ = {};
     repathCooldown_ = 0;
     mob.mob.aggressive = true;
+    // parity: `Zoglin.updateActivity` growls as it moves into the fight activity.
+    if (mob.mob.type().path() == "zoglin") {
+        mob.actions.mobSound(mob.mob, "entity.zoglin.angry");
+    }
 }
 
 void MeleeAttackGoal::stop(MobContext& mob) {
