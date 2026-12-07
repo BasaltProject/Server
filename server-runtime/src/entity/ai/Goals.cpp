@@ -9,6 +9,7 @@
 #include <basalt/server/runtime/entity/Pandas.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
+#include <basalt/server/runtime/entity/ai/FoxGoals.hpp>
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
 #include <basalt/server/runtime/entity/ai/RandomPos.hpp>
 #include <basalt/server/runtime/entity/ai/Visibility.hpp>
@@ -311,6 +312,10 @@ namespace {
 bool AvoidEntityGoal::canUse(MobContext& mob) {
     threat_ = nullptr;
     playerThreat_.reset();
+    // parity: `Fox.registerGoals` runs from nothing while it defends a trusted one.
+    if (mob.mob.type().path() == "fox" && (mob.mob.foxFlags & foxFlags::kDefending) != 0) {
+        return false;
+    }
     double bestDistance = distance_ * distance_;
     if (playerRules_.worriedPandaOnly && (pandas::variant(mob.mob) != "worried" || !pandas::canAct(mob.mob))) {
         return false;
