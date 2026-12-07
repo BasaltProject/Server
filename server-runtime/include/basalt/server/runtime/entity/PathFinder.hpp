@@ -30,6 +30,8 @@ struct RouteOptions {
     bool floats = false;
     bool passDoors = true;
     bool walkOverFences = false;
+    /// parity: the world border a path may not cross, as minX, minZ, maxX, maxZ.
+    std::optional<std::array<double, 4>> border;
     double width = 0.6;
     double height = 1.8;
     double stepHeight = 0.6;

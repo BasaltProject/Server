@@ -248,6 +248,10 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
     if ((entity.tickKinds() & entity::kinds::kChicken) != 0) {
         actions_->tickChicken(world, entity, random);
     }
+    const world::WorldBorder& border = world.border();
+    const double half = border.size() / 2.0;
+    entity.pathBorder = std::array<double, 4>{border.centerX() - half, border.centerZ() - half, border.centerX() + half,
+                                              border.centerZ() + half};
     const std::string& level = world.difficulty();
     entity.pathFallLimit = entity::pathFinder::maxFallDistance(entity, level == "peaceful" ? 0
                                                                        : level == "easy"   ? 1

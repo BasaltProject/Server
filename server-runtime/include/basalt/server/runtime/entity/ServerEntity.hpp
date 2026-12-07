@@ -518,6 +518,8 @@ public:
     std::optional<bool> navigationFloats;
     /// parity: `Mob.getMaxFallDistance` as of this tick, how far a path may drop.
     std::int32_t pathFallLimit = 3;
+    /// The world border as minX, minZ, maxX, maxZ, refreshed every tick for the path search.
+    std::optional<std::array<double, 4>> pathBorder;
     /// parity: `NearestHealableRaiderTargetGoal.cooldown`, while it runs a witch lets players be.
     std::int32_t healCooldown = 0;
     /// parity: `HappyGhast.serverStillTimeout`, while it runs the ghast hangs where it is.
