@@ -10,6 +10,7 @@
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/RealEntityTypeTags.hpp>
 #include <basalt/server/runtime/world/RealItemTags.hpp>
+#include <basalt/wire/common/Mth.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -60,6 +61,28 @@ void MobActionSystem::tickNautilus(world::LoadedWorld& world, entity::ai::MobCon
         state.angryAt.setFor(*std::exchange(mob.hurtBy, std::nullopt), now, kAnger);
     }
     const bool panicking = !zombie && kit::panic(context, state.motion, state.panicTicks, 1.6F);
+    // parity: `AbstractNautilus.checkRestriction`, a tame one keeps near the spot it was last left to roam from.
+    if (!zombie && mob.owner.has_value() && !mob.leashHolderId.has_value() && !mob.leashKnotAt.has_value() &&
+        mob.passengerIds.empty()) {
+        const wire::nbt::NbtCompound* equipment =
+            mob.sourceNbt.has_value() ? mob.sourceNbt->getCompound("equipment") : nullptr;
+        const bool saddled = equipment != nullptr && equipment->getCompound("saddle") != nullptr;
+        const std::int32_t radius = mob.age >= 0 && !saddled ? 32 : 16;
+        const std::array<std::int32_t, 3> here{wire::common::mth::floor(mob.x), wire::common::mth::floor(mob.y),
+                                               wire::common::mth::floor(mob.z)};
+        bool near = false;
+        if (mob.homePosition.has_value()) {
+            const double reach = static_cast<double>(radius + 8);
+            const auto dx = static_cast<double>((*mob.homePosition)[0] - here[0]);
+            const auto dy = static_cast<double>((*mob.homePosition)[1] - here[1]);
+            const auto dz = static_cast<double>((*mob.homePosition)[2] - here[2]);
+            near = (dx * dx) + (dy * dy) + (dz * dz) < reach * reach;
+        }
+        if (!near || mob.homeRadius != radius) {
+            mob.homePosition = here;
+            mob.homeRadius = radius;
+        }
+    }
     for (std::int32_t* countdown : {&state.temptation.cooldown, &state.chargeCooldown, &state.attackCooldown}) {
         // parity: `CountDownCooldownTicks`; the temptation one counts down inside `tempt`.
         if (countdown != &state.temptation.cooldown && *countdown > 0) {
