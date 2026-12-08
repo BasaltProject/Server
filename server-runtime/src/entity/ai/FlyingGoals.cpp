@@ -191,7 +191,8 @@ bool GhastlingGoal::canUse(MobContext& mob) {
         return distance > 9.0 && distance < 256.0;
     };
     for (const PlayerView& player : mob.players) {
-        if (!player.spectator && inRange(player.x, player.y, player.z)) {
+        // parity: `NEAREST_VISIBLE_PLAYER`, so a wall in the way means nobody to follow.
+        if (!player.spectator && inRange(player.x, player.y, player.z) && mob.canSee(player)) {
             wanted_ = {player.x, player.y + 1.0, player.z};
             speed_ = 1.1;
             approaching_ = true;
@@ -200,7 +201,7 @@ bool GhastlingGoal::canUse(MobContext& mob) {
     }
     for (const ServerEntity* other : mob.entities) {
         if (other != nullptr && !other->removed && other->age >= 0 && other->type().path() == "happy_ghast" &&
-            inRange(other->x, other->y, other->z)) {
+            inRange(other->x, other->y, other->z) && mob.canSee(*other)) {
             wanted_ = {other->x, other->y, other->z};
             speed_ = 1.1;
             approaching_ = true;
