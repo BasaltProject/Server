@@ -469,9 +469,21 @@ void tick(ServerEntity& entity) {
     }
 }
 
+std::optional<std::string> kindNameKey(const ServerEntity& entity) {
+    constexpr std::int32_t kEvilRabbit = 99;
+    if (entity.type().path() == "rabbit" && entity.sourceNbt.has_value() &&
+        entity.sourceNbt->getInt("RabbitType") == kEvilRabbit) {
+        return "entity.minecraft.killer_bunny";
+    }
+    return std::nullopt;
+}
+
 wire::text::Component displayName(const ServerEntity& entity) {
     if (entity.customName.has_value()) {
         return wire::text::Component::text(*entity.customName);
+    }
+    if (const std::optional<std::string> key = kindNameKey(entity); key.has_value()) {
+        return wire::text::Component::translatable(*key);
     }
     return wire::text::Component::translatable("entity.minecraft." + entity.type().path());
 }

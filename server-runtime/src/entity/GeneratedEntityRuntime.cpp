@@ -12,6 +12,7 @@
 #include <basalt/server/runtime/entity/CopperGolem.hpp>
 #include <basalt/server/runtime/entity/Creakings.hpp>
 #include <basalt/server/runtime/entity/EnderDragon.hpp>
+#include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/EntityNbt.hpp>
 #include <basalt/server/runtime/entity/FireworkRockets.hpp>
 #include <basalt/server/runtime/entity/FishingHooks.hpp>
@@ -407,13 +408,16 @@ std::vector<Entry> RuntimeEntityMetadata::changesFrom(const RuntimeEntityMetadat
         entries.push_back(Entry{.index = SetEntityDataPacket::kSharedFlagsIndex,
                                 .value = SetEntityDataPacket::ByteValue{.value = sharedFlags}});
     }
-    if ((previous == nullptr && customName.has_value()) ||
-        (previous != nullptr && previous->customName != customName)) {
+    if ((previous == nullptr && (customName.has_value() || customNameKey.has_value())) ||
+        (previous != nullptr && (previous->customName != customName || previous->customNameKey != customNameKey))) {
         entries.push_back(
             Entry{.index = kNameIndex,
                   .value = SetEntityDataPacket::OptionalTextValue{
-                      .value = customName.has_value() ? std::optional{wire::text::Component::text(*customName)}
-                                                      : std::nullopt}});
+                      .value = customName.has_value()
+                                   ? std::optional{wire::text::Component::text(*customName)}
+                                   : (customNameKey.has_value()
+                                          ? std::optional{wire::text::Component::translatable(*customNameKey)}
+                                          : std::nullopt)}});
     }
     const auto flagEntry = [&](bool now, bool RuntimeEntityMetadata::* field, std::uint8_t index) {
         if ((previous == nullptr && now) || (previous != nullptr && previous->*field != now)) {
@@ -520,6 +524,7 @@ RuntimeEntityMetadata runtimeEntityMetadata(const ServerEntity& entity) {
     const auto has = [bits = entity.typeTraits()](std::uint32_t bit) { return (bits & bit) != 0; };
     live.sharedFlags = sharedFlagsOf(entity);
     live.customName = entity.customName;
+    live.customNameKey = entity.customName.has_value() ? std::nullopt : entityCombat::kindNameKey(entity);
     live.nameVisible = entity.sourceNbt.has_value() && entity.sourceNbt->getBoolean("CustomNameVisible");
     live.silent = entity.sourceNbt.has_value() && entity.sourceNbt->getBoolean("Silent");
     live.noGravity = entity.noGravity;

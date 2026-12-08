@@ -7,6 +7,7 @@
 #include <basalt/server/runtime/entity/Breeding.hpp>
 #include <basalt/server/runtime/entity/Camels.hpp>
 #include <basalt/server/runtime/entity/CarriedBlockNbt.hpp>
+#include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/EntityNbt.hpp>
 #include <basalt/server/runtime/entity/FireworkRockets.hpp>
 #include <basalt/server/runtime/entity/Frogs.hpp>
@@ -17,12 +18,12 @@
 #include <basalt/server/runtime/entity/MobRules.hpp>
 #include <basalt/server/runtime/entity/MobStatusEffects.hpp>
 #include <basalt/server/runtime/entity/NeutralAnger.hpp>
-#include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/Piglins.hpp>
 #include <basalt/server/runtime/entity/Projectiles.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/Sniffers.hpp>
 #include <basalt/server/runtime/entity/Villagers.hpp>
+#include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/entity/WitherBoss.hpp>
 #include <basalt/server/runtime/entity/villager/VillagerNbt.hpp>
 
@@ -351,6 +352,11 @@ NbtCompound encode(const ServerEntity& entity) {
     }
     if (entity.customName.has_value()) {
         tag.putString("CustomName", *entity.customName);
+    } else if (const std::optional<std::string> key = entityCombat::kindNameKey(entity); key.has_value()) {
+        // parity: `Rabbit.setVariant` stores the killer bunny's name as a translatable component.
+        wire::nbt::NbtCompound name;
+        name.putString("translate", *key);
+        tag.set("CustomName", wire::nbt::NbtTag::ofCompound(std::move(name)));
     }
     if (!entity.tags.empty()) {
         NbtList tags{NbtType::String};

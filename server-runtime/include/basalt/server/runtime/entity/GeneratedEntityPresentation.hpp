@@ -154,6 +154,8 @@ struct RuntimeEntityMetadata {
     /// parity: `Entity`'s shared flags, custom name, name visibility, silence and gravity.
     std::int8_t sharedFlags = 0;
     std::optional<std::string> customName;
+    /// The translation key of a name the entity carries by its kind, shown when it has no name of its own.
+    std::optional<std::string> customNameKey;
     bool nameVisible = false;
     bool silent = false;
     bool noGravity = false;

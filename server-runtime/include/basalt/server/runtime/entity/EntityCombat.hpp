@@ -100,6 +100,9 @@ void tick(ServerEntity& entity);
 /// parity: `Entity.getDisplayName`.
 [[nodiscard]] wire::text::Component displayName(const ServerEntity& entity);
 
+/// parity: `Rabbit.setVariant`, the killer bunny's own name when nobody gave it one.
+[[nodiscard]] std::optional<std::string> kindNameKey(const ServerEntity& entity);
+
 } // namespace entityCombat
 
 struct DamageSource {
