@@ -81,11 +81,13 @@ void settle(ServerEntity& mob) {
 }
 
 /// parity: `FlyingMoveControl(mob, maxTurn, hoversInPlace)` and `Mob.travel` over `travelInAir`.
-void flyingControl(world::WorldState& world, ServerEntity& mob, float maxTurn, bool hovers, bool omnidirectional) {
+void flyingControl(world::WorldState& world, ServerEntity& mob, float maxTurn, bool hovers, bool omnidirectional,
+                   bool renewed = false) {
     livingMovement::Input input;
     double speed = 0.0;
     if (mob.moving) {
-        mob.moving = false;
+        // parity: a navigation sets the wanted position again every tick, so a goal that sets it once keeps it.
+        mob.moving = renewed;
         mob.noGravity = true;
         const double dx = mob.wantedX - mob.x;
         const double dy = mob.wantedY - mob.y;
@@ -110,6 +112,12 @@ void flyingControl(world::WorldState& world, ServerEntity& mob, float maxTurn, b
     // parity: `Allay.travel` is `travelFlying` at its own speed, the others travel through the air like any mob.
     if (mob.type().path() == "allay") {
         livingMovement::travelFlying(world, mob, input, static_cast<float>(speed), submersionOf(world, mob));
+        return;
+    }
+    // parity: `HappyGhast.travel`, a young one flying at five thirds of its flying speed whatever it is told.
+    if (mob.type().path() == "happy_ghast") {
+        const double flying = mob.attributeWithModifiers("minecraft:flying_speed") * 5.0 / 3.0;
+        livingMovement::travelFlying(world, mob, input, static_cast<float>(flying), submersionOf(world, mob));
         return;
     }
     if (submersionOf(world, mob) == world::Submersion::Water) {
@@ -323,6 +331,11 @@ bool ghastCanReach(world::WorldState& world, const ServerEntity& mob, double dx,
 void tick(world::WorldState& world, ServerEntity& entity, random::RandomSource& random,
           const std::optional<std::array<double, 3>>& target) {
     settle(entity);
+    // parity: `HappyGhast.switchToBabyMovement`, the young one under `FlyingMoveControl(180, true)`.
+    if (entity.type().path() == "happy_ghast" && entity.age < 0) {
+        flyingControl(world, entity, 180.0F, true, false, true);
+        return;
+    }
     switch (controlOf(entity.type())) {
     case Control::Flying: {
         const std::string_view path = entity.type().path();
