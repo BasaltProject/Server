@@ -16,6 +16,8 @@ struct State {
     bool creeperIgnited = false;
     std::optional<std::int32_t> igniter;
     std::optional<std::int32_t> wololoTarget;
+    /// parity: `Fox.ticksSinceEaten`.
+    std::int32_t foxSinceEaten = 0;
     bool polarStanding = false;
     std::int32_t polarWarning = 0;
     bool striderCold = false;

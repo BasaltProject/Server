@@ -1,8 +1,10 @@
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
+#include <basalt/server/registry/ItemFood.hpp>
 #include <basalt/server/registry/Registries.hpp>
 #include <basalt/server/runtime/BlockChangeBroadcaster.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
 #include <basalt/server/runtime/entity/CopperGolem.hpp>
+#include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/MobOverrides.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/player/PlayerRegistry.hpp>
@@ -24,6 +26,32 @@ void MobActionSystem::tickFox(world::LoadedWorld& world, entity::ServerEntity& f
         return;
     }
     const std::optional<server::world::loot::ItemStack> held = entity::copperGolems::mainHand(fox);
+    // parity: `Fox.aiStep`, which eats what is in its mouth once it has gone six hundred ticks without.
+    entity::mobMisc::State& misc = entity::mobMisc::of(fox);
+    ++misc.foxSinceEaten;
+    if (held.has_value() && !fox.targetId.has_value() && fox.onGround && !fox.sleeping) {
+        const server::registry::FoodValue* food = server::registry::itemFood::of(held->item);
+        if (food != nullptr && misc.foxSinceEaten > 600) {
+            random::RandomSource random = freshRandom();
+            for (const server::registry::ConsumeEffect& effect : food->effects) {
+                if (const auto* apply = effect.as<server::registry::ConsumeEffect::Apply>();
+                    apply != nullptr && random.nextFloat() < apply->probability) {
+                    selfEffect(fox, apply->effect.path(), apply->durationTicks);
+                }
+            }
+            entity::copperGolems::setMainHand(
+                fox,
+                food->remainder.has_value()
+                    ? std::optional{server::world::loot::ItemStack{.item = *food->remainder, .count = 1}}
+                    : std::nullopt,
+                true);
+            heldItemChanged(fox);
+            misc.foxSinceEaten = 0;
+        } else if (food != nullptr && misc.foxSinceEaten > 560 && freshRandom().nextFloat() < 0.1F) {
+            mobSound(fox, "entity.fox.eat");
+            entityEvent(fox, 45);
+        }
+    }
     // parity: `Fox.pickUpItem`: one of the stack into an empty mouth, the rest left where it was.
     if (held.has_value() || !fox.canPickUpLoot ||
         !entity::mobOverrides::griefing(fox, world.gameRules().get(world::gameRules::kMobGriefing))) {
