@@ -406,7 +406,9 @@ void MobActionSystem::travelMob(world::LoadedWorld& world, ServerEntity& mob, do
     // parity: `FlyingPathNavigation`.
     if (entity::flyers::flies(mob.type())) {
         // parity: a bee's navigation holds still while it pollinates.
-        if (entity::flyingMovement::usesFlyingPath(mob.type()) && (mob.bee == nullptr || !mob.bee->pollinating)) {
+        const bool babyGhast = mob.type().path() == "happy_ghast" && mob.age < 0;
+        if ((babyGhast || entity::flyingMovement::usesFlyingPath(mob.type())) &&
+            (mob.bee == nullptr || !mob.bee->pollinating)) {
             entity::ai::navigation::tick(world.state(), mob);
         }
         random::RandomSource scratch = freshRandom();

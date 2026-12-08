@@ -219,7 +219,8 @@ bool GhastlingGoal::canUse(MobContext& mob) {
 }
 
 void GhastlingGoal::start(MobContext& mob) {
-    moveControl::setWanted(mob.mob, wanted_[0], wanted_[1], wanted_[2], speed_);
+    // parity: `MoveToTargetSink` over `BabyFlyingPathNavigation`, no path means it does not move.
+    navigation::moveTo(mob.world, mob.mob, wanted_[0], wanted_[1], wanted_[2], speed_);
 }
 
 bool GhastFloatGoal::canUse(MobContext& mob) {

@@ -96,8 +96,8 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         return swimPath::find(world, {blockOf(mob.x - half), blockOf(mob.y + 0.5), blockOf(mob.z - half)},
                               {blockOf(x), blockOf(y), blockOf(z)}, false);
     }
-    // parity: `FlyingPathNavigation`, a path through the air from half a block over the feet.
-    if (flyingMovement::usesFlyingPath(mob.type())) {
+    // parity: `FlyingPathNavigation`, and `HappyGhast.createBabyNavigation` for a young one.
+    if (flyingMovement::usesFlyingPath(mob.type()) || (mob.type().path() == "happy_ghast" && mob.age < 0)) {
         const double range = mob.attributeWithModifiers("minecraft:follow_range");
         const flyingPathFinder::Footprint size{.width = static_cast<std::int32_t>(std::floor(mob.width() + 1.0)),
                                                .height = static_cast<std::int32_t>(std::floor(mob.height() + 1.0))};
