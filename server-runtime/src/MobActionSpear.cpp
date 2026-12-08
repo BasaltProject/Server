@@ -1,5 +1,6 @@
 #include <basalt/server/registry/Entities.hpp>
 #include <basalt/server/runtime/MobActionSystem.hpp>
+#include <basalt/server/runtime/entity/EntityCombat.hpp>
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
@@ -7,6 +8,7 @@
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/player/PlayerSpear.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
+#include <basalt/wire/protocol/play/EntityPackets.hpp>
 
 #include <algorithm>
 #include <array>
@@ -74,15 +76,73 @@ void MobActionSystem::spearStrike(entity::ServerEntity& mob, std::int32_t ticksU
     const double speed = dot(look, motion) * kTicksPerSecond;
     const double relative = std::max(0.0, speed - (dot(look, targetMotion) * kTicksPerSecond));
     const std::int32_t used = ticksUsed - spear->delayTicks;
-    if (!spear->damage.test(used, speed, relative, kMobFactor)) {
+    const bool damages = spear->damage.test(used, speed, relative, kMobFactor);
+    const bool knocks = spear->knockback.test(used, speed, relative, kMobFactor);
+    const bool dismounts = spear->dismount.test(used, speed, relative, kMobFactor);
+    if (!damages && !knocks && !dismounts) {
         return;
     }
     const float dealt = static_cast<float>(mob.attribute("minecraft:attack_damage")) +
                         static_cast<float>(std::floor(relative * static_cast<double>(spear->damageMultiplier)));
-    if (isPlayer) {
-        hurtPlayer(mob, targetId, dealt);
-    } else {
-        hurtMob(mob, *victim, dealt);
+    if (damages) {
+        if (isPlayer) {
+            hurtPlayer(mob, targetId, dealt);
+        } else {
+            // parity: `spear` is in `no_knockback`, so the hit itself pushes nothing.
+            const std::array<double, 3> kept{victim->velocityX, victim->velocityY, victim->velocityZ};
+            hurtMob(mob, *victim, dealt);
+            victim->velocityX = kept[0];
+            victim->velocityY = kept[1];
+            victim->velocityZ = kept[2];
+        }
+    }
+    // parity: `LivingEntity.stab`, the jab's own push and the attack knockback, halved, along where the mob faces.
+    if (knocks) {
+        constexpr double kStabKnockback = 0.4;
+        const double radians = static_cast<double>(mob.yaw) * 3.14159265358979323846 / 180.0;
+        const double towardsX = std::sin(radians);
+        const double towardsZ = -std::cos(radians);
+        const double extra = mob.attributeWithModifiers("minecraft:attack_knockback") / 2.0;
+        for (const double power : {kStabKnockback, extra}) {
+            if (power <= 0.0) {
+                continue;
+            }
+            if (victim != nullptr) {
+                entity::entityCombat::knockback(*victim,
+                                                {.cause = "entity_attack",
+                                                 .sourceId = mob.entityId(),
+                                                 .power = power,
+                                                 .towardsX = towardsX,
+                                                 .towardsZ = towardsZ},
+                                                &hooks_.combat);
+            } else {
+                for (player::PlayerSession* session : watchersOf(*world)) {
+                    if (session->entityId() == targetId && session->connection().pushBack) {
+                        session->connection().pushBack(towardsX * power, std::min(0.4, power), towardsZ * power,
+                                                       mob.yaw);
+                    }
+                }
+            }
+        }
+    }
+    if (dismounts && victim != nullptr && victim->vehicleId.has_value()) {
+        if (entity::ServerEntity* vehicle = world->state().entity(*victim->vehicleId); vehicle != nullptr) {
+            std::erase(vehicle->passengerIds, victim->entityId());
+            const wire::protocol::play::SetPassengersPacket packet{.vehicleId = vehicle->entityId(),
+                                                                   .passengerIds = vehicle->passengerIds};
+            for (player::PlayerSession* watcher : watchersOf(*world)) {
+                if (watcher->connection().sendPlayPacket) {
+                    watcher->connection().sendPlayPacket(
+                        wire::protocol::play::SetPassengersPacket::kId,
+                        [&packet](wire::io::ByteBuffer& buffer) { packet.write(buffer); });
+                }
+            }
+        }
+        victim->vehicleId.reset();
+    }
+    // parity: `KineticWeapon.damageEntities` plays the weapon's hit sound for whoever it struck.
+    if (!spear->hitSound.empty()) {
+        playSound(*world, mob, spear->hitSound);
     }
 }
 
