@@ -529,8 +529,8 @@ public:
     /// parity: `Entity.getKnownSpeed`, how far the last tick actually carried it.
     std::array<double, 3> knownSpeed{};
     std::optional<std::array<double, 3>> lastTickPosition;
-    /// parity: `LivingEntity.wasRecentlyStabbed`, when its spear last went into its target.
-    std::int64_t lastStabTime = 0;
+    /// parity: `LivingEntity.stabbedEntities`, when its spear last went into each one.
+    std::map<std::int32_t, std::int64_t> stabbedAt;
 
     /// `Mob.isAggressive`, the arms-up flag that melee goals raise and a plugin may set.
     bool aggressive = false;

@@ -48,6 +48,10 @@ class RealRecipes;
 
 namespace basalt::server::runtime {
 
+namespace player::spear {
+struct Spear;
+}
+
 class BlockChangeBroadcaster;
 class CombatSystem;
 class ExplosionSystem;
@@ -119,6 +123,11 @@ public:
     float localDifficulty(const entity::ServerEntity& mob) override;
     bool easyDifficulty(const entity::ServerEntity& mob) override;
     void openDoor(entity::ServerEntity& mob, std::int32_t x, std::int32_t y, std::int32_t z) override;
+    /// parity: `LivingEntity.stabAttack` for one entity a spear passed through.
+    bool stabAt(world::LoadedWorld& world, entity::ServerEntity& mob, const player::spear::Spear& spear,
+                std::int32_t ticksUsed, std::int32_t targetId, bool isPlayer, const std::array<double, 3>& motion,
+                const std::array<double, 3>& look, const std::array<double, 3>& targetMotion);
+
     void spearStrike(entity::ServerEntity& mob, std::int32_t ticksUsed, std::int32_t targetId) override;
     void changeBlock(entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at, std::int32_t stateId) override;
     [[nodiscard]] std::int32_t settledBlock(entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at,
