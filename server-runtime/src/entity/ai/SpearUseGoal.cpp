@@ -34,6 +34,9 @@ void SpearUseGoal::start(MobContext& mob) {
 void SpearUseGoal::stop(MobContext& mob) {
     navigation::stop(mob.mob);
     mob.mob.aggressive = false;
+    mob.mob.activeSlot = -1;
+    mob.mob.activeTicks = 0;
+    mob.mob.activeUsed = 0;
 }
 
 void SpearUseGoal::tick(MobContext& mob) {
@@ -65,12 +68,19 @@ void SpearUseGoal::tick(MobContext& mob) {
         }
         engageLeft_ = spear->delayTicks + spear->damage.maxDurationTicks;
         used_ = 0;
+        // parity: `Mob.startUsingItem(MAIN_HAND)`, the flag the client shows the lunge from.
+        mob.mob.activeSlot = 0;
+        mob.mob.activeUsed = 0;
+        mob.mob.activeTicks = engageLeft_ + 1;
     }
     if (engageLeft_ > 0) {
         mob.actions.spearStrike(mob.mob, used_++, *mob.mob.targetId);
         if (--engageLeft_ == 0) {
             away_ = drawOff(9.0, 11.0);
             fleeing_ = 1;
+            mob.mob.activeSlot = -1;
+            mob.mob.activeTicks = 0;
+            mob.mob.activeUsed = 0;
         }
     }
     if (fleeing_ > 0 && ++fleeing_ > kMaxFleeing) {
