@@ -1,4 +1,5 @@
 #include <basalt/server/runtime/command/CommandTarget.hpp>
+#include <basalt/server/runtime/entity/EntityCombat.hpp>
 
 #include <cstdint>
 #include <utility>
@@ -48,7 +49,14 @@ std::string CommandTarget::name() const {
         return session->name();
     }
     if (entity::ServerEntity* found = entity(); found != nullptr) {
-        return found->customName.has_value() ? *found->customName : std::string{found->type().path()};
+        if (found->customName.has_value()) {
+            return *found->customName;
+        }
+        // parity: the server resolves the killer bunny's translatable name in English.
+        if (entity::entityCombat::kindNameKey(*found).has_value()) {
+            return "The Killer Bunny";
+        }
+        return std::string{found->type().path()};
     }
     return std::string{std::get<std::shared_ptr<const world::DroppedItem>>(what_)->item.path()};
 }
