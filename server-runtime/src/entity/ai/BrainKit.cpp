@@ -58,7 +58,7 @@ namespace {
 
 } // namespace
 
-void moveToTarget(MobContext& mob, Motion& motion) {
+void moveToTarget(MobContext& mob, Motion& motion, std::int32_t minRun, std::int32_t maxRun) {
     if (!motion.walk.has_value()) {
         // parity: `MoveToTargetSink.stop`, a walk target taken away takes its path with it.
         if (motion.pathTarget.has_value()) {
@@ -144,7 +144,7 @@ void moveToTarget(MobContext& mob, Motion& motion) {
         }
         if (!running) {
             motion.sinkTicks = 0;
-            motion.sinkLimit = 150 + mob.random.nextInt(101);
+            motion.sinkLimit = minRun + mob.random.nextInt(maxRun + 1 - minRun);
         }
         motion.pathTarget = target;
     }

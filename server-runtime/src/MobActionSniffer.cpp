@@ -337,7 +337,8 @@ void MobActionSystem::tickSniffer(world::LoadedWorld& world, entity::ai::MobCont
             snifferDropsSeed(world, sniffer, head);
         }
     }
-    kit::moveToTarget(context, state.motion);
+    // parity: `SnifferAi` core `MoveToTargetSink(500, 700)`.
+    kit::moveToTarget(context, state.motion, 500, 700);
     kit::lookAtTarget(context, state.look);
 }
 

@@ -71,8 +71,8 @@ struct Motion {
     std::int32_t cooldown = 0;
 };
 
-/// parity: `MoveToTargetSink`.
-void moveToTarget(MobContext& mob, Motion& motion);
+/// parity: `MoveToTargetSink(minRun, maxRun)`, a step lasts a random time in between.
+void moveToTarget(MobContext& mob, Motion& motion, std::int32_t minRun = 150, std::int32_t maxRun = 250);
 
 /// parity: `BehaviorUtils.setWalkAndLookTargetMemories`.
 void walkTo(Motion& motion, const Vec& at, float speed, std::int32_t closeEnough,
