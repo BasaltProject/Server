@@ -39,6 +39,7 @@ struct Shape {
     std::int32_t rigid = 0;
     std::int32_t occlusionFull = 0;
     std::vector<std::int32_t> boxes;
+    std::vector<std::int32_t> lightBoxes;
     bool full = false;
 };
 
@@ -48,6 +49,7 @@ struct Table {
     std::vector<Shape> shapes;
     std::vector<std::int32_t> byState;
     std::vector<FaceMask> faces;
+    std::vector<FaceMask> lightFaces;
 };
 
 [[nodiscard]] std::vector<std::string_view> split(std::string_view text, char separator) {
@@ -71,21 +73,20 @@ struct Table {
     return bits;
 }
 
-[[nodiscard]] FaceMask rasterise(const Shape& shape, BlockFace face) {
+[[nodiscard]] FaceMask rasterise(const std::vector<std::int32_t>& boxes, BlockFace face) {
     FaceMask mask{};
     const int axis = axisOf(face);
     const std::int32_t boundary = isPositive(face) ? kUnits : 0;
     const auto edge = static_cast<std::size_t>(isPositive(face) ? axis + 3 : axis);
-    for (std::size_t offset = 0; offset < shape.boxes.size(); offset += kCorners) {
-        if (shape.boxes[offset + edge] != boundary) {
+    for (std::size_t offset = 0; offset < boxes.size(); offset += kCorners) {
+        if (boxes[offset + edge] != boundary) {
             continue;
         }
         const auto rowAxis = static_cast<std::size_t>(axis == 1 ? 2 : 1);
         const auto columnAxis = static_cast<std::size_t>(axis == 0 ? 2 : 0);
-        const std::uint32_t columns =
-            columnBits(shape.boxes[offset + columnAxis], shape.boxes[offset + columnAxis + 3]);
-        const std::int32_t lastRow = std::min(shape.boxes[offset + rowAxis + 3], kUnits);
-        for (std::int32_t row = std::max(shape.boxes[offset + rowAxis], 0); row < lastRow; ++row) {
+        const std::uint32_t columns = columnBits(boxes[offset + columnAxis], boxes[offset + columnAxis + 3]);
+        const std::int32_t lastRow = std::min(boxes[offset + rowAxis + 3], kUnits);
+        for (std::int32_t row = std::max(boxes[offset + rowAxis], 0); row < lastRow; ++row) {
             mask[static_cast<std::size_t>(row)] |= columns;
         }
     }
@@ -116,6 +117,14 @@ struct Table {
                     shape.boxes.push_back(parseInt(corner));
                 }
             }
+            for (const std::string_view box : split(parts[10], ';')) {
+                if (box.empty()) {
+                    continue;
+                }
+                for (const std::string_view corner : split(box, ',')) {
+                    shape.lightBoxes.push_back(parseInt(corner));
+                }
+            }
             shape.full = shape.boxes.size() == kCorners;
             for (std::size_t corner = 0; corner < shape.boxes.size() && shape.full; ++corner) {
                 shape.full = shape.boxes[corner] == (corner < 3 ? 0 : kUnits);
@@ -130,10 +139,13 @@ struct Table {
             table.byState.push_back(high * static_cast<std::int32_t>(kIndexAlphabet.size()) + low);
         }
         table.faces.assign(table.shapes.size() * kBlockFaceCount, FaceMask{});
+        table.lightFaces.assign(table.shapes.size() * kBlockFaceCount, FaceMask{});
         for (std::size_t shape = 0; shape < table.shapes.size(); ++shape) {
             for (int face = 0; face < kBlockFaceCount; ++face) {
                 table.faces[shape * kBlockFaceCount + static_cast<std::size_t>(face)] =
-                    rasterise(table.shapes[shape], static_cast<BlockFace>(face));
+                    rasterise(table.shapes[shape].boxes, static_cast<BlockFace>(face));
+                table.lightFaces[shape * kBlockFaceCount + static_cast<std::size_t>(face)] =
+                    rasterise(table.shapes[shape].lightBoxes, static_cast<BlockFace>(face));
             }
         }
         return table;
@@ -217,6 +229,21 @@ bool mergedFaceOccludes(std::int32_t sourceStateId, std::int32_t targetStateId, 
     const FaceMask& positiveFace = faceMask(positive, faceOf(axis, false));
     for (std::size_t row = 0; row < kUnits; ++row) {
         if ((negativeFace[row] | positiveFace[row]) != kFullRow) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool occludesLightByShape(std::int32_t stateId) { return !table().shapes[shapeOf(stateId)].lightBoxes.empty(); }
+
+bool lightFaceOccluded(std::int32_t fromStateId, std::int32_t toStateId, BlockFace face) {
+    const std::size_t from = shapeOf(fromStateId) * kBlockFaceCount + static_cast<std::size_t>(face);
+    const std::size_t to = shapeOf(toStateId) * kBlockFaceCount + static_cast<std::size_t>(opposite(face));
+    const FaceMask& leaving = table().lightFaces[from];
+    const FaceMask& entering = table().lightFaces[to];
+    for (std::size_t row = 0; row < kUnits; ++row) {
+        if ((leaving[row] | entering[row]) != kFullRow) {
             return false;
         }
     }

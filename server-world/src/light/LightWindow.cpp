@@ -54,7 +54,7 @@ void LightWindow::fillOpacity(std::span<std::uint8_t> into, std::int32_t bottomY
                 }
                 const bool solid = !section.mayContain([&opacityOf](std::int32_t stateId) {
                     return stateId >= 0 && static_cast<std::size_t>(stateId) < opacityOf.size() &&
-                           opacityOf[static_cast<std::size_t>(stateId)] < kSolid;
+                           opacityOf[static_cast<std::size_t>(stateId)] != kSolid;
                 });
                 if (!solid) {
                     section.copyMappedBlockStatesInto(scratch, opacityOf, 0);

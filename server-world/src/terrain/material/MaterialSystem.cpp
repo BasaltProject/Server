@@ -2,6 +2,7 @@
 #include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/world/Chunk.hpp>
+#include <basalt/server/world/GenerationMetrics.hpp>
 #include <basalt/server/world/densityfunction/RandomState.hpp>
 #include <basalt/server/world/densityfunction/SamplerContext.hpp>
 #include <basalt/server/world/noise/JavaMath.hpp>
@@ -157,11 +158,15 @@ std::int32_t MaterialRuleContext::minSurfaceLevel() {
                 preliminaryFilled_ = true;
                 preliminaryBuffer_.assign(static_cast<std::size_t>(preliminaryVolume_.size()), 0.0F);
                 DensityBuffer buffer{std::span<float>{preliminaryBuffer_}};
-                state_->sampler(system_->chunkSurfaceLevel())->sampleVolume(*samplers_, buffer, preliminaryVolume_);
+                generationMetrics::measure(generationMetrics::Phase::SurfaceLevelSample, [&] {
+                    state_->sampler(system_->chunkSurfaceLevel())->sampleVolume(*samplers_, buffer, preliminaryVolume_);
+                });
             }
             level = preliminaryBuffer_[static_cast<std::size_t>(index)];
         } else {
-            level = state_->sampler(system_->chunkSurfaceLevel())->sampleValue(*samplers_, blockX_, 0, blockZ_);
+            level = generationMetrics::measure(generationMetrics::Phase::SurfaceLevelSample, [&] {
+                return state_->sampler(system_->chunkSurfaceLevel())->sampleValue(*samplers_, blockX_, 0, blockZ_);
+            });
         }
         minSurfaceLevel_ = jm::floor(level) + surfaceDepth_ - kHowFarBelowPreliminarySurface;
     }
@@ -193,11 +198,16 @@ std::function<double()> MaterialRuleContext::noiseSampler(const std::string& noi
 std::function<float()> MaterialRuleContext::densities(const densityfunction::Function& function, bool prefill) {
     densityfunction::Sampler sampler = state_->sampler(function);
     if (!prefill) {
-        return [this, sampler]() { return sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_); };
+        return [this, sampler]() {
+            return generationMetrics::measure(generationMetrics::Phase::VeinDensity, [&] {
+                return sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_);
+            });
+        };
     }
     auto values = std::make_shared<std::vector<float>>(static_cast<std::size_t>(expectedVolume_.size()));
     DensityBuffer buffer{std::span<float>{*values}};
-    sampler->sampleVolume(*samplers_, buffer, expectedVolume_);
+    generationMetrics::measure(generationMetrics::Phase::VeinDensity,
+                               [&] { sampler->sampleVolume(*samplers_, buffer, expectedVolume_); });
     return [this, sampler, values]() {
         const std::int32_t index = expectedVolume_.indexOfBlock(blockX_, blockY_, blockZ_);
         return index == DensityVolume::kNoBlock ? sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_)

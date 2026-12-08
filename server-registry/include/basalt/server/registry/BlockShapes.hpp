@@ -106,6 +106,12 @@ inline constexpr int kCorners = 6;
 // parity: `Shapes.mergedFaceOccludes`.
 [[nodiscard]] bool mergedFaceOccludes(std::int32_t sourceStateId, std::int32_t targetStateId, BlockFace face);
 
+// parity: whether `LightEngine.isEmptyShape` is false, so the state can stop light by a face.
+[[nodiscard]] bool occludesLightByShape(std::int32_t stateId);
+
+// parity: `LightEngine.shapeOccludes`, light leaving `fromStateId` towards `face`.
+[[nodiscard]] bool lightFaceOccluded(std::int32_t fromStateId, std::int32_t toStateId, BlockFace face);
+
 // parity: `Shapes.joinIsNotEmpty` over the face window, true when the state fills it.
 [[nodiscard]] bool faceCovers(std::int32_t stateId, BlockFace face, std::int32_t minRow, std::int32_t maxRow,
                               std::int32_t minColumn, std::int32_t maxColumn);

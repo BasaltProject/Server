@@ -17,10 +17,33 @@ LightSpread::LightSpread(const LightWindow& window, std::int32_t bottomY, std::i
                        static_cast<std::size_t>(topY - bottomY + 1);
     cells_.assign(cells, 0);
     queue_.reserve(kInitialQueue);
-    window.fillOpacity(cells_, bottomY, topY, skyLight::opacityTable());
+    window.fillOpacity(cells_, bottomY, topY, skyLight::cellTable());
+    std::uint8_t seen = 0;
+    for (const std::uint8_t cell : cells_) {
+        seen |= cell;
+    }
+    if ((seen & skyLight::kShaped) != 0) {
+        shaped_.resize(cells_.size());
+        for (std::size_t at = 0; at < cells_.size(); ++at) {
+            shaped_[at] = (cells_[at] & skyLight::kShaped) != 0 ? 1 : 0;
+        }
+    }
     for (std::uint8_t& cell : cells_) {
         cell = static_cast<std::uint8_t>(cell << 4);
     }
+}
+
+bool LightSpread::faceOccluded(std::int32_t x, std::int32_t y, std::int32_t z, registry::BlockFace face) const {
+    if (shaped_.empty()) {
+        return false;
+    }
+    const std::int32_t toX = x + registry::stepX(face);
+    const std::int32_t toY = y + registry::stepY(face);
+    const std::int32_t toZ = z + registry::stepZ(face);
+    if (shaped_[index(x, y, z)] == 0 && shaped_[index(toX, toY, toZ)] == 0) {
+        return false;
+    }
+    return registry::blockShapes::lightFaceOccluded(stateAt(x, y, z), stateAt(toX, toY, toZ), face);
 }
 
 void LightSpread::push(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t level) {
@@ -38,17 +61,30 @@ void LightSpread::seed(std::int32_t x, std::int32_t y, std::int32_t z, std::int3
     queue_.push_back(static_cast<std::int32_t>(at));
 }
 
-[[gnu::always_inline]] inline void LightSpread::spreadTo(std::size_t target, std::int32_t fromLevel) {
+template <bool Shaped>
+[[gnu::always_inline]] inline void LightSpread::spreadTo(std::size_t from, std::size_t target, std::int32_t fromLevel,
+                                                         registry::BlockFace face) {
     const std::uint8_t cell = cells_[target];
     const std::int32_t next = fromLevel - std::max(1, cell >> 4);
     if (next <= (cell & 15)) {
         return;
     }
+    if constexpr (Shaped) {
+        constexpr std::size_t width = LightWindow::kWidth;
+        if ((shaped_[from] | shaped_[target]) != 0 &&
+            faceOccluded(static_cast<std::int32_t>(from % width),
+                         bottomY_ + static_cast<std::int32_t>(from / (width * width)),
+                         static_cast<std::int32_t>((from / width) % width), face)) {
+            return;
+        }
+    }
     cells_[target] = static_cast<std::uint8_t>((cell & 0xF0) | next);
     queue_.push_back(static_cast<std::int32_t>(target));
 }
 
-std::vector<SectionLight> LightSpread::run() {
+template <bool Shaped>
+void LightSpread::spread() {
+    using registry::BlockFace;
     constexpr std::size_t width = LightWindow::kWidth;
     constexpr std::size_t layer = width * width;
     const std::size_t cells = cells_.size();
@@ -61,23 +97,31 @@ std::vector<SectionLight> LightSpread::run() {
         const std::size_t x = at % width;
         const std::size_t z = (at / width) % width;
         if (x > 0) {
-            spreadTo(at - 1, level);
+            spreadTo<Shaped>(at, at - 1, level, BlockFace::West);
         }
         if (x < width - 1) {
-            spreadTo(at + 1, level);
+            spreadTo<Shaped>(at, at + 1, level, BlockFace::East);
         }
         if (z > 0) {
-            spreadTo(at - width, level);
+            spreadTo<Shaped>(at, at - width, level, BlockFace::North);
         }
         if (z < width - 1) {
-            spreadTo(at + width, level);
+            spreadTo<Shaped>(at, at + width, level, BlockFace::South);
         }
         if (at >= layer) {
-            spreadTo(at - layer, level);
+            spreadTo<Shaped>(at, at - layer, level, BlockFace::Down);
         }
         if (at + layer < cells) {
-            spreadTo(at + layer, level);
+            spreadTo<Shaped>(at, at + layer, level, BlockFace::Up);
         }
+    }
+}
+
+std::vector<SectionLight> LightSpread::run() {
+    if (shaped_.empty()) {
+        spread<false>();
+    } else {
+        spread<true>();
     }
     return centreSections();
 }

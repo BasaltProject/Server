@@ -192,6 +192,13 @@ LoadedWorld::LoadedWorld(config::WorldDeclaration declaration, config::WorldSett
         }
         lightWake_.notify_one();
     });
+    state_.setOnLightChange([this](std::int32_t x, std::int32_t y, std::int32_t z) {
+        {
+            const std::lock_guard<std::mutex> lock{lightQueueMutex_};
+            lightChanges_.push_back({x, y, z});
+        }
+        lightWake_.notify_one();
+    });
     lightWorker_ = std::jthread{[this](const std::stop_token stop) {
         wire::common::nameCurrentThread("Light worker");
         const bool skylight = config::dimensionFacts(declaration_.dimension).hasSkylight;
@@ -223,9 +230,16 @@ LoadedWorld::LoadedWorld(config::WorldDeclaration declaration, config::WorldSett
             {
                 std::unique_lock<std::mutex> lock{lightQueueMutex_};
                 if (!lightWake_.wait(lock, stop, [this] {
-                        return !lightQueue_.empty() || !lightJobs_.empty() || !lightLater_.empty();
+                        return !lightChanges_.empty() || !lightQueue_.empty() || !lightJobs_.empty() ||
+                               !lightLater_.empty();
                     })) {
                     return;
+                }
+                if (!lightChanges_.empty()) {
+                    auto changes = std::exchange(lightChanges_, {});
+                    lock.unlock();
+                    patchLight(std::move(changes));
+                    continue;
                 }
                 if (!lightJobs_.empty()) {
                     auto job = std::move(lightJobs_.front());
@@ -240,7 +254,9 @@ LoadedWorld::LoadedWorld(config::WorldDeclaration declaration, config::WorldSett
                 }
                 const auto next = earliest();
                 if (next > std::chrono::steady_clock::now()) {
-                    lightWake_.wait_until(lock, stop, next, [&] { return !lightJobs_.empty() || earliest() < next; });
+                    lightWake_.wait_until(lock, stop, next, [&] {
+                        return !lightChanges_.empty() || !lightJobs_.empty() || earliest() < next;
+                    });
                     continue;
                 }
                 if (const auto later = std::ranges::find_if(
@@ -314,6 +330,43 @@ LoadedWorld::LoadedWorld(config::WorldDeclaration declaration, config::WorldSett
     }
     // parity: `ServerLevel`'s constructor ends on `updateSkyBrightness()`.
     updateSkyBrightness();
+}
+
+void LoadedWorld::patchLight(std::vector<server::world::light::LightChange> changes) {
+    const bool skylight = config::dimensionFacts(declaration_.dimension).hasSkylight;
+    const auto chunkOf = [](const server::world::light::LightChange& at) {
+        return ChunkGenerationQueue::pack(at.x >> 4, at.z >> 4);
+    };
+    std::ranges::stable_sort(changes, {}, chunkOf);
+    for (auto first = changes.begin(); first != changes.end();) {
+        const std::int64_t key = chunkOf(*first);
+        const auto last = std::find_if(first, changes.end(), [&](const auto& at) { return chunkOf(at) != key; });
+        const std::int32_t chunkX = ChunkGenerationQueue::unpackX(key);
+        const std::int32_t chunkZ = ChunkGenerationQueue::unpackZ(key);
+        std::array<Chunk*, 9> window{};
+        if (state_.lightWindowFor(chunkX, chunkZ, window, false)) {
+            const bool lit = std::ranges::all_of(window, [skylight](const Chunk* chunk) {
+                return chunk == nullptr || (chunk->hasCachedLight(false) && !chunk->lightIsStale(false) &&
+                                            (!skylight || (chunk->hasCachedLight(true) && !chunk->lightIsStale(true))));
+            });
+            if (lit) {
+                server::world::light::LightUpdate::apply(
+                    [&window, chunkX, chunkZ](std::int32_t x, std::int32_t z) -> Chunk* {
+                        const std::int32_t column = x - chunkX + 1;
+                        const std::int32_t row = z - chunkZ + 1;
+                        return column < 0 || column > 2 || row < 0 || row > 2
+                                   ? nullptr
+                                   : window[static_cast<std::size_t>(row * 3 + column)];
+                    },
+                    {first, last}, skylight);
+            } else {
+                window[4]->invalidateLight();
+                state_.markLightAround(chunkX, chunkZ);
+            }
+        }
+        state_.lightDone();
+        first = last;
+    }
 }
 
 void LoadedWorld::relightAsync(std::vector<std::int64_t> keys, std::function<void(std::int32_t)> done) {

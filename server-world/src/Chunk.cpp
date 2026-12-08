@@ -132,11 +132,14 @@ std::int32_t Chunk::blockStateId(std::int32_t x, std::int32_t y, std::int32_t z)
 
 bool changesLight(std::int32_t before, std::int32_t after) {
     // Water running downhill, grass spreading and leaves decaying write blocks all the time and move no light.
-    return before != after && (light::skyLight::opacity(before) != light::skyLight::opacity(after) ||
-                               light::blockLight::emission(before) != light::blockLight::emission(after));
+    // parity: `LightEngine.hasDifferentLightProperties`.
+    return before != after &&
+           (light::skyLight::opacity(before) != light::skyLight::opacity(after) ||
+            light::blockLight::emission(before) != light::blockLight::emission(after) ||
+            registry::blockShapes::occludesLightByShape(before) || registry::blockShapes::occludesLightByShape(after));
 }
 
-bool Chunk::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId) {
+bool Chunk::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId, const Light light) {
     ChunkSection& section = sections_[sectionIndexFor(y)];
     if (!blockWriteObserver_) {
         const std::int32_t before = section.blockStateId(x, y & 15, z);
@@ -148,7 +151,7 @@ bool Chunk::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std:
         }
         dirty_ = true;
         updateHeights(x, y, z, stateId);
-        if (changesLight(before, stateId)) {
+        if (light == Light::Drop && changesLight(before, stateId)) {
             invalidateLight();
         }
         return true;
@@ -165,7 +168,7 @@ bool Chunk::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std:
         }
     }
     blockWriteObserver_(x, y, z, oldStateId, stateId);
-    if (changed && changesLight(oldStateId, stateId)) {
+    if (changed && light == Light::Drop && changesLight(oldStateId, stateId)) {
         invalidateLight();
     }
     return changed;
@@ -269,6 +272,8 @@ Chunk::SharedLight Chunk::cachedBlockLight() const { return light_->block.load()
 
 bool Chunk::lightIsStale() const { return light_->staleSky.load() || light_->staleBlock.load(); }
 
+bool Chunk::lightIsStale(const bool sky) const { return (sky ? light_->staleSky : light_->staleBlock).load(); }
+
 void Chunk::markLightStale() {
     light_->staleSky.store(true);
     light_->staleBlock.store(true);
@@ -287,6 +292,17 @@ bool Chunk::storeLightSection(bool sky, std::size_t section, std::span<const std
     layer.store(std::move(replaced));
     (sky ? light_->skyVersion : light_->blockVersion) = nextLightVersion();
     return true;
+}
+
+void Chunk::replaceLight(const bool sky, const SharedLight& base, SharedLight patched) {
+    const std::lock_guard<std::mutex> guard{light_->lock};
+    AtomicSharedLight& layer = sky ? light_->sky : light_->block;
+    if (layer.load() != base) {
+        (sky ? light_->staleSky : light_->staleBlock).store(true);
+        return;
+    }
+    layer.store(std::move(patched));
+    (sky ? light_->skyVersion : light_->blockVersion) = nextLightVersion();
 }
 
 void Chunk::invalidateLight() {

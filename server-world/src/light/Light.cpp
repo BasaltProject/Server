@@ -16,6 +16,8 @@
 
 namespace basalt::server::world::light {
 
+using registry::BlockFace;
+
 namespace skyLight {
 namespace {
 
@@ -44,7 +46,18 @@ std::int32_t opacity(std::int32_t stateId) {
     return built[static_cast<std::size_t>(stateId)];
 }
 
-std::span<const std::int32_t> opacityTable() { return table(); }
+std::span<const std::int32_t> cellTable() {
+    static const std::vector<std::int32_t> built = [] {
+        std::vector<std::int32_t> cells = table();
+        for (std::size_t stateId = 0; stateId < cells.size(); ++stateId) {
+            if (registry::blockShapes::occludesLightByShape(static_cast<std::int32_t>(stateId))) {
+                cells[stateId] |= kShaped;
+            }
+        }
+        return cells;
+    }();
+    return built;
+}
 
 std::vector<SectionLight> compute(const LightWindow& window) {
     const auto [lowestSurface, highestSurface] = window.surfaceRange();
@@ -70,7 +83,8 @@ std::vector<SectionLight> compute(const LightWindow& window) {
         for (std::int32_t x = 0; x < LightWindow::kWidth; ++x) {
             std::int32_t lowest = topY + 1;
             for (std::int32_t y = topY; y >= bottomY; --y) {
-                if (pass.opacityAt(x, y, z) > 0) {
+                // parity: `ChunkSkyLightSources.isEdgeOccluded`.
+                if (pass.opacityAt(x, y, z) > 0 || (y < topY && pass.faceOccluded(x, y + 1, z, BlockFace::Down))) {
                     break;
                 }
                 pass.set(x, y, z, kMax);

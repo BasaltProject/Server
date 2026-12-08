@@ -137,6 +137,11 @@ public:
     /// Asks for the chunk's light to be computed off-thread, when its 3x3 stands.
     void requestLight(std::int32_t chunkX, std::int32_t chunkZ);
 
+    /// Called with the world's lock held for a single block change whose light can be patched.
+    void setOnLightChange(std::function<void(std::int32_t, std::int32_t, std::int32_t)> handler) {
+        onLightChange_ = std::move(handler);
+    }
+
     /// Called with the world's lock held for a chunk whose 3x3 just completed or whose light went stale.
     void setOnNeighbourhoodComplete(std::function<void(std::int32_t, std::int32_t, bool)> handler) {
         onNeighbourhoodComplete_ = std::move(handler);
@@ -582,6 +587,7 @@ private:
     mutable std::mutex chunkInstalledMutex_;
     std::function<void(server::world::Chunk&)> onChunkInstalled_;
     std::function<void(std::int32_t, std::int32_t, bool)> onNeighbourhoodComplete_;
+    std::function<void(std::int32_t, std::int32_t, std::int32_t)> onLightChange_;
 
     std::map<std::int64_t, std::unique_ptr<server::world::Chunk>> chunksByPos_;
     ChunkIndex chunkIndex_;

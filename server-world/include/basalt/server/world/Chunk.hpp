@@ -76,7 +76,11 @@ public:
 
     [[nodiscard]] std::int32_t blockStateId(std::int32_t x, std::int32_t y, std::int32_t z) const;
 
-    bool setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId);
+    enum class Light : std::uint8_t { Drop, Keep };
+
+    /// `Keep` leaves the cached light for the caller to patch with `LightUpdate`.
+    bool setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId,
+                         Light light = Light::Drop);
 
     /// Replaces a whole section at once: block entities of changed blocks go, heights and light are marked stale.
     void replaceSectionStates(std::size_t sectionIndex, std::span<const std::int32_t> next);
@@ -143,12 +147,17 @@ public:
 
     void invalidateLight();
 
+    /// Publishes a patched layer, or marks it stale if `base` is no longer what the chunk holds.
+    void replaceLight(bool sky, const SharedLight& base, SharedLight patched);
+
     void markLightStale();
 
     /// Replaces one section's packed light of a layer that has been computed; the next recompute overwrites it.
     [[nodiscard]] bool storeLightSection(bool sky, std::size_t section, std::span<const std::uint8_t> bytes);
 
     [[nodiscard]] bool lightIsStale() const;
+
+    [[nodiscard]] bool lightIsStale(bool sky) const;
 
     void setBlockEntity(ChunkBlockEntity blockEntity);
 

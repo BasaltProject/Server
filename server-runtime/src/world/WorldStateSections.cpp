@@ -431,7 +431,8 @@ bool WorldState::setBlockState(std::int32_t x, std::int32_t y, std::int32_t z, s
             }
         }
     }
-    const bool changed = chunk->setBlockStateId(x & 15, y, z & 15, stateId);
+    const bool changed =
+        chunk->setBlockStateId(x & 15, y, z & 15, stateId, onLightChange_ ? Chunk::Light::Keep : Chunk::Light::Drop);
     if (changed) {
         // parity: `LevelChunk.setBlockState` gives a state that owns a block entity one whenever.
         const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);
@@ -454,7 +455,9 @@ bool WorldState::setBlockState(std::int32_t x, std::int32_t y, std::int32_t z, s
             shapeChanges_[shapeChangeCount_ % kShapeChangeMemory] = {x, y, z};
             ++shapeChangeCount_;
         }
-        if (server::world::changesLight(was, stateId)) {
+        if (server::world::changesLight(was, stateId) && onLightChange_) {
+            onLightChange_(x, y, z);
+        } else if (server::world::changesLight(was, stateId)) {
             for (std::int32_t offsetX = -1; offsetX <= 1; ++offsetX) {
                 for (std::int32_t offsetZ = -1; offsetZ <= 1; ++offsetZ) {
                     if (Chunk* neighbour = chunkAtLocked(key((x >> 4) + offsetX, (z >> 4) + offsetZ));

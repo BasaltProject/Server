@@ -1215,6 +1215,12 @@ target_compile_definitions(server-runtime-region-store-bsw-test
     PRIVATE BASALT_TEST_SCRATCH_DIR="${CMAKE_CURRENT_BINARY_DIR}/test-data"
 )
 
+basalt_bench(server-runtime-generation-bench
+    SOURCES
+        bench/GenerationBench.cpp
+    DEPENDS basalt::server-runtime-core
+)
+
 basalt_bench(server-runtime-region-load-bench
     SOURCES
         bench/RegionLoadBench.cpp

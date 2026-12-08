@@ -18,6 +18,7 @@
 #include <basalt/server/runtime/world/WorldMetadata.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
 #include <basalt/server/world/Chunk.hpp>
+#include <basalt/server/world/light/LightUpdate.hpp>
 #include <basalt/server/world/terrain/BiomeZoomer.hpp>
 #include <basalt/server/world/terrain/NoiseRouterData.hpp>
 #include <basalt/server/world/terrain/OverworldBiomeSource.hpp>
@@ -436,6 +437,7 @@ private:
     static constexpr std::size_t kLightQueueLimit = 4096;
     static constexpr std::chrono::milliseconds kLightDebounce{80};
     std::mutex lightQueueMutex_;
+    std::vector<server::world::light::LightChange> lightChanges_;
     std::condition_variable_any lightWake_;
     std::multimap<std::chrono::steady_clock::time_point, std::int64_t> lightQueue_;
     std::unordered_map<std::int64_t, std::chrono::steady_clock::time_point> lightPending_;
@@ -470,6 +472,8 @@ private:
     bool difficultyLocked_ = false;
     bool hardcore_ = false;
     std::optional<std::string> defaultGamemode_;
+    void patchLight(std::vector<server::world::light::LightChange> changes);
+
     std::jthread lightWorker_;
 };
 

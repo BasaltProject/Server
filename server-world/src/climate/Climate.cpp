@@ -1,8 +1,10 @@
+#include <basalt/server/world/GenerationMetrics.hpp>
 #include <basalt/server/world/climate/Climate.hpp>
 #include <basalt/server/world/climate/Sampler.hpp>
 #include <basalt/server/world/densityfunction/RandomState.hpp>
 #include <basalt/server/world/densityfunction/SamplerContext.hpp>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <stdexcept>
@@ -78,12 +80,13 @@ TargetPoint Sampler::sample(std::int32_t quartX, std::int32_t quartY, std::int32
     const std::int32_t x = quartX << 2;
     const std::int32_t y = quartY << 2;
     const std::int32_t z = quartZ << 2;
-    const float temperature = temperature_->sampleValue(active, x, y, z);
-    const float humidity = humidity_->sampleValue(active, x, y, z);
-    const float continentalness = continentalness_->sampleValue(active, x, y, z);
-    const float erosion = erosion_->sampleValue(active, x, y, z);
-    const float depth = depth_->sampleValue(active, x, y, z);
-    const float weirdness = weirdness_->sampleValue(active, x, y, z);
+    std::array<float, 6> values{};
+    generationMetrics::measure(generationMetrics::Phase::ClimateSample, [&] {
+        values = {temperature_->sampleValue(active, x, y, z),     humidity_->sampleValue(active, x, y, z),
+                  continentalness_->sampleValue(active, x, y, z), erosion_->sampleValue(active, x, y, z),
+                  depth_->sampleValue(active, x, y, z),           weirdness_->sampleValue(active, x, y, z)};
+    });
+    const auto [temperature, humidity, continentalness, erosion, depth, weirdness] = values;
     return target(temperature, humidity, continentalness, erosion, depth, weirdness);
 }
 

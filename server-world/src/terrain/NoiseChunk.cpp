@@ -2,6 +2,7 @@
 #include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/world/Chunk.hpp>
+#include <basalt/server/world/GenerationMetrics.hpp>
 #include <basalt/server/world/noise/JavaMath.hpp>
 #include <basalt/server/world/terrain/NoiseChunk.hpp>
 
@@ -136,7 +137,8 @@ std::int32_t Aquifer::surfaceLevel(std::int32_t x, std::int32_t z) {
     if (const auto found = surfaceCache_.find(key); found != surfaceCache_.end()) {
         return found->second;
     }
-    const std::int32_t level = jm::floor(sample(surface_, quantizedX, 0, quantizedZ));
+    const std::int32_t level = jm::floor(generationMetrics::measure(
+        generationMetrics::Phase::SurfaceLevelSample, [&] { return sample(surface_, quantizedX, 0, quantizedZ); }));
     surfaceCache_.emplace(key, level);
     return level;
 }
@@ -149,7 +151,8 @@ std::int32_t Aquifer::maxSurfaceLevel(std::int32_t minX, std::int32_t minZ, std:
     const DensityVolume volume{
         maxQuartX - minQuartX + 1, 1, maxQuartZ - minQuartZ + 1, minQuartX << 2, 0, minQuartZ << 2, 4, 1, 4};
     densityfunction::ScopedBuffer buffer = samplers_->acquire(volume.size());
-    surface_->sampleVolume(*samplers_, buffer.buffer(), volume);
+    generationMetrics::measure(generationMetrics::Phase::SurfaceLevelSample,
+                               [&] { surface_->sampleVolume(*samplers_, buffer.buffer(), volume); });
     std::int32_t maxY = std::numeric_limits<std::int32_t>::min();
     for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
         for (std::int32_t x = 0; x < volume.sizeX; ++x) {
@@ -430,7 +433,9 @@ NoiseChunk::NoiseChunk(const NoiseRouter& router, densityfunction::Sampler beard
 std::vector<float> NoiseChunk::finalDensity() {
     std::vector<float> values(static_cast<std::size_t>(volume_.size()));
     DensityBuffer buffer{std::span<float>{values}};
-    router_->state->sampler(router_->finalDensity)->sampleVolume(samplers_, buffer, volume_);
+    const densityfunction::Sampler sampler = router_->state->sampler(router_->finalDensity);
+    generationMetrics::measure(generationMetrics::Phase::FinalDensity,
+                               [&] { sampler->sampleVolume(samplers_, buffer, volume_); });
     return values;
 }
 

@@ -19,7 +19,10 @@ inline constexpr std::int32_t kMax = 15;
 /// parity: `BlockBehaviour.getLightDampening`.
 [[nodiscard]] std::int32_t opacity(std::int32_t stateId);
 
-[[nodiscard]] std::span<const std::int32_t> opacityTable();
+inline constexpr std::int32_t kShaped = 0x10;
+
+/// The opacity of every state, with `kShaped` set on those that can also stop light by a face.
+[[nodiscard]] std::span<const std::int32_t> cellTable();
 
 [[nodiscard]] std::vector<SectionLight> compute(const LightWindow& window);
 
