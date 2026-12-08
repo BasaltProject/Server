@@ -136,11 +136,17 @@ bool CombatSystem::firedByPlayer(const std::vector<PlayerSession*>& watchers, co
            });
 }
 
-void CombatSystem::rememberShooter(const std::vector<PlayerSession*>& watchers, const ServerEntity& projectile,
-                                   ServerEntity& target) {
+void CombatSystem::rememberShooter(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers,
+                                   const ServerEntity& projectile, ServerEntity& target) {
     for (const PlayerSession* player : watchers) {
-        if (projectile.ownerId == player->entityId()) {
-            entity::entityCombat::rememberPlayer(target, player->uuid());
+        if (projectile.ownerId != player->entityId()) {
+            continue;
+        }
+        entity::entityCombat::rememberPlayer(target, player->uuid());
+        for (ServerEntity* pet : world.state().entities()) {
+            if (pet->owner.has_value() && *pet->owner == player->uuid().toString()) {
+                pet->ownerHurt = target.entityId();
+            }
         }
     }
 }
@@ -364,7 +370,7 @@ void CombatSystem::hurtByExplosion(world::LoadedWorld& world, const std::vector<
         }
         // parity: `resolvePlayerResponsibleForDamage`, the player behind the blast.
         if (const ServerEntity* source = world.state().entity(sourceEntityId); source != nullptr) {
-            rememberShooter(watchers, *source, *entity);
+            rememberShooter(world, watchers, *source, *entity);
         }
         announceEntityHit(watchers, *entity, world::damageTypes::kExplosion, sourceEntityId, result.died);
         emitVibration(world, "entity_damage", entity->x, entity->y, entity->z, entity->uuid());

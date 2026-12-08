@@ -76,7 +76,7 @@ void CombatSystem::hitByLargeFireball(world::LoadedWorld& world, const std::vect
         if (!result.landed) {
             return;
         }
-        rememberShooter(watchers, fireball, mob);
+        rememberShooter(world, watchers, fireball, mob);
         if (fireball.ownerId.has_value()) {
             mob.hurtBy = *fireball.ownerId;
         }

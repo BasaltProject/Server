@@ -205,7 +205,8 @@ private:
     [[nodiscard]] static bool firedByPlayer(const std::vector<player::PlayerSession*>& watchers,
                                             const entity::ServerEntity& projectile);
 
-    static void rememberShooter(const std::vector<player::PlayerSession*>& watchers,
+    /// parity: `LivingEntity.setLastHurtMob` for the owner, which `OwnerHurtTargetGoal` hands on to its pets.
+    static void rememberShooter(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
                                 const entity::ServerEntity& projectile, entity::ServerEntity& target);
 
     /// parity: `AbstractArrow.doPostHurtEffects`.

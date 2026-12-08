@@ -224,7 +224,7 @@ CombatSystem::ArrowHit CombatSystem::tridentHitEntity(world::LoadedWorld& world,
             mob, damage, fromX, fromZ, hooks_, "trident", std::nullopt, firedByPlayer(watchers, trident));
         if (result.landed) {
             emitVibration(world, "entity_damage", mob.x, mob.y, mob.z, mob.uuid());
-            rememberShooter(watchers, trident, mob);
+            rememberShooter(world, watchers, trident, mob);
             if (trident.ownerId.has_value()) {
                 mob.hurtBy = *trident.ownerId;
             }

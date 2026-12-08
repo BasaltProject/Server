@@ -164,7 +164,7 @@ void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<P
                     entity::entityCombat::hurt(*target->mob, kWindChargeDamage, fromX, fromZ, hooks_, "wind_charge",
                                                std::nullopt, firedByPlayer(watchers, entity));
                 if (result.landed) {
-                    rememberShooter(watchers, entity, *target->mob);
+                    rememberShooter(world, watchers, entity, *target->mob);
                     announceEntityHit(watchers, *target->mob, world::damageTypes::kWindCharge, entity.entityId(),
                                       result.died);
                     emitVibration(world, "entity_damage", target->mob->x, target->mob->y, target->mob->z,
@@ -355,7 +355,7 @@ void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<P
                     entity::entityCombat::hurt(*target->mob, damage, fromX, fromZ, hooks_, "thrown", std::nullopt,
                                                firedByPlayer(watchers, entity));
                 if (result.landed) {
-                    rememberShooter(watchers, entity, *target->mob);
+                    rememberShooter(world, watchers, entity, *target->mob);
                     announceEntityHit(watchers, *target->mob, world::damageTypes::kThrown, entity.entityId(),
                                       result.died);
                 }
