@@ -83,7 +83,7 @@ public:
                          Light light = Light::Drop);
 
     /// Replaces a whole section at once: block entities of changed blocks go, heights and light are marked stale.
-    void replaceSectionStates(std::size_t sectionIndex, std::span<const std::int32_t> next);
+    void replaceSectionStates(std::size_t sectionIndex, std::span<const std::int32_t> next, Light light = Light::Drop);
 
     [[nodiscard]] bool isDirty() const noexcept { return dirty_; }
 

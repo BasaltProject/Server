@@ -345,23 +345,29 @@ void LoadedWorld::patchLight(std::vector<server::world::light::LightChange> chan
         const std::int32_t chunkZ = ChunkGenerationQueue::unpackZ(key);
         std::array<Chunk*, 9> window{};
         if (state_.lightWindowFor(chunkX, chunkZ, window, false)) {
-            const bool lit = std::ranges::all_of(window, [skylight](const Chunk* chunk) {
-                return chunk == nullptr || (chunk->hasCachedLight(false) && !chunk->lightIsStale(false) &&
-                                            (!skylight || (chunk->hasCachedLight(true) && !chunk->lightIsStale(true))));
-            });
-            if (lit) {
-                server::world::light::LightUpdate::apply(
-                    [&window, chunkX, chunkZ](std::int32_t x, std::int32_t z) -> Chunk* {
-                        const std::int32_t column = x - chunkX + 1;
-                        const std::int32_t row = z - chunkZ + 1;
-                        return column < 0 || column > 2 || row < 0 || row > 2
-                                   ? nullptr
-                                   : window[static_cast<std::size_t>(row * 3 + column)];
-                    },
-                    {first, last}, skylight);
-            } else {
-                window[4]->invalidateLight();
+            const std::vector<Chunk*> unlit = server::world::light::LightUpdate::apply(
+                [&window, chunkX, chunkZ](std::int32_t x, std::int32_t z) -> Chunk* {
+                    const std::int32_t column = x - chunkX + 1;
+                    const std::int32_t row = z - chunkZ + 1;
+                    return column < 0 || column > 2 || row < 0 || row > 2
+                               ? nullptr
+                               : window[static_cast<std::size_t>(row * 3 + column)];
+                },
+                {first, last}, skylight);
+            if (std::ranges::find(unlit, window[4]) != unlit.end()) {
                 state_.markLightAround(chunkX, chunkZ);
+            } else {
+                // Light that would have crossed an unlit chunk into the next one has to be worked out whole.
+                for (const Chunk* gap : unlit) {
+                    for (const auto& [dx, dz] :
+                         {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}}) {
+                        const std::int32_t x = gap->chunkX() + dx;
+                        const std::int32_t z = gap->chunkZ() + dz;
+                        if ((x != chunkX || z != chunkZ) && std::abs(x - chunkX) <= 1 && std::abs(z - chunkZ) <= 1) {
+                            state_.markLight(x, z);
+                        }
+                    }
+                }
             }
         }
         state_.lightDone();

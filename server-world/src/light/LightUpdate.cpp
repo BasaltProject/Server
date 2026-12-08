@@ -26,7 +26,8 @@ public:
         std::int32_t level;
     };
 
-    Layer(const LightUpdate::Chunks& chunks, bool sky) : chunks_(&chunks), sky_(sky) {}
+    Layer(const LightUpdate::Chunks& chunks, bool sky, std::vector<Chunk*>& unlit)
+        : chunks_(&chunks), unlit_(&unlit), sky_(sky) {}
 
     void check(const LightChange& at) {
         const Column* column = columnAt(at.x, at.z);
@@ -72,15 +73,23 @@ private:
         const std::int32_t chunkZ = z >> 4;
         const auto key =
             (static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunkX)) << 32) | static_cast<std::uint32_t>(chunkZ);
+        if (last_ != nullptr && key == lastKey_) {
+            return last_->held == nullptr ? nullptr : last_;
+        }
         auto [found, added] = columns_.try_emplace(key);
+        last_ = &found->second;
+        lastKey_ = key;
         if (added) {
             found->second.chunk = (*chunks_)(chunkX, chunkZ);
             if (found->second.chunk != nullptr) {
                 found->second.held =
                     sky_ ? found->second.chunk->cachedSkyLight() : found->second.chunk->cachedBlockLight();
+                if (found->second.held == nullptr && std::ranges::find(*unlit_, found->second.chunk) == unlit_->end()) {
+                    unlit_->push_back(found->second.chunk);
+                }
             }
         }
-        return found->second.chunk == nullptr || found->second.held == nullptr ? nullptr : &found->second;
+        return found->second.held == nullptr ? nullptr : &found->second;
     }
 
     [[nodiscard]] static bool inside(const Column& column, std::int32_t y) {
@@ -220,6 +229,9 @@ private:
     }
 
     const LightUpdate::Chunks* chunks_;
+    std::vector<Chunk*>* unlit_;
+    Column* last_ = nullptr;
+    std::uint64_t lastKey_ = 0;
     bool sky_;
     std::unordered_map<std::uint64_t, Column> columns_;
     std::vector<Node> decreases_;
@@ -228,17 +240,20 @@ private:
 
 } // namespace
 
-void LightUpdate::apply(const Chunks& chunks, std::span<const LightChange> changes, const bool hasSkylight) {
+std::vector<Chunk*> LightUpdate::apply(const Chunks& chunks, std::span<const LightChange> changes,
+                                       const bool hasSkylight) {
+    std::vector<Chunk*> unlit;
     for (const bool sky : {false, true}) {
         if (sky && !hasSkylight) {
             continue;
         }
-        Layer layer{chunks, sky};
+        Layer layer{chunks, sky, unlit};
         for (const LightChange& change : changes) {
             layer.check(change);
         }
         layer.run();
     }
+    return unlit;
 }
 
 } // namespace basalt::server::world::light

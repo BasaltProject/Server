@@ -190,16 +190,20 @@ void WorldState::requestLight(std::int32_t chunkX, std::int32_t chunkZ) {
     onNeighbourhoodComplete_(chunkX, chunkZ, false);
 }
 
-void WorldState::markLightAround(const std::int32_t chunkX, const std::int32_t chunkZ) {
+void WorldState::markLight(const std::int32_t chunkX, const std::int32_t chunkZ) {
     const WorldReadLock lock{mutex_};
+    if (Chunk* chunk = chunkAtLocked(key(chunkX, chunkZ)); chunk != nullptr) {
+        chunk->markLightStale();
+        if (onNeighbourhoodComplete_) {
+            onNeighbourhoodComplete_(chunkX, chunkZ, true);
+        }
+    }
+}
+
+void WorldState::markLightAround(const std::int32_t chunkX, const std::int32_t chunkZ) {
     for (std::int32_t offsetX = -1; offsetX <= 1; ++offsetX) {
         for (std::int32_t offsetZ = -1; offsetZ <= 1; ++offsetZ) {
-            if (Chunk* neighbour = chunkAtLocked(key(chunkX + offsetX, chunkZ + offsetZ)); neighbour != nullptr) {
-                neighbour->markLightStale();
-                if (onNeighbourhoodComplete_) {
-                    onNeighbourhoodComplete_(neighbour->chunkX(), neighbour->chunkZ(), true);
-                }
-            }
+            markLight(chunkX + offsetX, chunkZ + offsetZ);
         }
     }
 }

@@ -537,7 +537,9 @@ std::int32_t WorldState::replaceSection(std::int32_t chunkX, std::int32_t sectio
     if (changedOffsets != nullptr) {
         *changedOffsets = changed;
     }
-    chunk->replaceSectionStates(static_cast<std::size_t>(index), merged);
+    const bool patched = onLightChange_ && changed.size() <= kPatchedSectionLimit;
+    chunk->replaceSectionStates(static_cast<std::size_t>(index), merged,
+                                patched ? Chunk::Light::Keep : Chunk::Light::Drop);
     const std::int32_t baseX = chunkX << 4;
     const std::int32_t baseY = sectionY << 4;
     const std::int32_t baseZ = chunkZ << 4;
@@ -606,7 +608,10 @@ std::int32_t WorldState::replaceSection(std::int32_t chunkX, std::int32_t sectio
             poi_.noteBlockChange(poi::BlockPos{x, y, z}, was, stateId);
         }
         shapes += pair.shapeChanged ? 1 : 0;
-        lightChanged = lightChanged || pair.lightChanged;
+        if (patched && pair.lightChanged) {
+            onLightChange_(x, y, z);
+        }
+        lightChanged = lightChanged || (pair.lightChanged && !patched);
         if (state.sensor || (pair.wasSensor && sculkSensors_.anyTracked())) {
             sculkSensors_.remember(x, y, z, stateId);
         }

@@ -20,8 +20,8 @@ class LightUpdate {
 public:
     using Chunks = std::function<Chunk*(std::int32_t chunkX, std::int32_t chunkZ)>;
 
-    /// Every chunk next to a change must hold light that was right before the changes.
-    static void apply(const Chunks& chunks, std::span<const LightChange> changes, bool hasSkylight);
+    /// Patches every chunk that holds light and answers the loaded ones it reached that hold none.
+    static std::vector<Chunk*> apply(const Chunks& chunks, std::span<const LightChange> changes, bool hasSkylight);
 };
 
 } // namespace basalt::server::world::light

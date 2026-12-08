@@ -132,6 +132,9 @@ public:
     /// Marks the light of a chunk and the eight around it stale and queues it to be worked out again.
     void markLightAround(std::int32_t chunkX, std::int32_t chunkZ);
 
+    /// The same for the chunk alone.
+    void markLight(std::int32_t chunkX, std::int32_t chunkZ);
+
     [[nodiscard]] bool lightsAsynchronously() const { return static_cast<bool>(onNeighbourhoodComplete_); }
 
     /// Asks for the chunk's light to be computed off-thread, when its 3x3 stands.
@@ -588,6 +591,8 @@ private:
     std::function<void(server::world::Chunk&)> onChunkInstalled_;
     std::function<void(std::int32_t, std::int32_t, bool)> onNeighbourhoodComplete_;
     std::function<void(std::int32_t, std::int32_t, std::int32_t)> onLightChange_;
+    /// Past this many cells in one section, working the nine chunks out again is cheaper than patching.
+    static constexpr std::size_t kPatchedSectionLimit = 64;
 
     std::map<std::int64_t, std::unique_ptr<server::world::Chunk>> chunksByPos_;
     ChunkIndex chunkIndex_;
