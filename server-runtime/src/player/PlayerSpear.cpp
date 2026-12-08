@@ -130,10 +130,12 @@ std::array<double, 3> lookOf(float yaw, float pitch) {
 
 std::vector<std::int32_t> hitsAlong(world::WorldState& world, const std::array<double, 3>& eye,
                                     const std::array<double, 3>& look, double movementAlongLook, bool creative,
-                                    std::span<const Candidate> candidates) {
-    const auto near = static_cast<double>(creative ? kRange.minCreativeReach : kRange.minReach);
-    const double far =
-        static_cast<double>(creative ? kRange.maxCreativeReach : kRange.maxReach) + std::max(0.0, movementAlongLook);
+                                    std::span<const Candidate> candidates, bool mob) {
+    // parity: `AttackRange.effectiveMinRange` and `effectiveMaxRange`, a mob's reach scaled by the mob factor.
+    const double factor = mob ? static_cast<double>(kRange.mobFactor) : 1.0;
+    const auto near = static_cast<double>(creative ? kRange.minCreativeReach : kRange.minReach) * factor;
+    const double far = (static_cast<double>(creative ? kRange.maxCreativeReach : kRange.maxReach) * factor) +
+                       std::max(0.0, movementAlongLook);
     const Vec from{eye[0] + (look[0] * near), eye[1] + (look[1] * near), eye[2] + (look[2] * near)};
     Vec to{eye[0] + (look[0] * far), eye[1] + (look[1] * far), eye[2] + (look[2] * far)};
     if (const std::optional<entity::BlockHit> block =

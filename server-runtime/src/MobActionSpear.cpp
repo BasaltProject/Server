@@ -156,7 +156,7 @@ void MobActionSystem::spearStrike(entity::ServerEntity& mob, std::int32_t ticksU
     const Motion look = player::spear::lookOf(mob.headYaw, mob.pitch);
     const Motion eye{mob.x, mob.y + entity::mobBreathing::eyeHeightOf(mob), mob.z};
     const std::vector<std::int32_t> hits =
-        player::spear::hitsAlong(world->state(), eye, look, dot(motion, look), false, candidates);
+        player::spear::hitsAlong(world->state(), eye, look, dot(motion, look), false, candidates, true);
     bool affected = false;
     for (const std::int32_t id : hits) {
         // parity: `LivingEntity.wasRecentlyStabbed`, a contact cooldown for each entity separately.

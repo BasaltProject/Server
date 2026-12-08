@@ -42,6 +42,7 @@ struct Range {
     float minCreativeReach = 2.0F;
     float maxCreativeReach = 6.5F;
     float hitboxMargin = 0.125F;
+    float mobFactor = 0.5F;
 };
 
 inline constexpr Range kRange{};
@@ -76,7 +77,8 @@ struct Candidate {
 
 [[nodiscard]] std::vector<std::int32_t> hitsAlong(world::WorldState& world, const std::array<double, 3>& eye,
                                                   const std::array<double, 3>& look, double movementAlongLook,
-                                                  bool creative, std::span<const Candidate> candidates);
+                                                  bool creative, std::span<const Candidate> candidates,
+                                                  bool mob = false);
 
 } // namespace spear
 
