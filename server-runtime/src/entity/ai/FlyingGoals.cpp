@@ -160,6 +160,7 @@ bool GhastlingGoal::canUse(MobContext& mob) {
         wanted_ = {mob.mob.x + static_cast<double>(mob.random.nextInt(11) - 5),
                    mob.mob.y + static_cast<double>(mob.random.nextInt(9) - 4),
                    mob.mob.z + static_cast<double>(mob.random.nextInt(11) - 5)};
+        speed_ = 2.0;
         return !mob.mob.moving;
     }
     // parity: `FollowTemptation`, up to three blocks off whoever holds a snowball.
@@ -168,6 +169,7 @@ bool GhastlingGoal::canUse(MobContext& mob) {
         if (!player.spectator && player.holding(snowball) &&
             mob.distanceSquaredTo(player.x, player.y, player.z) <= 256.0) {
             wanted_ = {player.x, player.y + 1.0, player.z};
+            speed_ = 1.25;
             if (arrived(player.x, player.y, player.z) || mob.mob.moving) {
                 return false;
             }
@@ -191,6 +193,7 @@ bool GhastlingGoal::canUse(MobContext& mob) {
     for (const PlayerView& player : mob.players) {
         if (!player.spectator && inRange(player.x, player.y, player.z)) {
             wanted_ = {player.x, player.y + 1.0, player.z};
+            speed_ = 1.1;
             approaching_ = true;
             return true;
         }
@@ -199,6 +202,7 @@ bool GhastlingGoal::canUse(MobContext& mob) {
         if (other != nullptr && !other->removed && other->age >= 0 && other->type().path() == "happy_ghast" &&
             inRange(other->x, other->y, other->z)) {
             wanted_ = {other->x, other->y, other->z};
+            speed_ = 1.1;
             approaching_ = true;
             return true;
         }
@@ -207,13 +211,16 @@ bool GhastlingGoal::canUse(MobContext& mob) {
         return false;
     }
     approaching_ = false;
+    speed_ = 1.0;
     wanted_ = {mob.mob.x + static_cast<double>(mob.random.nextInt(11) - 5),
                mob.mob.y + static_cast<double>(mob.random.nextInt(5) - 2),
                mob.mob.z + static_cast<double>(mob.random.nextInt(11) - 5)};
     return true;
 }
 
-void GhastlingGoal::start(MobContext& mob) { moveControl::setWanted(mob.mob, wanted_[0], wanted_[1], wanted_[2], 1.0); }
+void GhastlingGoal::start(MobContext& mob) {
+    moveControl::setWanted(mob.mob, wanted_[0], wanted_[1], wanted_[2], speed_);
+}
 
 bool GhastFloatGoal::canUse(MobContext& mob) {
     if (mob.mob.stillTicks > 0) {

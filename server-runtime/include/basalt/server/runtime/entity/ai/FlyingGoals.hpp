@@ -56,6 +56,7 @@ public:
 
 private:
     std::array<double, 3> wanted_{};
+    double speed_ = 1.0;
     std::int32_t panicLeft_ = 0;
     /// Whether it is still on its way to somebody, whom it stops short of.
     bool approaching_ = false;
