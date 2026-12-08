@@ -37,6 +37,7 @@ struct WalkMob {
     double fallDistance = 0.0;
     bool descending = false;
     std::optional<std::array<double, 4>> border;
+    std::optional<std::int32_t> shallowBelow;
     bool amphibious = false;
     /// The square to set out from, for a caller that knows only that.
     std::optional<Position> start;

@@ -253,6 +253,13 @@ void MobTickSystem::tickMob(world::LoadedWorld& world, ServerEntity& entity,
     const double half = border.size() / 2.0;
     entity.pathBorder = std::array<double, 4>{border.centerX() - half, border.centerZ() - half, border.centerX() + half,
                                               border.centerZ() + half};
+    // parity: `Frog.FrogNavigation` makes its node evaluator prefer shallow water.
+    if (entity.type().path() == "frog") {
+        const std::int32_t seaLevel = world.declaration().type == config::WorldType::Flat
+                                          ? -63
+                                          : config::dimensionFacts(world.declaration().dimension).seaLevel;
+        entity.pathShallowBelow = seaLevel - 10;
+    }
     const std::string& level = world.difficulty();
     entity.pathFallLimit = entity::pathFinder::maxFallDistance(entity, level == "peaceful" ? 0
                                                                        : level == "easy"   ? 1

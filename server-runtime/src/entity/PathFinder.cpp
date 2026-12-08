@@ -45,6 +45,7 @@ RouteOptions bodied(const ServerEntity& mob, RouteOptions options) {
     // parity: `Camel` is the one mob that calls `setCanWalkOverFences(true)`.
     options.walkOverFences = mob.type().path() == "camel";
     options.border = mob.pathBorder;
+    options.shallowBelow = mob.pathShallowBelow;
     options.at = std::array<double, 3>{mob.x, mob.y, mob.z};
     options.onGround = mob.onGround;
     options.maxFall = mob.pathFallLimit;
@@ -120,6 +121,7 @@ std::optional<Route> findRoute(world::WorldState& world, std::int32_t fromX, std
         mob.start = Position{fromX, fromY, fromZ};
     }
     mob.border = options.border;
+    mob.shallowBelow = options.shallowBelow;
     if (const server::world::Chunk* chunk = world.chunkIfLoaded(fromX >> 4, fromZ >> 4); chunk != nullptr) {
         mob.minY = chunk->verticalBounds().minY();
     }

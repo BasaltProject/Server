@@ -612,6 +612,14 @@ std::size_t Search::neighbours(std::array<SearchNode*, 32>& found, const SearchN
         if (vertical(down) && current != PathType::Trapdoor) {
             found[count++] = down;
         }
+        // parity: `AmphibiousNodeEvaluator.getNeighbors`, deep water costs one more each time it is a neighbour.
+        if (mob_->shallowBelow.has_value()) {
+            for (std::size_t index = 0; index < count; ++index) {
+                if (found[index]->type == PathType::Water && found[index]->at[1] < *mob_->shallowBelow) {
+                    found[index]->costMalus += 1.0F;
+                }
+            }
+        }
     }
     return count;
 }
