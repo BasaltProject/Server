@@ -12,6 +12,7 @@
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/wire/common/Mth.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace basalt::server::runtime {
@@ -62,17 +63,11 @@ void MobActionSystem::tickBreeze(world::LoadedWorld& world, entity::ai::MobConte
         }
         return seen.mob != nullptr && seen.type == "iron_golem" && !seen.mob->dying && !seen.mob->removed;
     };
-    const auto inSight = [&](const kit::Vec& at) {
-        return breezes::lineOfSight(context.world, breeze, at) ||
-               breezes::lineOfSight(context.world, breeze, {at[0], at[1] + 1.0, at[2]});
-    };
+    // parity: `TargetingConditions.test`, the follow range cut by how visible the target is and an eye to eye ray.
+    const std::vector<kit::Seen> visible = kit::nearby(context, kTargetingRange, true);
     std::optional<std::int32_t> nearestAttackable;
-    for (const kit::Seen& seen : kit::nearby(context, kTargetingRange, false)) {
-        if (!attackable(seen)) {
-            continue;
-        }
-        if (const std::optional<kit::Vec> at = kit::positionOf(context, seen.id, false);
-            at.has_value() && inSight(*at)) {
+    for (const kit::Seen& seen : visible) {
+        if (attackable(seen)) {
             nearestAttackable = seen.id;
             break;
         }
@@ -86,9 +81,9 @@ void MobActionSystem::tickBreeze(world::LoadedWorld& world, entity::ai::MobConte
         const bool alive =
             (player != nullptr && player->targetable) || (mob != nullptr && !mob->dying && !mob->removed);
         // parity: `Sensor.wasEntityAttackableLastNTicks`, asked of the target itself, nearest or not.
-        if (alive && targetAt.has_value() && inSight(*targetAt) &&
-            context.distanceSquaredTo((*targetAt)[0], (*targetAt)[1], (*targetAt)[2]) <=
-                kTargetingRange * kTargetingRange) {
+        const bool seenNow =
+            std::ranges::any_of(visible, [&](const kit::Seen& seen) { return seen.id == *breeze.targetId; });
+        if (alive && targetAt.has_value() && seenNow) {
             state.targetSeen = now;
         }
         if (!targetAt.has_value() || !alive || now - state.targetSeen > breezes::kRememberTarget) {
