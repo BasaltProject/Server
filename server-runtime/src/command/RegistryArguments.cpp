@@ -40,6 +40,28 @@ private:
     std::string registry_;
 };
 
+/// parity: `ResourceOrTagArgument.parse`: a leading `#` names a tag of the registry.
+class BiomeOrTagArgument final : public ArgumentType {
+public:
+    [[nodiscard]] Parsed<ArgumentValue> parse(StringReader& reader, const CommandSource& source,
+                                              const CommandEnvironment& environment) const override {
+        const bool isTag = reader.canRead() && reader.peek() == '#';
+        if (isTag) {
+            reader.skip();
+        }
+        Parsed<ArgumentValue> id = resourceLocationArgument()->parse(reader, source, environment);
+        if (!id.has_value()) {
+            return id;
+        }
+        return ArgumentValue::of(BiomeFilter{.id = *id->as<wire::common::Identifier>(), .isTag = isTag});
+    }
+
+    [[nodiscard]] ArgumentParser wire() const override {
+        return ArgumentParser{parserId::kResourceOrTag,
+                              ArgumentParser::RegistryProperties{.registry = "minecraft:worldgen/biome"}};
+    }
+};
+
 /// parity: `FunctionArgument.parse`: a leading `#` names a tag of functions.
 class FunctionNameArgument final : public ArgumentType {
 public:
@@ -217,6 +239,11 @@ std::shared_ptr<const ArgumentType> resourceKeyArgument(std::string registry) {
 
 std::shared_ptr<const ArgumentType> resourceOrTagArgument(std::string registry) {
     return std::make_shared<const RegistryArgument>(parserId::kResourceOrTag, std::move(registry));
+}
+
+std::shared_ptr<const ArgumentType> biomeOrTagArgument() {
+    static const auto type = std::make_shared<const BiomeOrTagArgument>();
+    return type;
 }
 
 std::shared_ptr<const ArgumentType> resourceOrTagKeyArgument(std::string registry) {

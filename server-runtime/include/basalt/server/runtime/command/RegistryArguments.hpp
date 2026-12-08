@@ -19,6 +19,14 @@ namespace basalt::server::runtime::command {
 
 [[nodiscard]] std::shared_ptr<const ArgumentType> resourceSelectorArgument(std::string registry);
 
+/// A biome by name or, after a `#`, a biome tag.
+struct BiomeFilter {
+    wire::common::Identifier id;
+    bool isTag = false;
+};
+
+[[nodiscard]] std::shared_ptr<const ArgumentType> biomeOrTagArgument();
+
 struct FunctionName {
     wire::common::Identifier id;
     bool isTag = false;

@@ -25,6 +25,7 @@
 #include <basalt/server/runtime/plugins/WorldEventHooks.hpp>
 #include <basalt/server/runtime/sched/OnOwner.hpp>
 #include <basalt/server/runtime/world/BiomeTagLoader.hpp>
+#include <basalt/server/runtime/world/BiomeTagMembers.hpp>
 #include <basalt/server/runtime/world/EndPodium.hpp>
 #include <basalt/server/runtime/world/GameRules.hpp>
 #include <basalt/server/runtime/world/NeighbourUpdates.hpp>
@@ -1277,6 +1278,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
     };
     // parity: the biome tags a spawner's rules ask, read once: `BiomeTagLoader` caches as it goes.
     auto spawnerBiomes = std::make_shared<std::map<std::string, std::set<std::string>, std::less<>>>();
+    world::biomeTagMembers::install(jar.readText);
     world::BiomeTagLoader biomeTags{jar.readText};
     for (const std::string tag :
          {"minecraft:more_frequent_drowned_spawns", "minecraft:allows_tropical_fish_spawns_at_any_height",

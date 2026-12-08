@@ -553,6 +553,7 @@ basalt_module(server-runtime-core
         src/world/DamageProtection.cpp
         src/world/NaturalSpawnPredicates.cpp
         src/world/BiomeTagLoader.cpp
+        src/world/BiomeTagMembers.cpp
         src/world/CommandBlocks.cpp
         src/world/Dispensers.cpp
         src/world/DragonEggs.cpp

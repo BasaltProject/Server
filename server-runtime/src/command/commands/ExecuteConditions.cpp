@@ -7,6 +7,7 @@
 #include <basalt/server/runtime/command/ExecuteArguments.hpp>
 #include <basalt/server/runtime/command/RegistryArguments.hpp>
 #include <basalt/server/runtime/command/WorldArguments.hpp>
+#include <basalt/server/runtime/world/BiomeTagMembers.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 
 #include <algorithm>
@@ -91,7 +92,7 @@ constexpr std::array<std::string_view, 5> kComparisons{"<", "<=", "=", ">=", ">"
 
 [[nodiscard]] std::optional<std::int32_t> matchesBiome(const CommandContext& context) {
     world::LoadedWorld* world = worldIn(context.source(), context.environment());
-    const auto* wanted = context.get<Identifier>("biome");
+    const auto* wanted = context.get<command::BiomeFilter>("biome");
     if (world == nullptr || wanted == nullptr) {
         return std::nullopt;
     }
@@ -106,7 +107,13 @@ constexpr std::array<std::string_view, 5> kComparisons{"<", "<=", "=", ">=", ">"
     }
     const std::int32_t biomeId = chunk->biomeId((at[0] & 15) / 4, localY / 4, (at[2] & 15) / 4);
     const Identifier* name = reg::biomes::registry().nameOf(biomeId);
-    return name != nullptr && *name == *wanted ? std::optional{1} : std::nullopt;
+    if (name == nullptr) {
+        return std::nullopt;
+    }
+    // parity: `Holder.is(TagKey)` when the argument began with a `#`.
+    const bool matches =
+        wanted->isTag ? world::biomeTagMembers::contains(wanted->id.toString(), name->toString()) : *name == wanted->id;
+    return matches ? std::optional{1} : std::nullopt;
 }
 
 [[nodiscard]] std::optional<std::int32_t> scoreOf(const scoreboard::Scoreboard& scoreboard,
@@ -251,10 +258,9 @@ void ExecuteCommand::buildConditions(const CommandNodeBuilder& builder, CommandN
 
     builder.literal("biome", [&execute, positive](const CommandNodeBuilder& form) {
         form.argument("pos", blockPosArgument(), [&execute, positive](const CommandNodeBuilder& pos) {
-            pos.argument("biome", resourceOrTagArgument("minecraft:worldgen/biome"),
-                         [&execute, positive](const CommandNodeBuilder& biome) {
-                             conditional(biome, execute, positive, matchesBiome);
-                         });
+            pos.argument("biome", biomeOrTagArgument(), [&execute, positive](const CommandNodeBuilder& biome) {
+                conditional(biome, execute, positive, matchesBiome);
+            });
         });
     });
 
