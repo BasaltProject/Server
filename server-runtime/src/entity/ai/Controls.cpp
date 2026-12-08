@@ -74,7 +74,7 @@ pathFor(world::WorldState& world, const ServerEntity& mob, double x, double y, d
         const std::array<std::array<std::int32_t, 3>, 1> targets{{{blockOf(x), blockOf(y + 0.5), blockOf(z)}}};
         const std::optional<pathFinder::Route> route =
             pathFinder::findRoute(world, start[0], start[1], start[2], targets,
-                                  pathFinder::bodied(mob, {.accuracy = 1,
+                                  pathFinder::bodied(mob, {.accuracy = reachRange,
                                                            .maxPathLength = static_cast<float>(range),
                                                            .maxVisited = static_cast<std::int32_t>(range * 16.0),
                                                            .amphibious = true,
