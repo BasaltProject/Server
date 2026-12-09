@@ -26,7 +26,6 @@ namespace {
 constexpr std::string_view kVersion = "26.3";
 constexpr std::int64_t kSeed = 8'675'309;
 
-/// Distant squares, so one run crosses several kinds of terrain.
 constexpr std::int32_t kAreas[][2] = {{0, 0}, {640, -320}, {-1500, 900}, {4000, 4000}};
 
 using Finished = std::map<std::pair<std::int32_t, std::int32_t>, world::Chunk>;
@@ -64,7 +63,6 @@ double generate(world::terrain::ProtoChunks& chunks, std::int32_t originX, std::
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
-/// The light the server precomputes for every chunk whose eight neighbours are there.
 std::pair<double, std::int64_t> light(Finished& chunks) {
     double seconds = 0.0;
     std::int64_t lit = 0;

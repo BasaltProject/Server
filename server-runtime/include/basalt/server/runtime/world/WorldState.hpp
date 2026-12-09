@@ -132,7 +132,6 @@ public:
     /// Marks the light of a chunk and the eight around it stale and queues it to be worked out again.
     void markLightAround(std::int32_t chunkX, std::int32_t chunkZ);
 
-    /// The same for the chunk alone.
     void markLight(std::int32_t chunkX, std::int32_t chunkZ);
 
     [[nodiscard]] bool lightsAsynchronously() const { return static_cast<bool>(onNeighbourhoodComplete_); }

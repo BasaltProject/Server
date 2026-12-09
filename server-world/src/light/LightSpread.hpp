@@ -21,7 +21,6 @@ public:
         return cells_[index(x, y, z)] >> 4;
     }
 
-    /// Whether a face stops light going from this cell towards `face`.
     [[nodiscard]] bool faceOccluded(std::int32_t x, std::int32_t y, std::int32_t z, registry::BlockFace face) const;
 
     void set(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t level) {

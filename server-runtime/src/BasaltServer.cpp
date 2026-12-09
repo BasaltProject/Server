@@ -154,6 +154,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         throw std::runtime_error(std::string{kPlayersDatabaseFailure} + store.error().message);
     }
     playerStore_ = std::move(*store);
+    skins_ = std::make_unique<SkinResolver>(playerStore_->skins());
     playerProgress_ = std::make_unique<world::PlayerProgress>(&playerStore_->progress());
 
     // The announcement goes to everyone only when the default world's rule allows it; advancements are per player.

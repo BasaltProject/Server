@@ -60,7 +60,7 @@ void addMissingColumns(wire::sql::Database& database) {
 
 PlayerStore::PlayerStore(std::unique_ptr<wire::sql::Database> database)
     : database_(std::move(database)), players_(*database_), access_(*database_), progress_(*database_),
-      pluginData_(*database_) {}
+      pluginData_(*database_), skins_(*database_) {}
 
 PlayerStore::~PlayerStore() { close(); }
 
@@ -76,7 +76,9 @@ std::expected<std::unique_ptr<PlayerStore>, PlayerDatabaseSchemaError> PlayerSto
         return std::unexpected(PlayerDatabaseSchemaError{path + " could not be opened"});
     }
     auto database = std::make_unique<wire::sql::Database>(std::move(*opened));
-    if (database->tables().empty() && !database->exec(schema::ddl())) {
+    const bool created = database->tables().empty();
+    // On an existing file this only adds the tables a newer build brought; a table that disagrees is reported below.
+    if (!database->exec(schema::ddl()) && created) {
         return std::unexpected(PlayerDatabaseSchemaError{path + " could not be created: " + database->error()});
     }
     addMissingColumns(*database);

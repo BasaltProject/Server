@@ -159,6 +159,16 @@ CREATE TABLE IF NOT EXISTS holder_data (
     data BLOB NOT NULL,
     PRIMARY KEY (kind, id)
 );
+
+-- Mojang skins looked up by name for players who log in without authentication. A name that is not an
+-- account is kept too (found = 0), so a name that never resolves is not asked about on every login.
+CREATE TABLE IF NOT EXISTS skin_cache (
+    name TEXT NOT NULL PRIMARY KEY,
+    found INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    signature TEXT,
+    fetched_at INTEGER NOT NULL
+);
 )";
 }
 } // namespace basalt::server::storage::schema

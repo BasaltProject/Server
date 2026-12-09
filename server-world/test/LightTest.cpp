@@ -146,7 +146,6 @@ TEST_CASE("patched light matches a full recompute after random changes") {
         seed = seed * 1103515245U + 12345U;
         return static_cast<std::int32_t>((seed >> 8) % bound);
     };
-    // The window is three chunks wide, so changes stay where their light cannot reach past it.
     const auto change = [&](std::vector<light::LightChange>& changes) {
         const light::LightChange at{next(16), 60 + next(20), next(16)};
         find(0, 0)->setBlockStateId(at.x, at.y, at.z, palette[static_cast<std::size_t>(next(8))]);

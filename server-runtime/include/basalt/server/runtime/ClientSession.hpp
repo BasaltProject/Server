@@ -72,6 +72,10 @@
 #include <thread>
 #include <vector>
 
+namespace basalt::server::runtime {
+class SkinResolver;
+}
+
 namespace basalt::server::runtime::command {
 class CommandDispatcher;
 }
@@ -200,6 +204,7 @@ public:
         std::shared_ptr<const config::LimitsConfig> limits;
         std::shared_ptr<const config::MessagesConfig> messages;
         wire::auth::SessionService* onlineMode = nullptr;
+        SkinResolver* skins = nullptr;
         /// Takes a Bedrock player a proxy carries; null when this server does not serve Bedrock.
         std::function<std::shared_ptr<bedrock::Carried>(const bedrock::Identity&, std::unique_ptr<bedrock::Channel>)>
             carryBedrock;

@@ -4,6 +4,7 @@
 #include <basalt/server/runtime/BuildInfo.hpp>
 #include <basalt/server/runtime/ClientSession.hpp>
 #include <basalt/server/runtime/PlayerLifecycle.hpp>
+#include <basalt/server/runtime/SkinResolver.hpp>
 #include <basalt/server/runtime/command/CommandDispatcher.hpp>
 #include <basalt/server/runtime/command/CommandEnvironment.hpp>
 #include <basalt/server/runtime/plugins/EventSink.hpp>
@@ -233,7 +234,9 @@ void ClientSession::handleLoginStart(wire::io::ByteBuffer& body) {
     }
     wire::auth::SessionService* online = options_.onlineMode;
     if (online == nullptr) {
-        finishLogin(Uuid::offlinePlayer(loginStart->name), loginStart->name, {});
+        finishLogin(Uuid::offlinePlayer(loginStart->name), loginStart->name,
+                    options_.skins != nullptr ? options_.skins->propertiesFor(loginStart->name)
+                                              : std::vector<wire::auth::SessionProfileProperty>{});
         return;
     }
     challenge_.resize(4);

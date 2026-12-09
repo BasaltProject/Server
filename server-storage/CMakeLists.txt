@@ -6,6 +6,7 @@ basalt_module(server-storage
         src/PluginDataRepository.cpp
         src/ProgressRepository.cpp
         src/Schema.cpp
+        src/SkinRepository.cpp
         src/StorageNbt.cpp
         src/StoredPlayer.cpp
         src/VanillaPlayerData.cpp

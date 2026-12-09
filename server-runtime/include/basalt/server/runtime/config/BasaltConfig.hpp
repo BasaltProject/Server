@@ -41,6 +41,7 @@ struct BasaltConfig {
     std::string bedrockAdvertiseAddress;
     std::int32_t maxPlayers = 80;
     bool onlineMode = true;
+    bool offlineSkins = true;
     /// parity: `enforce-secure-profile`, which only matters in online mode.
     bool enforceSecureProfile = true;
     /// parity: `bug-report-link`; empty sends no server links.

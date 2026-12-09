@@ -34,6 +34,7 @@
 #include <basalt/server/runtime/ServerMetrics.hpp>
 #include <basalt/server/runtime/ServerWatchdog.hpp>
 #include <basalt/server/runtime/ShriekerSystem.hpp>
+#include <basalt/server/runtime/SkinResolver.hpp>
 #include <basalt/server/runtime/StatusEffectSystem.hpp>
 #include <basalt/server/runtime/StructureBlockSystem.hpp>
 #include <basalt/server/runtime/SubstituteLabels.hpp>
@@ -305,6 +306,7 @@ private:
     std::chrono::steady_clock::time_point serverClock_ = std::chrono::steady_clock::now();
 
     std::unique_ptr<storage::PlayerStore> playerStore_;
+    std::unique_ptr<SkinResolver> skins_;
     std::unique_ptr<world::PlayerProgress> playerProgress_;
     std::unique_ptr<world::AdvancementTriggers> advancementTriggers_;
     std::unique_ptr<WorldRegistry> worldRegistry_;

@@ -305,6 +305,7 @@ std::expected<BasaltConfig, std::string> BasaltConfig::fromToml(const TomlTable&
     if (server != nullptr) {
         config.maxPlayers = static_cast<std::int32_t>(server->integer("max-players").value_or(defaults.maxPlayers));
         config.onlineMode = server->boolean("online-mode").value_or(defaults.onlineMode);
+        config.offlineSkins = server->boolean("offline-skins").value_or(defaults.offlineSkins);
         config.enforceSecureProfile = server->boolean("enforce-secure-profile").value_or(defaults.enforceSecureProfile);
         config.bugReportLink = std::string{server->string("bug-report-link").value_or(defaults.bugReportLink)};
         config.resourcePackUrl = std::string{server->string("resource-pack").value_or(defaults.resourcePackUrl)};

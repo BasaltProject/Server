@@ -245,6 +245,7 @@ basalt_module(server-runtime-core
         src/ClientSessionPackets.cpp
         src/CommandWiring.cpp
         src/SessionLogin.cpp
+        src/SkinResolver.cpp
         src/SessionPlay.cpp
         src/SessionPlayConnection.cpp
         src/SessionPlayPackets.cpp
@@ -1224,5 +1225,11 @@ basalt_bench(server-runtime-generation-bench
 basalt_bench(server-runtime-region-load-bench
     SOURCES
         bench/RegionLoadBench.cpp
+    DEPENDS basalt::server-runtime-core
+)
+
+basalt_test(server-runtime-skin-resolver-test
+    SOURCES
+        test/SkinResolverTest.cpp
     DEPENDS basalt::server-runtime-core
 )

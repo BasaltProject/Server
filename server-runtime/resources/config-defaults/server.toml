@@ -16,6 +16,11 @@ max-players = 80
 # claimed username with no verification (vanilla's "cracked" mode).
 online-mode = true
 
+# Without online-mode, show each player's Mojang skin by looking their name up.
+# Needs outbound HTTPS to Mojang; a name that is not an account keeps the default skin. Does nothing in online
+# mode or behind a proxy, which already carry the skin.
+offline-skins = true
+
 # Send the player's address to Mojang's session server when they log in, as vanilla's prevent-proxy-connections
 # does, so a player whose address differs from the one they authenticated from is refused. Only takes effect in
 # online mode.

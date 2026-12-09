@@ -28,7 +28,6 @@ enum class Phase : std::uint8_t {
 
 inline constexpr std::size_t kPhaseCount = 12;
 
-/// Density sampling that could move off the CPU; each is timed inside the phases above and never inside another.
 inline constexpr std::array<Phase, 4> kDelegablePhases{Phase::FinalDensity, Phase::ClimateSample,
                                                        Phase::SurfaceLevelSample, Phase::VeinDensity};
 

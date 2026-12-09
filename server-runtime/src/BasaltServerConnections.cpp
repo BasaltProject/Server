@@ -204,6 +204,7 @@ void BasaltServer::serveConnection(wire::io::TcpConnection connection) {
     options.maxPlayers = [this] { return config_->maxPlayers; };
     options.compressionThreshold = config_->tuning.compressionThreshold;
     options.onlineMode = options_.sessionService;
+    options.skins = options_.sessionService == nullptr && config_->offlineSkins ? skins_.get() : nullptr;
     options.keyPair = options_.keyPair;
     options.servicesKeys = options_.servicesKeys;
     // parity: `DedicatedServer.enforceSecureProfile`.

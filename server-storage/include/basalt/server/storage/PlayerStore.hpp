@@ -4,6 +4,7 @@
 #include <basalt/server/storage/PlayerRepository.hpp>
 #include <basalt/server/storage/PluginDataRepository.hpp>
 #include <basalt/server/storage/ProgressRepository.hpp>
+#include <basalt/server/storage/SkinRepository.hpp>
 #include <basalt/wire/sql/Sqlite.hpp>
 
 #include <cstdint>
@@ -41,6 +42,8 @@ public:
 
     [[nodiscard]] PluginDataRepository& pluginData() noexcept { return pluginData_; }
 
+    [[nodiscard]] SkinRepository& skins() noexcept { return skins_; }
+
     [[nodiscard]] wire::sql::Database& database() noexcept { return *database_; }
 
     [[nodiscard]] bool isOpen() const noexcept { return open_; }
@@ -55,6 +58,7 @@ private:
     AccessRepository access_;
     ProgressRepository progress_;
     PluginDataRepository pluginData_;
+    SkinRepository skins_;
     bool open_ = true;
 };
 } // namespace basalt::server::storage
