@@ -42,7 +42,7 @@ constexpr std::uint8_t kTridentLoyaltyDataIndex = 11;
 constexpr std::uint8_t kTridentFoilDataIndex = 12;
 constexpr std::uint8_t kMobFlagsDataIndex = 15;
 /// parity: `Fox.DATA_FLAGS_ID` after the type, and `Panda`'s counters and flags after the genes.
-constexpr std::uint8_t kFoxFlagsDataIndex = 20;
+constexpr std::uint8_t kFoxFlagsDataIndex = 19;
 constexpr std::uint8_t kPandaUnhappyDataIndex = 18;
 constexpr std::uint8_t kPandaSneezeDataIndex = 19;
 constexpr std::uint8_t kPandaEatDataIndex = 20;

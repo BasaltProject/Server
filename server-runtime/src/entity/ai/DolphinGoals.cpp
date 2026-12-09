@@ -8,6 +8,7 @@
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/DolphinGoals.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/world/FluidFlow.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +34,11 @@ constexpr double kDegrees = 180.0 / std::numbers::pi;
 [[nodiscard]] bool holdsWaterAt(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> state = world.blockState(x, y, z);
     return state.has_value() && swimPath::holdsWater(*state);
+}
+
+[[nodiscard]] bool holdsSourceWaterAt(world::WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const std::optional<std::int32_t> state = world.blockState(x, y, z);
+    return holdsWaterAt(world, x, y, z) && world::isSourceFluid(*state);
 }
 
 /// parity: `DefaultRandomPos.getPos(mob, 10, 7)`.
@@ -94,7 +100,7 @@ void BreathAirGoal::findAirPosition(MobContext& mob) {
 
 bool TryFindWaterGoal::canUse(MobContext& mob) {
     const Position at = blockPosition(mob.mob);
-    return mob.mob.onGround && !holdsWaterAt(mob.world, at[0], at[1], at[2]);
+    return mob.mob.onGround && !holdsSourceWaterAt(mob.world, at[0], at[1], at[2]);
 }
 
 void TryFindWaterGoal::start(MobContext& mob) {
@@ -105,7 +111,7 @@ void TryFindWaterGoal::start(MobContext& mob) {
     for (std::int32_t z = minZ; z <= floorOf(mob.mob.z + 2.0); ++z) {
         for (std::int32_t y = floorOf(mob.mob.y - 2.0); y <= top; ++y) {
             for (std::int32_t x = minX; x <= floorOf(mob.mob.x + 2.0); ++x) {
-                if (holdsWaterAt(mob.world, x, y, z)) {
+                if (holdsSourceWaterAt(mob.world, x, y, z)) {
                     moveControl::setWanted(mob.mob, x, y, z, 1.0);
                     return;
                 }

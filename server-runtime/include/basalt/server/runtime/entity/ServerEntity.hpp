@@ -352,6 +352,10 @@ public:
     std::int32_t moistness = 2400;
     std::int32_t conversionClock = 0;
     std::int32_t conversionCountdown = -1;
+    std::int32_t freezeClock = 0;
+    std::int32_t freezeCountdown = -1;
+    std::int32_t ticksFrozen = 0;
+    std::int32_t syncedTicksFrozen = 0;
     std::map<wire::common::Identifier, world::ActiveEffect> effects;
     std::map<wire::common::Identifier, std::vector<world::ActiveEffect>> hiddenEffects;
     bool powered = false;
@@ -717,6 +721,8 @@ public:
     std::int8_t visualFire = -1;
     bool freezeLocked = false;
     bool jumping = false;
+    /// parity: `LivingEntity.isJumping` while it paddles, for `jumpOutOfFluid`.
+    bool fluidJumping = false;
     std::int32_t portalCooldown = 0;
     std::int8_t activeSlot = -1;
     std::int32_t activeTicks = 0;

@@ -17,6 +17,7 @@
 #include <basalt/server/runtime/world/RealTimelines.hpp>
 #include <basalt/server/storage/AccessRepository.hpp>
 #include <basalt/server/storage/PlayerStore.hpp>
+#include <basalt/wire/auth/KeyExchange.hpp>
 #include <basalt/wire/auth/SessionKeyPair.hpp>
 #include <basalt/wire/common/json/Json.hpp>
 #include <basalt/wire/multiversion/ProtocolVersions.hpp>
@@ -36,6 +37,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <random>
 #include <regex>
 #include <utility>
 
@@ -45,6 +47,7 @@ namespace {
 namespace login = wire::protocol::login;
 namespace mv = wire::multiversion;
 
+constexpr std::string_view kExchangeServerName = "server";
 constexpr std::int32_t kConfigurationCustomPayloadId = 0x02;
 constexpr std::int32_t kStartConfigurationId = 120;
 namespace reg = server::registry;
@@ -78,10 +81,8 @@ std::string_view reasonName(mv::ProtocolVerdict::Refused::Reason reason) {
 }
 
 // Sent empty so the client's registry access has an entry, which tags scoped to them need to resolve.
-constexpr std::array<std::string_view, 7> kEmptySynchronizedRegistries{
-    "minecraft:trim_pattern",     "minecraft:sulfur_cube_archetype", "minecraft:enchantment",
-    "minecraft:test_environment", "minecraft:test_instance",         "minecraft:dialog",
-    "minecraft:timeline"};
+constexpr std::array<std::string_view, 3> kEmptySynchronizedRegistries{"minecraft:enchantment", "minecraft:dialog",
+                                                                       "minecraft:timeline"};
 
 } // namespace
 
@@ -175,7 +176,15 @@ void ClientSession::handleLogin(std::int32_t packetId, wire::io::ByteBuffer& bod
         return;
     }
     if (packetId == login::KeyPacket::kId) {
-        handleKey(body);
+        if (modernLogin()) {
+            handleExchangeReply(body);
+        } else {
+            handleKey(body);
+        }
+        return;
+    }
+    if (packetId == login::kOptionsAppliedId) {
+        handleOptionsApplied();
         return;
     }
     if (packetId == login::LoginPluginResponsePacket::kId) {
@@ -183,6 +192,7 @@ void ClientSession::handleLogin(std::int32_t packetId, wire::io::ByteBuffer& bod
         return;
     }
     if (packetId == login::kLoginAcknowledgedId) {
+        compressionEnabled_ = compressionEnabled_ || compressOnAcknowledge_;
         enterConfiguration();
     }
 }
@@ -237,6 +247,24 @@ void ClientSession::handleLoginStart(wire::io::ByteBuffer& body) {
         finishLogin(Uuid::offlinePlayer(loginStart->name), loginStart->name,
                     options_.skins != nullptr ? options_.skins->propertiesFor(loginStart->name)
                                               : std::vector<wire::auth::SessionProfileProperty>{});
+        return;
+    }
+    if (modernLogin()) {
+        exchange_ = wire::auth::KeyExchange::generate();
+        if (!exchange_.has_value()) {
+            connection_.close();
+            return;
+        }
+        std::random_device entropy;
+        exchangeSalt_ = static_cast<std::int64_t>((static_cast<std::uint64_t>(entropy()) << 32) | entropy());
+        const std::span<const std::uint8_t> publicKey = exchange_->publicKeyDer();
+        sendUncompressed(login::ExchangeKeyPacket::kId, [this, publicKey](wire::io::ByteBuffer& buffer) {
+            login::ExchangeKeyPacket{.salt = exchangeSalt_,
+                                     .serverId = std::string{kExchangeServerName},
+                                     .publicKey = std::vector<std::uint8_t>(publicKey.begin(), publicKey.end()),
+                                     .shouldAuthenticate = true}
+                .write(buffer);
+        });
         return;
     }
     challenge_.resize(4);
@@ -369,6 +397,54 @@ void ClientSession::handleKey(wire::io::ByteBuffer& body) {
     finishLogin(profile->id, profile->name, profile->properties);
 }
 
+bool ClientSession::modernLogin() const {
+    return handshake_.has_value() && handshake_->protocolVersion >= buildInfo::kProtocolVersion;
+}
+
+// parity: `ServerLoginPacketListenerImpl.handleKey`.
+void ClientSession::handleExchangeReply(wire::io::ByteBuffer& body) {
+    wire::auth::SessionService* online = options_.onlineMode;
+    const std::optional<login::ExchangeReplyPacket> reply = login::ExchangeReplyPacket::read(body);
+    if (online == nullptr || !exchange_.has_value() || !pendingUsername_.has_value() || !reply.has_value()) {
+        connection_.close();
+        return;
+    }
+    exchanged_ =
+        exchange_->asServer(reply->publicKey, wire::auth::ExchangeContext{.protocol = buildInfo::kProtocolVersion,
+                                                                          .salt = exchangeSalt_,
+                                                                          .authenticate = true,
+                                                                          .serverName = kExchangeServerName,
+                                                                          .clientName = *pendingUsername_});
+    exchange_.reset();
+    if (!exchanged_.has_value() || !wire::auth::sameSignature(exchanged_->signature, reply->signature)) {
+        logger_.warn([] { return std::string{"Signature mismatch, potential tampering detected!"}; });
+        connection_.close();
+        return;
+    }
+    verified_ = online->hasJoined(*pendingUsername_, exchanged_->sessionHash,
+                                  options_.tuning.preventProxyConnections ? peerAddress() : "");
+    if (!verified_.has_value()) {
+        refuseLogin(wire::text::Component::translatable("multiplayer.disconnect.unverified_username"));
+        return;
+    }
+    sendUncompressed(login::ApplyOptionsPacket::kId, [](wire::io::ByteBuffer& buffer) {
+        login::ApplyOptionsPacket{.options = login::connectionOption::kEncryption}.write(buffer);
+    });
+}
+
+void ClientSession::handleOptionsApplied() {
+    if (!exchanged_.has_value() || !verified_.has_value()) {
+        connection_.close();
+        return;
+    }
+    decryptCipher_ = wire::auth::Cfb8Cipher::create(exchanged_->clientToServer.key, exchanged_->clientToServer.iv);
+    encryptCipher_ = wire::auth::Cfb8Cipher::create(exchanged_->serverToClient.key, exchanged_->serverToClient.iv);
+    exchanged_.reset();
+    const wire::auth::SessionProfile profile = std::move(*verified_);
+    verified_.reset();
+    finishLogin(profile.id, profile.name, profile.properties);
+}
+
 std::optional<wire::text::Component> ClientSession::loginRefusal(Uuid id, const std::string& name) {
     // parity: `PlayerList.canPlayerLogin`.
     storage::PlayerStore* store = options_.playerStore;
@@ -439,7 +515,8 @@ void ClientSession::finishLogin(Uuid id, const std::string& name,
         sendUncompressed(login::LoginCompressionPacket::kId, [threshold](wire::io::ByteBuffer& buffer) {
             login::LoginCompressionPacket{.threshold = threshold}.write(buffer);
         });
-        compressionEnabled_ = true;
+        compressionEnabled_ = !modernLogin();
+        compressOnAcknowledge_ = modernLogin();
     }
 
     std::vector<login::GameProfileProperty> wireProperties;
@@ -451,8 +528,9 @@ void ClientSession::finishLogin(Uuid id, const std::string& name,
     pendingProfile_ = wire::auth::SessionProfile{.id = id, .name = name, .properties = properties};
     const login::GameProfile profile{.id = id, .name = name, .properties = std::move(wireProperties)};
     const Uuid sessionId = Uuid::offlinePlayer("session:" + name);
-    sendCompressed(login::LoginFinishedPacket::kId, [&profile, sessionId](wire::io::ByteBuffer& buffer) {
-        login::LoginFinishedPacket{.gameProfile = profile, .sessionId = sessionId}.write(buffer);
+    const std::uint8_t switchedOn = compressOnAcknowledge_ ? login::connectionOption::kCompression : 0;
+    sendCompressed(login::LoginFinishedPacket::kId, [&profile, sessionId, switchedOn](wire::io::ByteBuffer& buffer) {
+        login::LoginFinishedPacket{.gameProfile = profile, .sessionId = sessionId, .options = switchedOn}.write(buffer);
     });
     // The proxy that selected the envelope sends its Open next; the client's own packets follow inside it.
     if (proxy_.login().has_value() &&

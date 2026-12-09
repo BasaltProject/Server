@@ -71,7 +71,7 @@ bool LoadedWorldRef::setBiomeAt(std::int32_t x, std::int32_t y, std::int32_t z, 
     const std::string_view path = biome.starts_with("minecraft:") ? biome.substr(10) : biome;
     for (const auto& [biomeId, name] : reg::biomeIdsTable()) {
         if (name == path) {
-            chunk->setBiomeId((x & 15) >> 2, quartY, (z & 15) >> 2, biomeId);
+            chunk->setCellBiomeId((x & 15) >> 2, quartY, (z & 15) >> 2, biomeId);
             if (hooks_.environment) {
                 hooks_.environment().syncBiomes(*world_, x, z, x, z);
             }

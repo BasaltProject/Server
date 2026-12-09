@@ -242,6 +242,9 @@ ChunkGenerationQueue::awaitAll(const std::vector<std::pair<std::int32_t, std::in
     std::vector<Chunk*> ready;
     ready.reserve(positions.size());
     for (const auto& [chunkX, chunkZ] : positions) {
+        if (!running_.load()) {
+            return {};
+        }
         ready.push_back(&world_->getOrGenerateChunk(chunkX, chunkZ));
     }
     return ready;
@@ -269,6 +272,10 @@ void ChunkGenerationQueue::awaitIdle(std::int64_t timeoutMillis) {
             if (idle && (pipeline_ == nullptr || !pipeline_->busy())) {
                 return;
             }
+        }
+        // A finished chunk stays in progress until its owner installs it, and no tick runs during a shutdown.
+        if (sched::Owner* owner = world_->owner(); owner != nullptr && owner->isCurrent()) {
+            static_cast<void>(owner->runPending());
         }
         wire::io::sleepFor(kIdlePoll);
         waited += kIdlePoll.count();

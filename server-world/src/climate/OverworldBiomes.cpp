@@ -428,15 +428,19 @@ void Tables::addOffCoastBiomes(const Emit& emit) const {
 
 void Tables::addUndergroundBiomes(const Emit& emit) const {
 
-    addUndergroundBiome(emit, fullRange, fullRange, parameterSpan(0.8F, 1.0F), fullRange, fullRange, 0.0F,
+    const Parameter caveHumidity = parameterSpan(-1.0F, 0.7F);
+    addUndergroundBiome(emit, fullRange, caveHumidity, parameterSpan(0.8F, 1.0F), fullRange, fullRange, 0.0F,
                         "dripstone_caves");
     addUndergroundBiome(emit, fullRange, parameterSpan(0.7F, 1.0F), fullRange, fullRange, fullRange, 0.0F,
                         "lush_caves");
-    addUndergroundBiome(emit, fullRange, fullRange, Parameter{coastContinentalness.min, inlandContinentalness.max},
+    addUndergroundBiome(emit, fullRange, caveHumidity, Parameter{coastContinentalness.min, inlandContinentalness.max},
                         Parameter{erosions[5].min, erosions[6].max}, parameterSpan(-1.1F, -0.85F), 0.0F,
                         "sulfur_caves");
     addBottomBiome(emit, fullRange, fullRange, fullRange, Parameter{erosions[0].min, erosions[1].max}, fullRange, 0.0F,
                    "deep_dark");
+    addUndergroundBiome(emit, parameterSpan(-1.0F, -0.8F), caveHumidity,
+                        Parameter{deepOceanContinentalness.min, oceanContinentalness.max}, fullRange,
+                        parameterSpan(0.5F, 1.1F), 0.0F, "ice_caves");
 }
 
 std::vector<std::pair<ParameterPoint, BiomeName>> build() {

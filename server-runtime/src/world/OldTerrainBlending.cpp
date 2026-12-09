@@ -38,7 +38,7 @@ OldTerrainBlending::Entry& OldTerrainBlending::classify(std::int32_t chunkX, std
     if (age->second != RegionStore::Age::MaybeOld) {
         return entry;
     }
-    if (std::optional<server::world::Chunk> chunk = regions_->loadChunk(chunkX, chunkZ); chunk.has_value()) {
+    if (std::optional<server::world::Chunk> chunk = regions_->loadStored(chunkX, chunkZ); chunk.has_value()) {
         entry.data = chunk->blendingData();
     }
     return entry;
@@ -56,7 +56,7 @@ std::shared_ptr<BlendingData> OldTerrainBlending::calculated(std::int32_t chunkX
                                                                 chunkZ + server::world::blending::sideStepZ(side))
                                                            .data == nullptr;
         }
-        if (std::optional<server::world::Chunk> chunk = regions_->loadChunk(chunkX, chunkZ); chunk.has_value()) {
+        if (std::optional<server::world::Chunk> chunk = regions_->loadStored(chunkX, chunkZ); chunk.has_value()) {
             // The data of the copy just read is the same object's twin; only its columns are wanted.
             entry.data->calculate(*chunk, newSides);
         }

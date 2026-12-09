@@ -31,148 +31,6 @@ private:
     Sampler input_;
 };
 
-/// parity: `InterpolatedFunction.Sampler`.
-class InterpolatedSampler final : public DensitySampler {
-public:
-    InterpolatedSampler(Sampler input, std::int32_t cellXz, std::int32_t cellY)
-        : input_(std::move(input)), cellXz_(cellXz), cellY_(cellY), cellXzInv_(1.0F / static_cast<float>(cellXz)),
-          cellYInv_(1.0F / static_cast<float>(cellY)) {}
-
-    [[nodiscard]] float sampleValue(SamplerContext& context, std::int32_t x, std::int32_t y,
-                                    std::int32_t z) const override {
-        const std::int32_t inX = jm::floorMod(x, cellXz_);
-        const std::int32_t inY = jm::floorMod(y, cellY_);
-        const std::int32_t inZ = jm::floorMod(z, cellXz_);
-        if (inX == 0 && inY == 0 && inZ == 0) {
-            return input_->sampleValue(context, x, y, z);
-        }
-        const DensityVolume volume{2, 2, 2, x - inX, y - inY, z - inZ, cellXz_, cellY_, cellXz_};
-        ScopedBuffer buffer = context.acquire(volume.size());
-        input_->sampleVolume(context, buffer.buffer(), volume);
-        return jm::lerp3(static_cast<float>(inX) / static_cast<float>(cellXz_),
-                         static_cast<float>(inY) / static_cast<float>(cellY_),
-                         static_cast<float>(inZ) / static_cast<float>(cellXz_),
-                         buffer.get(volume.indexUnchecked(0, 0, 0)), buffer.get(volume.indexUnchecked(1, 0, 0)),
-                         buffer.get(volume.indexUnchecked(0, 1, 0)), buffer.get(volume.indexUnchecked(1, 1, 0)),
-                         buffer.get(volume.indexUnchecked(0, 0, 1)), buffer.get(volume.indexUnchecked(1, 0, 1)),
-                         buffer.get(volume.indexUnchecked(0, 1, 1)), buffer.get(volume.indexUnchecked(1, 1, 1)));
-    }
-
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        if ((volume.stepBlockX == cellXz_ || volume.sizeX == 1) && (volume.stepBlockY == cellY_ || volume.sizeY == 1) &&
-            (volume.stepBlockZ == cellXz_ || volume.sizeZ == 1) && jm::floorMod(volume.minBlockX, cellXz_) == 0 &&
-            jm::floorMod(volume.minBlockY, cellY_) == 0 && jm::floorMod(volume.minBlockZ, cellXz_) == 0) {
-            input_->sampleVolume(context, output, volume);
-        } else if (volume.stepBlockX == 1 && volume.stepBlockY == 1 && volume.stepBlockZ == 1) {
-            sampleWithBlockStep(context, output, volume);
-        } else {
-            const DensityVolume blocks{volume.sizeX * volume.stepBlockX,
-                                       volume.sizeY * volume.stepBlockY,
-                                       volume.sizeZ * volume.stepBlockZ,
-                                       volume.minBlockX,
-                                       volume.minBlockY,
-                                       volume.minBlockZ,
-                                       1,
-                                       1,
-                                       1};
-            ScopedBuffer buffer = context.acquire(blocks.size());
-            sampleWithBlockStep(context, buffer.buffer(), blocks);
-            for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
-                for (std::int32_t x = 0; x < volume.sizeX; ++x) {
-                    for (std::int32_t y = 0; y < volume.sizeY; ++y) {
-                        output.set(volume.indexUnchecked(x, y, z),
-                                   buffer.get(blocks.indexUnchecked(x * volume.stepBlockX, y * volume.stepBlockY,
-                                                                    z * volume.stepBlockZ)));
-                    }
-                }
-            }
-        }
-    }
-
-private:
-    void sampleWithBlockStep(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const {
-        const std::int32_t minCellX = jm::floorDiv(volume.minBlockX, cellXz_);
-        const std::int32_t minCellY = jm::floorDiv(volume.minBlockY, cellY_);
-        const std::int32_t minCellZ = jm::floorDiv(volume.minBlockZ, cellXz_);
-        const std::int32_t countX = jm::floorDiv(volume.maxBlockX(), cellXz_) - minCellX + 1;
-        const std::int32_t countY = jm::floorDiv(volume.maxBlockY(), cellY_) - minCellY + 1;
-        const std::int32_t countZ = jm::floorDiv(volume.maxBlockZ(), cellXz_) - minCellZ + 1;
-        const DensityVolume cells{jm::floorMod(volume.maxBlockX(), cellXz_) == 0 ? countX : countX + 1,
-                                  jm::floorMod(volume.maxBlockY(), cellY_) == 0 ? countY : countY + 1,
-                                  jm::floorMod(volume.maxBlockZ(), cellXz_) == 0 ? countZ : countZ + 1,
-                                  minCellX * cellXz_,
-                                  minCellY * cellY_,
-                                  minCellZ * cellXz_,
-                                  cellXz_,
-                                  cellY_,
-                                  cellXz_};
-        ScopedBuffer cellScope = context.acquire(cells.size());
-        input_->sampleVolume(context, cellScope.buffer(), cells);
-        const DensityBuffer& cell = cellScope.buffer();
-        for (std::int32_t cellZ = 0; cellZ < countZ; ++cellZ) {
-            const std::int32_t nextZ = std::min(cellZ + 1, cells.sizeZ - 1);
-            for (std::int32_t cellX = 0; cellX < countX; ++cellX) {
-                const std::int32_t nextX = std::min(cellX + 1, cells.sizeX - 1);
-                float v000 = cell.get(cells.indexUnchecked(cellX, 0, cellZ));
-                float v100 = cell.get(cells.indexUnchecked(nextX, 0, cellZ));
-                float v001 = cell.get(cells.indexUnchecked(cellX, 0, nextZ));
-                float v101 = cell.get(cells.indexUnchecked(nextX, 0, nextZ));
-                for (std::int32_t cellY = 0; cellY < countY; ++cellY) {
-                    const std::int32_t nextY = std::min(cellY + 1, cells.sizeY - 1);
-                    const float v010 = cell.get(cells.indexUnchecked(cellX, nextY, cellZ));
-                    const float v110 = cell.get(cells.indexUnchecked(nextX, nextY, cellZ));
-                    const float v011 = cell.get(cells.indexUnchecked(cellX, nextY, nextZ));
-                    const float v111 = cell.get(cells.indexUnchecked(nextX, nextY, nextZ));
-                    fillCell(output, volume, cells, cellX, cellY, cellZ,
-                             {v000, v100, v010, v110, v001, v101, v011, v111});
-                    v000 = v010;
-                    v100 = v110;
-                    v001 = v011;
-                    v101 = v111;
-                }
-            }
-        }
-    }
-
-    void fillCell(DensityBuffer& output, const DensityVolume& volume, const DensityVolume& cells, std::int32_t cellX,
-                  std::int32_t cellY, std::int32_t cellZ, const std::array<float, 8>& v) const {
-        const std::int32_t outX = cells.blockX(cellX) - volume.minBlockX;
-        const std::int32_t outY = cells.blockY(cellY) - volume.minBlockY;
-        const std::int32_t outZ = cells.blockZ(cellZ) - volume.minBlockZ;
-        const std::int32_t x0 = std::max(0, -outX);
-        const std::int32_t y0 = std::max(0, -outY);
-        const std::int32_t z0 = std::max(0, -outZ);
-        const std::int32_t x1 = std::min(cellXz_, volume.sizeX - outX) - 1;
-        const std::int32_t y1 = std::min(cellY_, volume.sizeY - outY) - 1;
-        const std::int32_t z1 = std::min(cellXz_, volume.sizeZ - outZ) - 1;
-        for (std::int32_t z = z0; z <= z1; ++z) {
-            const float alphaZ = static_cast<float>(z) * cellXzInv_;
-            const float v00 = jm::lerp(alphaZ, v[0], v[4]);
-            const float v01 = jm::lerp(alphaZ, v[2], v[6]);
-            const float v10 = jm::lerp(alphaZ, v[1], v[5]);
-            const float v11 = jm::lerp(alphaZ, v[3], v[7]);
-            for (std::int32_t x = x0; x <= x1; ++x) {
-                const float alphaX = static_cast<float>(x) * cellXzInv_;
-                const float bottom = jm::lerp(alphaX, v00, v10);
-                const float top = jm::lerp(alphaX, v01, v11);
-                const float step = (top - bottom) * cellYInv_;
-                float value = bottom + step * static_cast<float>(y0);
-                std::int32_t index = volume.indexUnchecked(outX + x, outY + y0, outZ + z);
-                for (std::int32_t y = y0; y <= y1; ++y) {
-                    output.set(index++, value);
-                    value += step;
-                }
-            }
-        }
-    }
-
-    Sampler input_;
-    std::int32_t cellXz_;
-    std::int32_t cellY_;
-    float cellXzInv_;
-    float cellYInv_;
-};
-
 /// parity: `SliceFunction`'s X, Y, Z and XZ samplers in one: `-1` means "not sliced".
 class SliceSampler final : public DensitySampler {
 public:
@@ -624,28 +482,6 @@ bool BlendDensity::equals(const DensityFunction& other) const {
     return other.kind() == Kind::BlendDensity && equal(input_, static_cast<const BlendDensity&>(other).input_);
 }
 
-Sampler Interpolated::compile(CompileContext& context) const {
-    return std::make_shared<const InterpolatedSampler>(input_->compile(context), cellXz_, cellY_);
-}
-
-Function Interpolated::rewriteChildren(const Function& self, const RewriteRule& rule) const {
-    bool changed = false;
-    Function input = rewriteChild(input_, rule, changed);
-    return changed ? std::make_shared<const Interpolated>(input, cellXz_, cellY_) : self;
-}
-
-bool Interpolated::equals(const DensityFunction& other) const {
-    if (other.kind() != Kind::Interpolated) {
-        return false;
-    }
-    const auto& that = static_cast<const Interpolated&>(other);
-    return cellXz_ == that.cellXz_ && cellY_ == that.cellY_ && equal(input_, that.input_);
-}
-
-std::size_t Interpolated::hash() const {
-    return mix(mix(mix(19, input_->hash()), static_cast<std::size_t>(cellXz_)), static_cast<std::size_t>(cellY_));
-}
-
 Sampler Slice::compile(CompileContext& context) const {
     // parity: an x slice over a z slice, or the other way round, becomes one xz sampler.
     if (input_->kind() == Kind::Slice) {
@@ -842,10 +678,6 @@ Function intervalSelect(Function input, std::vector<float> thresholds, std::vect
 Function cache(Function input) { return std::make_shared<const nodes::Cache>(std::move(input)); }
 
 Function blendDensity(Function input) { return std::make_shared<const nodes::BlendDensity>(std::move(input)); }
-
-Function interpolated(Function input, std::int32_t cellSizeXz, std::int32_t cellSizeY) {
-    return std::make_shared<const nodes::Interpolated>(std::move(input), cellSizeXz, cellSizeY);
-}
 
 Function slice(Axis axis, std::int32_t coordinate, Function input) {
     return std::make_shared<const nodes::Slice>(axis, coordinate, std::move(input));

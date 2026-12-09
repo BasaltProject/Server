@@ -115,6 +115,8 @@ namespace suggestionProviders {
 inline constexpr std::string_view kAskServer = "minecraft:ask_server";
 inline constexpr std::string_view kAvailableSounds = "minecraft:available_sounds";
 inline constexpr std::string_view kSummonableEntities = "minecraft:summonable_entities";
+inline constexpr std::string_view kPostEffects = "minecraft:post_effects";
+inline constexpr std::string_view kLiteral = "minecraft:literal";
 
 } // namespace suggestionProviders
 
@@ -192,7 +194,11 @@ public:
 
     std::optional<std::string> suggestionProviderId;
 
+    std::vector<std::string> suggestionLiterals;
+
     [[nodiscard]] std::optional<std::string> suggestionId() const;
+
+    [[nodiscard]] std::optional<wire::protocol::play::CommandSuggestionProvider> clientProvider() const;
 
     [[nodiscard]] SuggestionProvider provider() const;
 
@@ -227,6 +233,8 @@ public:
     void suggestsFromServer(SuggestionProvider provider) const;
 
     void suggestsFromClient(std::string provider) const;
+
+    void suggestsLiterals(std::vector<std::string> literals) const;
 
     void redirectTo(CommandNode& target, bool forks = false, SourceModifier modifier = {}) const;
 

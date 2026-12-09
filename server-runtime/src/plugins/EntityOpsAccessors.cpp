@@ -38,17 +38,6 @@ Accessor nbtFlag(std::string key) {
                     }};
 }
 
-Accessor nbtInt(std::string key) {
-    return Accessor{[key](const ServerEntity& entity) -> Value {
-                        return static_cast<std::int64_t>(entity.sourceNbt.has_value() ? entity.sourceNbt->getInt(key)
-                                                                                      : 0);
-                    },
-                    [key](ServerEntity& entity, const Value& value) {
-                        source(entity).putInt(key, static_cast<std::int32_t>(asInt(value)));
-                        return true;
-                    }};
-}
-
 Accessor nbtFloat(std::string key) {
     return Accessor{[key](const ServerEntity& entity) -> Value {
                         return static_cast<double>(entity.sourceNbt.has_value() ? entity.sourceNbt->getFloat(key)
@@ -79,7 +68,7 @@ const Accessors& accessors() {
                                          return true;
                                      }};
         all["fire_ticks"] = field(&ServerEntity::fireTicks);
-        all["frozen_ticks"] = nbtInt("TicksFrozen");
+        all["frozen_ticks"] = field(&ServerEntity::ticksFrozen);
         all["air"] = field(&ServerEntity::airSupply);
         all["max_air"] = Accessor{
             [](const ServerEntity& entity) -> Value {

@@ -217,7 +217,12 @@ void SpawnEquipmentFinalizer::finalizePillagerEquipmentBeforeCommon(NbtCompound&
 void SpawnEquipmentFinalizer::finalizeZombieEquipmentAfterCommon(NbtCompound& data, std::string_view type,
                                                                  random::RandomSource& random, float specialMultiplier,
                                                                  std::string_view difficulty) const {
-    if (type == "drowned") {
+    // parity: `Frostbite.populateDefaultEquipmentSlots`, which calls on nothing above it.
+    if (type == "frostbite") {
+        if (random.nextFloat() > 0.75F) {
+            setItem(data, "mainhand", "ice_ball");
+        }
+    } else if (type == "drowned") {
         if (random.nextFloat() > kDrownedWeaponRoll) {
             setItem(data, "mainhand",
                     random.nextInt(kDrownedWeaponBound) < kDrownedTridentResults ? "trident" : "fishing_rod");

@@ -342,12 +342,13 @@ void OceanRuinStructureGenerator::placeFrom(Chunk& chunk, std::int64_t seed, std
         // parity: `PlaceCommand.placeStructure` writes the pieces but registers no start.
         return;
     }
+    const std::string name = *cold ? "ocean_ruin_cold" : "ocean_ruin_warm";
     const std::optional<structure::StructureStartRecord> whole =
-        structure::StructureStartRecord::of(std::string{kName}, chunkX, chunkZ, boxes);
+        structure::StructureStartRecord::of(name, chunkX, chunkZ, boxes);
     if (!whole.has_value()) {
         return;
     }
-    chunk.structures().add(structure::StructureStartRecord{.structure = std::string{kName},
+    chunk.structures().add(structure::StructureStartRecord{.structure = name,
                                                            .chunkX = chunkX,
                                                            .chunkZ = chunkZ,
                                                            .fullBounds = whole->fullBounds,

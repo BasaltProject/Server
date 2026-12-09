@@ -55,6 +55,7 @@ void swimUpOrJump(MobContext& mob) {
     constexpr double kShallow = 0.4;
     if (fluidAt(mob.mob.y) && (!mob.mob.onGround || fluidAt(mob.mob.y + kShallow + 0.6))) {
         mob.mob.velocityY += static_cast<double>(0.04F);
+        mob.mob.fluidJumping = true;
         return;
     }
     livingMovement::jump(mob.world, mob.mob);

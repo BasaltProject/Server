@@ -45,9 +45,9 @@ constexpr std::array kImitations{"blaze"sv,
                                  "ender_dragon"sv,
                                  "endermite"sv,
                                  "evoker"sv,
+                                 "frostbite"sv,
                                  "ghast"sv,
                                  "guardian"sv,
-                                 ""sv,
                                  "hoglin"sv,
                                  "husk"sv,
                                  "illusioner"sv,
@@ -155,8 +155,7 @@ std::optional<std::string> MobActionSystem::ambientSoundOf(world::LoadedWorld& w
         if (world.difficulty() != "peaceful" && random.nextInt(1000) == 0) {
             const std::string_view imitated =
                 kImitations[static_cast<std::size_t>(random.nextInt(static_cast<std::int32_t>(kImitations.size())))];
-            return imitated.empty() ? std::string{"intentionally_empty"}
-                                    : "entity.parrot.imitate." + std::string{imitated};
+            return "entity.parrot.imitate." + std::string{imitated};
         }
         return own("ambient");
     }
@@ -298,11 +297,11 @@ std::optional<std::string> MobActionSystem::ambientSoundOf(world::LoadedWorld& w
         path == "illusioner" || path == "stray" || path == "parched" || path == "zombie_villager" || path == "vex" ||
         path == "pillager" || path == "skeleton" || path == "frog" || path == "phantom" || path == "vindicator" ||
         path == "wither_skeleton" || path == "zombie_horse" || path == "mule" || path == "bogged" || path == "evoker" ||
-        path == "husk" || path == "llama" || path == "donkey" || path == "squid" || path == "zombie" ||
-        path == "snow_golem" || path == "camel" || path == "camel_husk" || path == "tropical_fish" ||
-        path == "ender_dragon" || path == "ocelot" || path == "rabbit" || path == "sheep" || path == "salmon" ||
-        path == "glow_squid" || path == "cod" || path == "wither" || path == "witch" || path == "spider" ||
-        path == "ghast") {
+        path == "husk" || path == "frostbite" || path == "llama" || path == "donkey" || path == "squid" ||
+        path == "zombie" || path == "snow_golem" || path == "camel" || path == "camel_husk" ||
+        path == "tropical_fish" || path == "ender_dragon" || path == "ocelot" || path == "rabbit" || path == "sheep" ||
+        path == "salmon" || path == "glow_squid" || path == "cod" || path == "wither" || path == "witch" ||
+        path == "spider" || path == "ghast") {
         return own("ambient");
     }
     return std::nullopt;

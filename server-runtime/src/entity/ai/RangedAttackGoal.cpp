@@ -2,6 +2,7 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/Goals.hpp>
+#include <basalt/server/runtime/entity/ai/TargetGoals.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,29 @@ namespace {
 
 constexpr double kEyeShare = 0.85;
 
+/// parity: `RangedZombie.shouldDoRangedAttack`.
+[[nodiscard]] bool throwsFrom(MobContext& mob, bool ranged) {
+    const std::optional<TargetView> target = targetOf(mob);
+    if (!target.has_value() || !mobEquipment::holds(mob.mob, "ice_ball")) {
+        return false;
+    }
+    const double distanceSquared = mob.distanceSquaredTo(target->x, target->y, target->z);
+    if (distanceSquared > 256.0) {
+        return false;
+    }
+    if (distanceSquared >= (ranged ? 9.0 : 25.0)) {
+        return true;
+    }
+    if (MeleeAttackGoal::withinReach(mob, *target)) {
+        return false;
+    }
+    const auto path = navigation::findPath(mob.world, mob.mob, target->x, target->y, target->z, 0);
+    return !path.empty() &&
+           path.back() != std::array<std::int32_t, 3>{static_cast<std::int32_t>(std::floor(target->x)),
+                                                      static_cast<std::int32_t>(std::floor(target->y)),
+                                                      static_cast<std::int32_t>(std::floor(target->z))};
+}
+
 } // namespace
 
 RangedAttackGoal::RangedAttackGoal(double speedModifier, std::int32_t attackIntervalMin, std::int32_t attackIntervalMax,
@@ -20,10 +44,16 @@ RangedAttackGoal::RangedAttackGoal(double speedModifier, std::int32_t attackInte
       attackRadius_(attackRadius), onlyHolding_(onlyHolding) {}
 
 bool RangedAttackGoal::canUse(MobContext& mob) {
+    if (mob.mob.type().path() == "frostbite") {
+        return throwsFrom(mob, false);
+    }
     return targetOf(mob).has_value() && (onlyHolding_.empty() || mobEquipment::holds(mob.mob, onlyHolding_));
 }
 
 bool RangedAttackGoal::canContinueToUse(MobContext& mob) {
+    if (mob.mob.type().path() == "frostbite") {
+        return throwsFrom(mob, true);
+    }
     return targetOf(mob).has_value() || !navigation::isDone(mob.mob);
 }
 
@@ -54,7 +84,15 @@ void RangedAttackGoal::tick(MobContext& mob) {
     const bool sighted =
         target->playerId.has_value() ? mob.canSee(*mob.playerById(*target->playerId)) : mob.canSee(*target->entity);
     seeTime_ = sighted ? seeTime_ + 1 : 0;
-    if (distanceSquared <= attackRadius_ * attackRadius_ && seeTime_ >= kSeeTime) {
+    const bool frostbite = mob.mob.type().path() == "frostbite";
+    // parity: `Frostbite.getRangedAttackIntervalMin` and `Max`, and its goal never stops in range.
+    if (frostbite) {
+        const bool easy = mob.actions.easyDifficulty(mob.mob);
+        const bool hard = mob.actions.hardDifficulty(mob.mob);
+        attackIntervalMin_ = easy ? 60 : hard ? 15 : 20;
+        attackIntervalMax_ = easy ? 60 : hard ? 30 : 40;
+    }
+    if (!frostbite && distanceSquared <= attackRadius_ * attackRadius_ && seeTime_ >= kSeeTime) {
         navigation::stop(mob.mob);
     } else {
         static_cast<void>(navigation::moveTo(mob.world, mob.mob, target->x, target->y, target->z, speedModifier_));

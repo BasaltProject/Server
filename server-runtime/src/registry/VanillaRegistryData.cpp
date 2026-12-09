@@ -476,7 +476,8 @@ const std::vector<Entry>& jukeboxSongs() {
         {"5", jukeboxSong("minecraft:music_disc.5", "jukebox_song.minecraft.5", 178.0F, 15)},
         {"pigstep", jukeboxSong("minecraft:music_disc.pigstep", "jukebox_song.minecraft.pigstep", 149.0F, 13)},
         {"precipice", jukeboxSong("minecraft:music_disc.precipice", "jukebox_song.minecraft.precipice", 299.0F, 13)},
-        {"tears", jukeboxSong("minecraft:music_disc.tears", "jukebox_song.minecraft.tears", 175.0F, 10)}};
+        {"tears", jukeboxSong("minecraft:music_disc.tears", "jukebox_song.minecraft.tears", 175.0F, 10)},
+        {"flurry", jukeboxSong("minecraft:music_disc.flurry", "jukebox_song.minecraft.flurry", 154.0F, 7)}};
     return installedEntries("minecraft:jukebox_song", built);
 }
 

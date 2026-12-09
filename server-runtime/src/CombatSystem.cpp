@@ -87,6 +87,10 @@ void CombatSystem::emitVibration(world::LoadedWorld& world, std::string_view eve
     return std::nullopt;
 }
 
+namespace {
+constexpr double kTooHighAbove = 30.0;
+} // namespace
+
 void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers,
                                   const std::vector<ServerEntity*>& living, ServerEntity& entity,
                                   const entity::projectiles::Kind& kind) {
@@ -120,6 +124,24 @@ void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<P
     }
     const std::string_view path = kind.type.path();
     if (deflected(world, watchers, living, entity, fromX, fromY, fromZ)) {
+        return;
+    }
+    // parity: `AbstractHurtingProjectile.killIfTooHigh`.
+    const bool hurting = path == "fireball" || path == "small_fireball" || path == "dragon_fireball" ||
+                         path == "wither_skull" || path == "wind_charge" || path == "breeze_wind_charge";
+    if (hurting && std::floor(entity.y) >
+                       config::dimensionFacts(world.declaration().dimension).chunkHeight.maxY() + kTooHighAbove) {
+        entity.removed = true;
+        entity.removeCause = "out_of_world";
+        if (path == "fireball") {
+            const bool griefing =
+                config::GameplayRules::resolve(world.state().gameplay().blocks.fireballsMobGriefingOverride,
+                                               world.gameRules().get(world::gameRules::kMobGriefing));
+            explosions_.blowUp(world, watchers, entity.x, entity.y, entity.z, entity.explosionPower, "tnt",
+                               entity.entityId(), {}, {}, entity.incendiary.value_or(griefing));
+        } else if (path == "wither_skull" && options_.witherSkullLanded) {
+            options_.witherSkullLanded(world, watchers, entity, nullptr, nullptr);
+        }
         return;
     }
 
@@ -341,15 +363,47 @@ void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<P
         return;
     }
     // parity: `Snowball.onHitEntity` and `ThrownEgg.onHitEntity` hurt for nothing but still shove
-    if (path == "snowball" || path == "egg") {
+    if (path == "snowball" || path == "ice_ball" || path == "egg") {
+        // parity: `ThrowableBallProjectile.onHit`.
+        const auto burst = [this, &watchers, &entity, path] {
+            if (path == "egg") {
+                return;
+            }
+            const bool silent = entity.sourceNbt.has_value() && entity.sourceNbt->getBoolean("Silent");
+            random::RandomSource random = random::RandomSource::legacy(options_.nextSeed ? options_.nextSeed() : 0);
+            const float pitch = 0.4F / ((random.nextFloat() * 0.4F) + 0.8F);
+            for (const player::PlayerSession* watcher : watchers) {
+                if (watcher->connection().sendPlayPacket) {
+                    watcher->connection().sendPlayPacket(
+                        wire::protocol::play::EntityEventPacket::kId, [&entity](wire::io::ByteBuffer& buffer) {
+                            wire::protocol::play::EntityEventPacket{.entityId = entity.entityId(), .eventId = 3}.write(
+                                buffer);
+                        });
+                }
+                if (path == "ice_ball" && !silent) {
+                    player::playSoundFor(*watcher, "entity.ice_ball.break", wire::protocol::play::SoundSource::Neutral,
+                                         entity.x, entity.y, entity.z, 0.5F, pitch, 0);
+                }
+            }
+        };
         const std::optional<Target> target = targetAlong(watchers, living, entity, fromX, fromY, fromZ);
         if (target.has_value()) {
             entity.removed = true;
             entity.removeCause = "hit";
             const std::int32_t configured = path == "snowball" ? world.state().gameplay().items.snowballDamage : -1;
             const bool blaze = path == "snowball" && target->mob != nullptr && target->mob->type().path() == "blaze";
-            const auto damage = static_cast<float>(configured >= 0 ? configured : (blaze ? 3 : 0));
-            if (target->mob != nullptr && !world::endCrystals::isCrystal(target->mob->type())) {
+            // parity: `IceBall.getDamage`, by the speed it arrives with.
+            const double speed =
+                std::sqrt((entity.velocityX * entity.velocityX) + (entity.velocityY * entity.velocityY) +
+                          (entity.velocityZ * entity.velocityZ));
+            const auto damage = path == "ice_ball" ? std::ceil(static_cast<float>(speed) * 1.3F)
+                                                   : static_cast<float>(configured >= 0 ? configured : (blaze ? 3 : 0));
+            burst();
+            // parity: `WitherBoss.hurtServer` turns an ice ball aside once armoured.
+            const bool deflected = path == "ice_ball" && target->mob != nullptr &&
+                                   target->mob->type().path() == "wither" &&
+                                   entity::witherBoss::isPowered(*target->mob);
+            if (target->mob != nullptr && !deflected && !world::endCrystals::isCrystal(target->mob->type())) {
                 entity::entityCombat::blame(*target->mob, entity.ownerId, entity.entityId(), entity.type());
                 const entity::entityCombat::Result result =
                     entity::entityCombat::hurt(*target->mob, damage, fromX, fromZ, hooks_, "thrown", std::nullopt,
@@ -366,7 +420,8 @@ void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<P
                                                                        .x = fromX,
                                                                        .z = fromZ,
                                                                        .name = shooterName(watchers, living, entity),
-                                                                       .ownerId = entity.ownerId});
+                                                                       .ownerId = entity.ownerId,
+                                                                       .knocksBackAtZero = knocksBackAtZero(path)});
             }
             if (path == "egg") {
                 hatchEgg(world, watchers, entity);
@@ -376,6 +431,7 @@ void CombatSystem::tickProjectile(world::LoadedWorld& world, const std::vector<P
         if (!hit.has_value()) {
             return;
         }
+        burst();
     }
     if (path == "splash_potion" || path == "lingering_potion") {
         if (!entity.forcedLand && !hit.has_value() &&

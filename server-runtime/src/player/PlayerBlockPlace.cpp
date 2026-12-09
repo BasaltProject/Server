@@ -330,6 +330,9 @@ bool placeBlockFor(PlayerSession& player, world::LoadedWorld& world, const Block
         if (other->entityId() == session->entityId() && !other->connection().playSound) {
             continue;
         }
+        if (soundType.placeSound == "intentionally_empty") {
+            continue;
+        }
         if (other->connection().placedBlockSound) {
             other->connection().placedBlockSound(placeAt.x, placeAt.y, placeAt.z, settledStateId);
             continue;

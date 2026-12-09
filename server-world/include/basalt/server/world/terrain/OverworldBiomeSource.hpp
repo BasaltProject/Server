@@ -29,6 +29,13 @@ public:
         return sampler_.sample(quartX, quartY, quartZ, cache);
     }
 
+    [[nodiscard]] std::vector<climate::TargetPoint> climateIn(const climate::QuartBox& box,
+                                                              densityfunction::SamplerContext* cache) const {
+        return sampler_.sampleIn(box, cache);
+    }
+
+    [[nodiscard]] climate::BiomeName biomeFor(const climate::TargetPoint& target) const;
+
     /// parity: `BiomeManager.getBiome`, used by block-position gameplay and worldgen filters.
     [[nodiscard]] climate::BiomeName blockBiomeAt(std::int32_t x, std::int32_t y, std::int32_t z,
                                                   densityfunction::SamplerContext* cache = nullptr) const;

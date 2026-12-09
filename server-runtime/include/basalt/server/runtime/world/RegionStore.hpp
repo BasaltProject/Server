@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -65,7 +66,24 @@ public:
 
     [[nodiscard]] std::int64_t loadMicros() const noexcept { return loadMicros_.load(std::memory_order_relaxed); }
 
+    /// The chunk ready to use: one converted from before 26.4 gets its per-block biomes here.
     [[nodiscard]] std::optional<server::world::Chunk> loadChunk(std::int32_t chunkX, std::int32_t chunkZ);
+
+    /// The chunk as stored, with whatever biomes it has.
+    [[nodiscard]] std::optional<server::world::Chunk> loadStored(std::int32_t chunkX, std::int32_t chunkZ);
+
+    using NoiseBiome = std::function<std::int32_t(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ)>;
+
+    /// How converted chunks are upscaled; `noiseBiome` answers for neighbours that were never saved.
+    void setBiomeUpgrade(std::int64_t zoomSeed, NoiseBiome noiseBiome) {
+        biomeZoomSeed_ = zoomSeed;
+        noiseBiome_ = std::move(noiseBiome);
+    }
+
+    [[nodiscard]] const NoiseBiome& noiseBiome() const noexcept { return noiseBiome_; }
+
+    /// parity: `ChunkStatusTasks.upscaleBiomes`, from the cells of this chunk and of its neighbours.
+    void upscaleBiomes(server::world::Chunk& chunk);
 
     /// The chunk as NBT bytes, decoded from the stored form when that is binary.
     [[nodiscard]] std::optional<std::vector<std::uint8_t>> rawChunk(std::int32_t chunkX, std::int32_t chunkZ);
@@ -160,6 +178,8 @@ private:
     /// Reads a chunk from bsw storage into `out`; false when absent or unreadable, which it records.
     [[nodiscard]] bool readBsw(std::int32_t chunkX, std::int32_t chunkZ, std::vector<std::uint8_t>& out);
 
+    std::int64_t biomeZoomSeed_ = 0;
+    NoiseBiome noiseBiome_;
     std::string worldRoot_;
     server::world::ChunkHeight verticalBounds_;
     std::size_t capacity_;

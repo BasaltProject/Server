@@ -102,6 +102,8 @@ std::shared_ptr<world::LoadedWorld> WorldRegistry::buildWorld(const config::Worl
         options.structurePlacers = built.placers;
         options.strongholdGenerator = built.strongholds;
         options.spawnChunkFinder = built.spawnChunk;
+        options.noiseBiome = built.noiseBiome;
+        options.overworldRouter = built.router;
         options.pipeline = built.pipeline;
         options.spawnMobs = built.spawnMobs;
         generation = std::make_shared<world::VanillaWorldGeneratorFactory::Generators>(std::move(built));

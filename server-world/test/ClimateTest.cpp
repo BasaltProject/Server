@@ -69,7 +69,7 @@ TEST_CASE("two threads searching one tree do not seed each other") {
 TEST_CASE("the overworld list matches the frozen kotlin entry for entry") {
     // Order matters as much as values: ties go to the point registered first.
     const std::vector<std::pair<ParameterPoint, BiomeName>> values = overworldBiomes::build();
-    CHECK(values.size() == 7594);
+    CHECK(values.size() == 7595);
 
     std::string digest;
     digest.reserve(values.size() * 64);
@@ -100,9 +100,9 @@ TEST_CASE("the overworld list matches the frozen kotlin entry for entry") {
         hash ^= static_cast<std::uint64_t>(static_cast<std::int64_t>(ch));
         hash *= 0x100000001B3ULL;
     }
-    CHECK(static_cast<std::int64_t>(hash) == -3349918987853375340LL);
+    CHECK(static_cast<std::int64_t>(hash) == -6501122225054836494LL);
 
     CHECK(digest.substr(0, digest.find(';')) ==
           "-10000,10000,-10000,10000,-12000,-10500,-10000,10000,0,0,-10000,10000,0,mushroom_fields");
-    CHECK(values.back().second == "deep_dark");
+    CHECK(values.back().second == "ice_caves");
 }

@@ -335,7 +335,20 @@ std::unique_ptr<ServerEntity> decode(const NbtCompound& tag, std::int32_t entity
     entity->noAi = numericBoolean(tag, "NoAI");
     entity->canPickUpLoot = tag.getBoolean("CanPickUpLoot");
     entity->loveTicks = numericInt(tag, "InLove");
-    if (path == "zombie" || path == "husk") {
+    if (const NbtCompound* steering = tag.getCompound("item_based_steering");
+        steering != nullptr && steering->getBoolean("boosting")) {
+        mobMisc::State& misc = mobMisc::of(*entity);
+        misc.boosting = true;
+        misc.boostTime = steering->getInt("boost_time");
+        misc.boostTotal = steering->getInt("boost_time_total");
+    }
+    entity->ticksFrozen = std::max(0, numericInt(tag, "TicksFrozen"));
+    if (path == "zombie" || path == "husk" || path == "drowned") {
+        entity->freezeClock = numericInt(tag, "FreezingTime");
+        entity->freezeCountdown =
+            tag.contains("FrostbiteConversionTime") ? numericInt(tag, "FrostbiteConversionTime") : -1;
+    }
+    if (path == "zombie" || path == "husk" || path == "frostbite") {
         entity->conversionClock = numericInt(tag, "InWaterTime");
         entity->conversionCountdown =
             tag.contains("DrownedConversionTime") ? numericInt(tag, "DrownedConversionTime") : -1;
@@ -344,6 +357,7 @@ std::unique_ptr<ServerEntity> decode(const NbtCompound& tag, std::int32_t entity
         entity->conversionCountdown = tag.contains("ConversionTime") ? numericInt(tag, "ConversionTime") : -1;
     }
     if (path == "skeleton") {
+        entity->conversionClock = numericInt(tag, "FreezingTime");
         entity->conversionCountdown = tag.contains("StrayConversionTime") ? numericInt(tag, "StrayConversionTime") : -1;
     }
     if (path == "piglin" || path == "piglin_brute" || path == "hoglin") {

@@ -357,6 +357,9 @@ public:
     bool addMobEffect(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
                       entity::ServerEntity& mob, const world::ActiveEffect& effect, std::int32_t sourceId = -1);
 
+    void tickMobFreezing(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
+                         entity::ServerEntity& mob, bool inPowderSnow);
+
     void tickMobEffects(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
                         entity::ServerEntity& mob);
 
@@ -609,6 +612,9 @@ public:
     /// parity: `Shearable.shear`: its sound, its drops and what it becomes. False when the mob cannot be sheared.
     bool shearMob(entity::ServerEntity& mob, wire::protocol::play::SoundSource source);
 
+    /// parity: `Entity.shearOffAllLeashConnections`.
+    bool cutLeashes(world::LoadedWorld& world, entity::ServerEntity& entity, const player::PlayerSession* player);
+
     /// The entity id of the copy made as `into`, or -1.
     [[nodiscard]] std::int32_t pluginRetype(entity::ServerEntity& mob, const wire::common::Identifier& into);
 
@@ -655,8 +661,13 @@ public:
     [[nodiscard]] bool mobGriefing(const entity::ServerEntity& mob) override;
 
 private:
+    void throwIceBall(world::LoadedWorld& world, entity::ServerEntity& mob, double targetX, double targetY,
+                      double targetZ);
+
     void throwSnowball(world::LoadedWorld& world, entity::ServerEntity& golem, double targetX, double targetY,
                        double targetZ);
+
+    void frostAround(world::LoadedWorld& world, const entity::ServerEntity& cube);
 
     void refreshSulfurBody(entity::ServerEntity& cube);
 
@@ -847,7 +858,6 @@ private:
     [[nodiscard]] bool canHaveLeashAttachedTo(const entity::ServerEntity& leashed, const entity::leashes::Body& holder,
                                               std::int32_t holderId) const;
     entity::ServerEntity* knotAt(world::LoadedWorld& world, const std::array<std::int32_t, 3>& fence, bool create);
-    bool cutLeashes(world::LoadedWorld& world, entity::ServerEntity& entity, const player::PlayerSession* player);
     void landMob(world::LoadedWorld& world, entity::ServerEntity& mob);
     void stepSound(world::LoadedWorld& world, entity::ServerEntity& mob, const std::array<std::int32_t, 3>& at,
                    std::int32_t stateId);

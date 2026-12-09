@@ -418,10 +418,10 @@ void HurtByTargetGoal::start(MobContext& mob) {
     const double within = followRange(mob);
     for (ServerEntity* other : mob.entities) {
         // parity: `getEntitiesOfClass`, which for a zombie takes in its subclasses.
-        const bool kin =
-            other->type() == mob.mob.type() || (mob.mob.type().path() == "zombie" &&
-                                                (other->type().path() == "husk" || other->type().path() == "drowned" ||
-                                                 other->type().path() == "zombie_villager"));
+        const bool kin = other->type() == mob.mob.type() ||
+                         (mob.mob.type().path() == "zombie" &&
+                          (other->type().path() == "husk" || other->type().path() == "drowned" ||
+                           other->type().path() == "zombie_villager" || other->type().path() == "frostbite"));
         if (other == &mob.mob || other->removed || other->dying || !kin || other->targetId.has_value() ||
             ignoreAlert_.contains(other->type().path()) || (cub && other->age < 0)) {
             continue;
@@ -600,10 +600,12 @@ void MeleeAttackGoal::tick(MobContext& mob) {
     }
     // parity: `Zoglin`'s `MeleeAttack`, forty ticks for an adult and fifteen for a baby; `WardenAi`'s is eighteen.
     constexpr std::int32_t kWardenInterval = 18;
-    mob.mob.attackCooldown = mob.mob.type().path() == "warden"   ? kWardenInterval
-                             : mob.mob.type().path() != "zoglin" ? mobCombat::kAttackInterval
-                             : mob.mob.age < 0                   ? hoglins::kBabyAttackInterval
-                                                                 : hoglins::kAttackInterval;
+    constexpr std::int32_t kFrostbiteInterval = 30;
+    mob.mob.attackCooldown = mob.mob.type().path() == "warden"      ? kWardenInterval
+                             : mob.mob.type().path() == "frostbite" ? kFrostbiteInterval
+                             : mob.mob.type().path() != "zoglin"    ? mobCombat::kAttackInterval
+                             : mob.mob.age < 0                      ? hoglins::kBabyAttackInterval
+                                                                    : hoglins::kAttackInterval;
     mob.actions.swing(mob.mob);
     const float damage = entityCombat::attackDamageOf(mob.mob);
     if (target->playerId.has_value()) {

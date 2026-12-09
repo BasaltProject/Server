@@ -20,6 +20,7 @@
 #include <basalt/server/runtime/world/Containers.hpp>
 #include <basalt/server/runtime/world/Furnaces.hpp>
 #include <basalt/server/runtime/world/GameRules.hpp>
+#include <basalt/server/runtime/world/Jukeboxes.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/Looms.hpp>
 #include <basalt/server/runtime/world/PlayerProgress.hpp>
@@ -440,7 +441,37 @@ std::optional<world::furnaces::State> ContainerMenuController::furnaceState() co
     return world::furnaces::read(entity->data());
 }
 
+void ContainerMenuController::syncJukeboxMenu() {
+    world::LoadedWorld* world = owner_->currentWorld();
+    server::world::Chunk* chunk =
+        world == nullptr ? nullptr : world->state().chunkIfLoaded(openBlock->x >> 4, openBlock->z >> 4);
+    const server::world::ChunkBlockEntity* jukebox =
+        chunk == nullptr ? nullptr : chunk->blockEntityAt(openBlock->x & 15, openBlock->y - 1, openBlock->z & 15);
+    if (jukebox == nullptr) {
+        return;
+    }
+    const std::int32_t position = world::jukeboxes::playlistPosition(jukebox->data());
+    if (position == openBlockData_[0]) {
+        return;
+    }
+    openBlockData_[0] = position;
+    sendInventory();
+    const PlayerSession* viewer = owner_->playerSession();
+    if (viewer == nullptr || viewer->protocolVersion() < wire::multiversion::protocolVersions::kNative) {
+        return;
+    }
+    owner_->sendPlayPacket(wire::protocol::play::ContainerSetDataPacket::kId, [&](wire::io::ByteBuffer& buffer) {
+        wire::protocol::play::ContainerSetDataPacket{
+            .containerId = openMenu.containerId(), .id = 0, .value = static_cast<std::int16_t>(position)}
+            .write(buffer);
+    });
+}
+
 void ContainerMenuController::syncOpenContainer() {
+    if (jukeboxMenuOpen()) {
+        syncJukeboxMenu();
+        return;
+    }
     if (brewingStandOpen()) {
         syncBrewingStand();
         return;

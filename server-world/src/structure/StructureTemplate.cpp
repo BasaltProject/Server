@@ -38,8 +38,8 @@ const std::set<std::string, std::less<>>& dyeColors() {
 
 const std::set<std::string, std::less<>>& randomizableContainerBlocks() {
     static const std::set<std::string, std::less<>> blocks = [] {
-        std::set<std::string, std::less<>> built = {"barrel",  "chest",  "trapped_chest", "dispenser",
-                                                    "dropper", "hopper", "crafter",       "shulker_box"};
+        std::set<std::string, std::less<>> built = {"barrel", "chest",   "trapped_chest", "dispenser",    "dropper",
+                                                    "hopper", "crafter", "shulker_box",   "decorated_pot"};
         for (const std::string& color : dyeColors()) {
             built.insert(color + "_shulker_box");
         }

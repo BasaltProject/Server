@@ -1,9 +1,11 @@
 #include "LoadedWorldShared.hpp"
 
 #include <basalt/server/plugins/PluginEventTypes.hpp>
+#include <basalt/server/registry/World.hpp>
 #include <basalt/server/runtime/entity/EntityNbt.hpp>
 #include <basalt/server/runtime/plugins/EventSink.hpp>
 #include <basalt/server/runtime/sched/OnOwner.hpp>
+#include <basalt/server/runtime/world/BiomeTagMembers.hpp>
 #include <basalt/server/runtime/world/BiomeZoomSeed.hpp>
 #include <basalt/server/runtime/world/DaylightDetectors.hpp>
 #include <basalt/server/runtime/world/DroppedItemNbt.hpp>
@@ -79,6 +81,26 @@ Chunk LoadedWorld::generateChunk(std::int32_t chunkX, std::int32_t chunkZ) {
     return chunk;
 }
 
+void LoadedWorld::retrogenBiomes(Chunk& chunk) {
+    // parity: `RetroGen.getBiomeResolver`, under zero only cave biomes are new; the rest is the old floor's.
+    const std::int32_t zeroCell = -(chunk.verticalBounds().minY() >> 2);
+    for (std::int32_t cell = 0; cell < zeroCell * 16; ++cell) {
+        const std::int32_t x = cell & 3;
+        const std::int32_t y = cell >> 4;
+        const std::int32_t z = (cell >> 2) & 3;
+        std::int32_t biome = chunk.cellBiomeId(x, zeroCell, z);
+        if (const auto& noise = regions_.noiseBiome(); noise) {
+            const std::int32_t made = noise(chunk.chunkX() * 4 + x, y - zeroCell, chunk.chunkZ() * 4 + z);
+            const wire::common::Identifier* name = server::registry::biomes::registry().nameOf(made);
+            if (name != nullptr && biomeTagMembers::contains("minecraft:is_cave", name->toString())) {
+                biome = made;
+            }
+        }
+        chunk.setCellBiomeId(x, y, z, biome);
+    }
+    regions_.upscaleBiomes(chunk);
+}
+
 void LoadedWorld::restoreBelowZero(Chunk& chunk) {
     if (!chunk.needsRetrogen()) {
         return;
@@ -88,7 +110,6 @@ void LoadedWorld::restoreBelowZero(Chunk& chunk) {
         const std::size_t belowZero = static_cast<std::size_t>(-chunk.verticalBounds().minSection());
         for (std::size_t index = 0; index < belowZero && index < chunk.sectionCount(); ++index) {
             chunk.section(index).setBlockStateIds(made.section(index).blockStateIds());
-            chunk.section(index).setBiomeIds(made.section(index).biomeIds());
         }
     };
     if (terrainOf_) {
@@ -101,6 +122,7 @@ void LoadedWorld::restoreBelowZero(Chunk& chunk) {
         Chunk made = generateChunk(chunk.chunkX(), chunk.chunkZ());
         copyBelowZero(made);
     }
+    retrogenBiomes(chunk);
     chunk.setNeedsRetrogen(false);
     chunk.invalidateHeightmaps();
 }

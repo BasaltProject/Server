@@ -37,9 +37,7 @@ constexpr std::int32_t kSeaLevel = 63;
 
 [[nodiscard]] std::optional<Identifier> biomeAt(const Chunk& chunk, std::int32_t worldX, std::int32_t y,
                                                 std::int32_t worldZ) {
-    const server::world::ChunkHeight bounds = chunk.verticalBounds();
-    const std::int32_t quartY = std::clamp((y - bounds.minY()) >> 2, 0, bounds.height() / 4 - 1);
-    const std::int32_t biomeId = chunk.biomeId((worldX & 15) >> 2, quartY, (worldZ & 15) >> 2);
+    const std::int32_t biomeId = chunk.biomeAt(worldX & 15, y, worldZ & 15);
     const std::vector<registry::vanillaBiomes::Entry>& all = registry::vanillaBiomes::all();
     if (biomeId < 0 || static_cast<std::size_t>(biomeId) >= all.size()) {
         return std::nullopt;

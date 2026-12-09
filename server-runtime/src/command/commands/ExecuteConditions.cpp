@@ -105,7 +105,7 @@ constexpr std::array<std::string_view, 5> kComparisons{"<", "<=", "=", ">=", ">"
     if (localY < 0 || static_cast<std::size_t>(localY / 16) >= chunk->sectionCount()) {
         return std::nullopt;
     }
-    const std::int32_t biomeId = chunk->biomeId((at[0] & 15) / 4, localY / 4, (at[2] & 15) / 4);
+    const std::int32_t biomeId = chunk->biomeAt(at[0] & 15, at[1], at[2] & 15);
     const Identifier* name = reg::biomes::registry().nameOf(biomeId);
     if (name == nullptr) {
         return std::nullopt;

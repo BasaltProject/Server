@@ -1,6 +1,7 @@
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/world/ChunkHeight.hpp>
 #include <basalt/server/world/GenerationMetrics.hpp>
+#include <basalt/server/world/climate/Sampler.hpp>
 #include <basalt/server/world/terrain/DimensionTerrainGenerator.hpp>
 #include <basalt/server/world/terrain/decoration/end/EndDecoration.hpp>
 #include <basalt/server/world/terrain/decoration/nether/NetherLocalDecoration.hpp>
@@ -21,9 +22,25 @@ namespace {
 
 using QuartBiome = std::function<std::string_view(std::int32_t, std::int32_t, std::int32_t)>;
 
+using BoxBiomes = std::function<QuartBiome(const climate::QuartBox&, densityfunction::SamplerContext*)>;
+
 class BiomeSourceEnvironment final : public surface::SurfaceRuleEnvironment {
 public:
-    BiomeSourceEnvironment(QuartBiome quart, QuartBiome block) : quart_(std::move(quart)), block_(std::move(block)) {}
+    BiomeSourceEnvironment(QuartBiome quart, QuartBiome block, std::optional<std::int64_t> zoomSeed, BoxBiomes boxes)
+        : quart_(std::move(quart)), block_(std::move(block)), zoomSeed_(zoomSeed), boxes_(std::move(boxes)) {}
+
+    [[nodiscard]] NoiseLookup noiseBiomesIn(const climate::QuartBox& box,
+                                            densityfunction::SamplerContext* context) const override {
+        if (!boxes_) {
+            return SurfaceRuleEnvironment::noiseBiomesIn(box, context);
+        }
+        return [this, biomes = boxes_(box, context)](std::int32_t x, std::int32_t y,
+                                                     std::int32_t z) -> const std::string& {
+            return intern(biomes(x, y, z));
+        };
+    }
+
+    [[nodiscard]] std::optional<std::int64_t> biomeZoomSeed() const override { return zoomSeed_; }
 
     [[nodiscard]] const std::string& biomeAt(std::int32_t x, std::int32_t y, std::int32_t z) const override {
         return intern(block_(x, y, z));
@@ -44,6 +61,8 @@ private:
 
     QuartBiome quart_;
     QuartBiome block_;
+    std::optional<std::int64_t> zoomSeed_;
+    BoxBiomes boxes_;
     mutable std::set<std::string, std::less<>> names_;
 };
 
@@ -57,10 +76,19 @@ private:
     return std::move(chunk);
 }
 
+[[nodiscard]] BoxBiomes boxBiomesOf(const NetherBiomeSource& source) {
+    return [&source](const climate::QuartBox& box, densityfunction::SamplerContext* context) {
+        return QuartBiome{source.noiseBiomesIn(box, context)};
+    };
+}
+
+[[nodiscard]] BoxBiomes boxBiomesOf(const TheEndBiomeSource&) { return {}; }
+
 [[nodiscard]] BiomeSourceEnvironment environmentOf(const auto& biomeSource) {
     return BiomeSourceEnvironment{
         [&biomeSource](std::int32_t x, std::int32_t y, std::int32_t z) { return biomeSource.biomeAtQuart(x, y, z); },
-        [&biomeSource](std::int32_t x, std::int32_t y, std::int32_t z) { return biomeSource.blockBiomeAt(x, y, z); }};
+        [&biomeSource](std::int32_t x, std::int32_t y, std::int32_t z) { return biomeSource.blockBiomeAt(x, y, z); },
+        biomeSource.zoomSeed(), boxBiomesOf(biomeSource)};
 }
 
 } // namespace

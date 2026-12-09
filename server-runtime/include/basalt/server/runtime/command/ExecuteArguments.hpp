@@ -19,11 +19,7 @@ enum class EntityAnchor : std::uint8_t { Feet, Eyes };
 
 [[nodiscard]] std::shared_ptr<const ArgumentType> itemSlotsArgument();
 
-[[nodiscard]] std::shared_ptr<const ArgumentType> lootPredicateArgument();
-
-[[nodiscard]] std::shared_ptr<const ArgumentType> lootTableArgument();
-
-[[nodiscard]] std::shared_ptr<const ArgumentType> lootModifierArgument();
+[[nodiscard]] std::shared_ptr<const ArgumentType> lootTableArgument(std::int32_t contextKeySet);
 
 [[nodiscard]] std::shared_ptr<const ArgumentType> floatRangeArgument();
 

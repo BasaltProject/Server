@@ -110,6 +110,26 @@ void poseChange(const EventSink& sink, const std::string_view world, const std::
         }));
 }
 
+bool land(const EventSink& sink, const std::string_view world, const std::int32_t id, const std::string_view type,
+          const double x, const double y, const double z, const wire::protocol::play::BlockPos& block,
+          double& fallDistance) {
+    const server::plugins::PluginEvent* answered =
+        sink.ask(&server::plugins::pluginEventTypes::entityLand, [&](server::plugins::PluginEvent& event) {
+            entity(event, world, id, type, x, y, z);
+            event.set("block_x", static_cast<std::int64_t>(block.x));
+            event.set("block_y", static_cast<std::int64_t>(block.y));
+            event.set("block_z", static_cast<std::int64_t>(block.z));
+            event.set("fall_distance", fallDistance);
+        });
+    if (answered == nullptr) {
+        return true;
+    }
+    if (const auto* edited = std::get_if<double>(&answered->get("fall_distance")); edited != nullptr) {
+        fallDistance = *edited;
+    }
+    return !answered->cancelled();
+}
+
 void watchPose(const EventSink& sink, const std::string_view world, entity::ServerEntity& mob) {
     const bool shown = mob.goat != nullptr || mob.breeze != nullptr || mob.camel != nullptr || mob.frog != nullptr ||
                        mob.forcedPose != -1 || (mob.forcedFlags & 0x92) != 0 ||

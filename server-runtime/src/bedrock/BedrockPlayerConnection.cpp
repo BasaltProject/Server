@@ -105,10 +105,11 @@ player::PlayerConnection BedrockPlayer::buildConnection(const BedrockListener::J
     connection.protocolVersion = 0;
     connection.connectedHost = joining.address;
     connection.address = joining.address;
-    connection.sendSystemMessage = [mailbox = joining.mailbox, lang = context_.lang](const Component& message) {
+    connection.sendSystemMessage = [mailbox = joining.mailbox, lang = context_.lang,
+                                    protocol = joining.protocol](const Component& message) {
         wire::io::ByteBuffer body;
         wire::bedrock::writeText(body, wire::bedrock::TextType::Raw, "",
-                                 wire::text::toLegacyText(wire::text::resolveComponent(message, *lang)));
+                                 wire::text::toLegacyText(wire::text::resolveComponent(message, *lang)), protocol);
         mailbox->post(static_cast<std::uint16_t>(wire::bedrock::BedrockPacket::Text), body.toVector());
     };
 
@@ -224,10 +225,12 @@ player::PlayerConnection BedrockPlayer::buildConnection(const BedrockListener::J
         wire::bedrock::writeSetSpawnPosition(body, dimension, x, y, z);
         mailbox->post(static_cast<std::uint16_t>(wire::bedrock::BedrockPacket::SetSpawnPosition), body.toVector());
     };
-    connection.stopSound = [mailbox = joining.mailbox](const std::optional<std::string>& sound,
-                                                       const std::optional<wire::protocol::play::SoundSource>&) {
+    connection.stopSound = [mailbox = joining.mailbox,
+                            protocol = joining.protocol](const std::optional<std::string>& sound,
+                                                         const std::optional<wire::protocol::play::SoundSource>&) {
         wire::io::ByteBuffer body;
-        const std::string_view named = sound.has_value() ? wire::bedrock::bedrockSoundName(*sound) : std::string_view{};
+        const std::string_view named =
+            sound.has_value() ? wire::bedrock::bedrockSoundName(*sound, protocol) : std::string_view{};
         wire::bedrock::writeStopSound(body, named, named.empty());
         mailbox->post(static_cast<std::uint16_t>(wire::bedrock::BedrockPacket::StopSound), body.toVector());
     };
@@ -688,7 +691,7 @@ player::PlayerConnection BedrockPlayer::buildConnection(const BedrockListener::J
     connection.playSound = [mailbox = joining.mailbox,
                             protocol = joining.protocol](const std::string_view sound, const double x, const double y,
                                                          const double z, const float volume, const float pitch) {
-        const std::string_view named = wire::bedrock::bedrockSoundName(sound);
+        const std::string_view named = wire::bedrock::bedrockSoundName(sound, protocol);
         if (!named.empty()) {
             wire::io::ByteBuffer body;
             wire::bedrock::writePlaySound(body, named, x, y, z, volume, pitch, protocol);
@@ -762,7 +765,7 @@ player::PlayerConnection BedrockPlayer::buildConnection(const BedrockListener::J
                 "record.nowPlaying", {Component::translatable("jukebox_song.minecraft." + song)});
             wire::io::ByteBuffer popup;
             wire::bedrock::writeText(popup, wire::bedrock::TextType::JukeboxPopup, "",
-                                     wire::text::toLegacyText(wire::text::resolveComponent(playing, *lang)));
+                                     wire::text::toLegacyText(wire::text::resolveComponent(playing, *lang)), protocol);
             mailbox->post(static_cast<std::uint16_t>(wire::bedrock::BedrockPacket::Text), popup.toVector());
             return;
         }
@@ -780,7 +783,7 @@ player::PlayerConnection BedrockPlayer::buildConnection(const BedrockListener::J
         if (effect.sound.empty()) {
             return;
         }
-        const std::string_view named = wire::bedrock::bedrockSoundName(effect.sound);
+        const std::string_view named = wire::bedrock::bedrockSoundName(effect.sound, protocol);
         if (named.empty()) {
             return;
         }

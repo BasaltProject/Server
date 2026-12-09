@@ -1,6 +1,7 @@
 #include <basalt/server/registry/BlockConnections.hpp>
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
+#include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/world/Walls.hpp>
 
 #include <cstdint>
@@ -90,6 +91,11 @@ std::optional<std::map<std::string, std::string>> shapeOf(std::int32_t stateId, 
                                                           bool aboveOverridesPost) {
     if (!registry::blockConnections::isWall(stateId)) {
         return std::nullopt;
+    }
+    // parity: `BlockTags.WALL_SIDE_SHAPE_OVERRIDE`, honey is judged by its full outline and not its collision.
+    if (const wire::common::Identifier* over = registry::blockStateDefinitions::blockOf(above);
+        over != nullptr && over->path() == "honey_block") {
+        above = registry::blocks::named("stone")->stateId;
     }
     std::map<std::string, std::string> sides{
         {"north", side(connects(north, BlockFace::North), above, BlockFace::North)},

@@ -184,7 +184,12 @@ public:
 
     void syncOpenContainer();
 
+    [[nodiscard]] bool jukeboxMenuOpen() const {
+        return jukeboxMenuId_ != 0 && jukeboxMenuId_ == openMenu.containerId() && openBlock.has_value();
+    }
+
     void sendFurnaceBars();
+    void syncJukeboxMenu();
 
     /// parity: `BrewingStandBlockEntity.dataAccess`'s four.
     void sendBrewingBars();
@@ -440,6 +445,8 @@ private:
     bool anvilOnlyRenaming_ = false;
 
     std::array<std::int32_t, 4> openBlockData_{-1, -1, -1, -1};
+    /// The container id of the open jukebox playlist screen, 0 for none.
+    std::int32_t jukeboxMenuId_ = 0;
     std::array<std::optional<storage::StoredItemStack>, 5> shownBlockSlots_;
 
     bool quickCraftActive_ = false;

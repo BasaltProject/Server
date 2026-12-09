@@ -15,7 +15,7 @@ namespace basalt::server::world::terrain::decoration {
 namespace {
 
 constexpr std::int32_t kLocalModificationsStep = 2;
-constexpr std::int32_t kGlobalIndex = 4;
+constexpr std::int32_t kGlobalIndex = 5;
 
 const std::set<std::string, std::less<>>& oldGrowthTaigaBiomes() {
     static const std::set<std::string, std::less<>> paths = {"old_growth_pine_taiga", "old_growth_spruce_taiga"};

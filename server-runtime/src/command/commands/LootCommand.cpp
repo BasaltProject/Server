@@ -28,6 +28,9 @@
 
 namespace basalt::server::runtime::command::commands {
 namespace {
+// parity: the `context_key_set` registry ids of `LootContextParamSets.FISHING` and `CHEST`.
+constexpr std::int32_t kChestKeys = 2;
+constexpr std::int32_t kFishingKeys = 11;
 
 namespace reg = server::registry;
 
@@ -371,33 +374,37 @@ void LootCommand::build(const CommandNodeBuilder& root) const {
         const CommandExecutor fromEntity = through(rollEntity);
 
         node.literal("fish", [this, fromTable](const CommandNodeBuilder& form) {
-            form.argument("loot_table", lootTableArgument(), [this, fromTable](const CommandNodeBuilder& table) {
-                table.suggestsFromServer(
-                    [this](const SuggestionContext& context) { return context.matchingIds(lootTables_->ids()); });
-                table.argument("pos", blockPosArgument(), [fromTable](const CommandNodeBuilder& pos) {
-                    pos.executes(fromTable(ToolFrom::Nothing));
-                    pos.literal("mainhand", [fromTable](const CommandNodeBuilder& named) {
-                        named.executes(fromTable(ToolFrom::MainHand));
-                    });
-                    pos.literal("offhand", [fromTable](const CommandNodeBuilder& named) {
-                        named.executes(fromTable(ToolFrom::OffHand));
-                    });
-                    pos.argument("tool", itemArgument(), [fromTable](const CommandNodeBuilder& tool) {
-                        tool.executes(fromTable(ToolFrom::Argument));
-                    });
-                });
-            });
+            form.argument("loot_table", lootTableArgument(kFishingKeys),
+                          [this, fromTable](const CommandNodeBuilder& table) {
+                              table.suggestsFromServer([this](const SuggestionContext& context) {
+                                  return context.matchingIds(lootTables_->ids());
+                              });
+                              table.argument("pos", blockPosArgument(), [fromTable](const CommandNodeBuilder& pos) {
+                                  pos.executes(fromTable(ToolFrom::Nothing));
+                                  pos.literal("mainhand", [fromTable](const CommandNodeBuilder& named) {
+                                      named.executes(fromTable(ToolFrom::MainHand));
+                                  });
+                                  pos.literal("offhand", [fromTable](const CommandNodeBuilder& named) {
+                                      named.executes(fromTable(ToolFrom::OffHand));
+                                  });
+                                  pos.argument("tool", itemArgument(), [fromTable](const CommandNodeBuilder& tool) {
+                                      tool.executes(fromTable(ToolFrom::Argument));
+                                  });
+                              });
+                          });
         });
         node.literal("kill", [fromEntity](const CommandNodeBuilder& form) {
             form.argument("target", entitiesArgument(true),
                           [fromEntity](const CommandNodeBuilder& target) { target.executes(fromEntity); });
         });
         node.literal("loot", [this, fromTable](const CommandNodeBuilder& form) {
-            form.argument("loot_table", lootTableArgument(), [this, fromTable](const CommandNodeBuilder& table) {
-                table.suggestsFromServer(
-                    [this](const SuggestionContext& context) { return context.matchingIds(lootTables_->ids()); });
-                table.executes(fromTable(ToolFrom::Nothing));
-            });
+            form.argument("loot_table", lootTableArgument(kChestKeys),
+                          [this, fromTable](const CommandNodeBuilder& table) {
+                              table.suggestsFromServer([this](const SuggestionContext& context) {
+                                  return context.matchingIds(lootTables_->ids());
+                              });
+                              table.executes(fromTable(ToolFrom::Nothing));
+                          });
         });
         node.literal("mine", [fromBlock](const CommandNodeBuilder& form) {
             form.argument("pos", blockPosArgument(), [fromBlock](const CommandNodeBuilder& pos) {

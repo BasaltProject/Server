@@ -124,7 +124,7 @@ void openable(WorldState& world, std::string_view worldName, std::int32_t x, std
           changes, openSound(stateId, signal, random));
     // parity: `TrapDoorBlock.neighborChanged` ends by booking the water's turn when the door holds.
     if (pathOf(stateId).ends_with("_trapdoor") && valueOf(properties, "waterlogged") == "true") {
-        world.scheduleFluidTick(x, y, z, fluidId(FluidKind::Water, true), fluidFlow::kWaterTickDelay);
+        world.scheduleFluidTick(x, y, z, fluidId(FluidKind::Water), fluidFlow::kWaterTickDelay);
     }
 }
 

@@ -192,7 +192,10 @@ void RealLootTables::prepareAt(server::world::loot::LootContext& context, Loaded
             dimension.has_value()) {
             place.dimension = *dimension;
         }
-        place.biome = naturalSpawner::biomeAt(world, bx, by, bz);
+        // parity: `LocationPredicate` asks for no biome outside a loaded chunk, where this would sample the noise.
+        if (place.loaded) {
+            place.biome = naturalSpawner::biomeAt(world, bx, by, bz);
+        }
         if (const std::optional<std::int32_t> state = world.state().blockState(bx, by, bz); state.has_value()) {
             if (const Identifier* block = server::registry::blockStateDefinitions::blockOf(*state); block != nullptr) {
                 place.block = *block;

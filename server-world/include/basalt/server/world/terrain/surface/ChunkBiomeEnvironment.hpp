@@ -30,7 +30,12 @@ public:
     [[nodiscard]] const std::string& noiseBiomeAt(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ,
                                                   densityfunction::SamplerContext* context = nullptr) const override;
 
+    [[nodiscard]] NoiseLookup noiseBiomesIn(const climate::QuartBox& box,
+                                            densityfunction::SamplerContext* context) const override;
+
 private:
+    void remember(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, const std::string& name) const;
+
     const SurfaceRuleEnvironment* delegate_;
     densityfunction::SamplerContext* context_;
     std::optional<BiomeZoomer> zoomer_;

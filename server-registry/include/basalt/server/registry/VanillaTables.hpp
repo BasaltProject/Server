@@ -81,7 +81,7 @@ struct FireOddsEntry {
 // parity: the state definitions of the two portal blocks, from the official `blocks.json`.
 [[nodiscard]] std::span<const std::string_view> portalBlockStateSpecsTable();
 
-// parity: every possible 26.3 state definition for every block referenced by a village.
+// parity: every possible 26.4 state definition for every block referenced by a village.
 [[nodiscard]] std::span<const std::string_view> villageBlockStateSpecsTable();
 
 [[nodiscard]] std::span<const std::pair<std::string_view, std::string_view>> blockInstrumentsTable();

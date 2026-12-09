@@ -45,6 +45,17 @@ bool setReceiveTimeout(std::int64_t handle, std::int32_t millis) noexcept {
 #endif
 }
 
+void shutdownSocket(std::int64_t handle) noexcept {
+    if (handle < 0) {
+        return;
+    }
+#if defined(_WIN32)
+    ::shutdown(static_cast<Handle>(handle), SD_BOTH);
+#else
+    ::shutdown(static_cast<Handle>(handle), SHUT_RDWR);
+#endif
+}
+
 bool tcpNoDelay(std::int64_t handle) noexcept {
     int flag = 0;
 #if defined(_WIN32)

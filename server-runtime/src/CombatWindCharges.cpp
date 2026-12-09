@@ -219,8 +219,7 @@ void CombatSystem::gust(world::LoadedWorld& world, const std::vector<PlayerSessi
                                    .radius = radius,
                                    .blockCount = static_cast<std::int32_t>(knocked.size()),
                                    .particleId = ExplosionSystem::particleId(blast.particle),
-                                   .sound = blast.sound,
-                                   .playSound = !blast.silent};
+                                   .sound = blast.silent ? std::nullopt : std::optional<std::string>{blast.sound}};
         const bool spectator = player->gamemode == play::Gamemode::Spectator;
         const bool creativeFlying = player->gamemode == play::Gamemode::Creative && player->flying;
         if (!spectator && !creativeFlying && player->entityId() != blast.sourceId) {
@@ -239,9 +238,7 @@ void CombatSystem::gust(world::LoadedWorld& world, const std::vector<PlayerSessi
                                                   .delta = *push};
                 if (player::knockAllowed(*player, knock)) {
                     const std::array<double, 3> edited = entity::entityCombat::scaledDelta(knock, before);
-                    packet.knockbackX = edited[0];
-                    packet.knockbackY = edited[1];
-                    packet.knockbackZ = edited[2];
+                    ExplosionSystem::sendImpulse(*player, edited);
                 }
             }
         }

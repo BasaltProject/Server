@@ -255,3 +255,10 @@ HOOK_EVENT(playerChunkUnload, "player.chunk_unload", false,
            FIELDS("player_name", "player_uuid", "world", "chunk_x", "chunk_z"), MUTABLE())
 HOOK_EVENT(playerAdvancementCriterionGrant, "player.advancement_criterion_grant", true,
            FIELDS("player_name", "player_uuid", "world", "advancement", "criterion"), MUTABLE())
+HOOK_EVENT(entityLand, "entity.land", true,
+           FIELDS("entity_id", "entity_type", "world", "x", "y", "z", "block_x", "block_y", "block_z", "fall_distance"),
+           MUTABLE("fall_distance"))
+HOOK_EVENT(playerAdvancementCriterionRevoke, "player.advancement_criterion_revoke", true,
+           FIELDS("player_name", "player_uuid", "world", "advancement", "criterion"), MUTABLE())
+HOOK_EVENT(playerAdvancementRevoke, "player.advancement_revoke", false,
+           FIELDS("player_name", "player_uuid", "world", "advancement"), MUTABLE())

@@ -37,6 +37,7 @@
 #include <basalt/server/runtime/player/Combat.hpp>
 #include <basalt/server/runtime/player/Menu.hpp>
 #include <basalt/server/runtime/player/PlayerAttributes.hpp>
+#include <basalt/server/runtime/player/PlayerCooldowns.hpp>
 #include <basalt/server/runtime/player/PlayerInventory.hpp>
 #include <basalt/server/runtime/player/PlayerMace.hpp>
 #include <basalt/server/runtime/player/PlayerMobBuckets.hpp>
@@ -113,6 +114,16 @@ void CombatHandler::handleInteract(const wire::protocol::play::InteractPacket& i
                                           describe(event);
                                           event.set("action", std::string{"interact"});
                                       })) {
+            return;
+        }
+    }
+    // parity: `Player.interactOn` passes while the held item is cooling down.
+    const std::int32_t usedSlot = interact.hand == wire::protocol::play::InteractPacket::kMainHand
+                                      ? PlayerInventory::kHotbarStart + session->inventory.heldSlot()
+                                      : PlayerInventory::kOffhandSlot;
+    if (const std::optional<storage::StoredItemStack> used = session->inventory.at(usedSlot); used.has_value()) {
+        const auto item = wire::common::Identifier::parse(used->id);
+        if (item.has_value() && player::onCooldownFor(*session, *item, world->gameTime())) {
             return;
         }
     }
@@ -221,7 +232,7 @@ void CombatHandler::handleInteract(const wire::protocol::play::InteractPacket& i
             return;
         }
     }
-    // parity: `Villager.mobInteract`, which a villager spawn egg skips.
+    // parity: `Mob.checkAndHandleImportantInteractions` takes a villager's own egg before it can trade.
     if (entity->type() == entity::villagers::type()) {
         const bool mainHand = interact.hand == wire::protocol::play::InteractPacket::kMainHand;
         const std::optional<storage::StoredItemStack>& held = session->inventory.heldItem();

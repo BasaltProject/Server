@@ -598,15 +598,16 @@ bool ServerWorldEnv::useChunkFill(ChunkFill fill, const ChunkFillTraits& traits)
         [fill = std::move(fill), biomeIds = std::move(biomeIds),
          compose](const std::int32_t chunkX, const std::int32_t chunkZ, server::world::Chunk& chunk) {
             constexpr std::size_t kBlocks = server::world::ChunkSection::kBlocks;
-            constexpr std::size_t kBiomes = server::world::ChunkSection::kBiomes;
+            constexpr std::size_t kBiomes = 4 * 4 * 4;
             std::vector<std::int32_t> blocks;
             std::vector<std::int32_t> biomes;
             if (compose) {
                 for (std::size_t index = 0; index < chunk.sectionCount(); ++index) {
                     const auto here = chunk.section(index).blockStateIds();
                     blocks.insert(blocks.end(), here.begin(), here.end());
-                    const auto cells = chunk.section(index).biomeIds();
-                    biomes.insert(biomes.end(), cells.begin(), cells.end());
+                    for (std::int32_t cell = 0; cell < static_cast<std::int32_t>(kBiomes); ++cell) {
+                        biomes.push_back(chunk.section(index).cellBiomeId(cell & 3, cell >> 4, (cell >> 2) & 3));
+                    }
                 }
                 // The plugin counts biomes by their place in the table, so the ids go back to that.
                 for (std::int32_t& biome : biomes) {
@@ -626,8 +627,12 @@ bool ServerWorldEnv::useChunkFill(ChunkFill fill, const ChunkFillTraits& traits)
                         std::span<const std::int32_t>{blocks}.subspan(index * kBlocks, kBlocks));
                 }
                 if (biomes.size() >= (index + 1) * kBiomes) {
-                    chunk.section(index).setBiomeIds(
-                        std::span<const std::int32_t>{biomes}.subspan(index * kBiomes, kBiomes));
+                    for (std::int32_t cell = 0; cell < static_cast<std::int32_t>(kBiomes); ++cell) {
+                        const std::int32_t biome = biomes[(index * kBiomes) + static_cast<std::size_t>(cell)];
+                        if (biome != chunk.section(index).cellBiomeId(cell & 3, cell >> 4, (cell >> 2) & 3)) {
+                            chunk.section(index).setCellBiomeId(cell & 3, cell >> 4, (cell >> 2) & 3, biome);
+                        }
+                    }
                 }
             }
             chunk.invalidateHeightmaps();

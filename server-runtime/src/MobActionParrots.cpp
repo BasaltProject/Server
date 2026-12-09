@@ -78,8 +78,7 @@ bool MobActionSystem::imitateNearbyMobs(world::LoadedWorld& world, double x, dou
         return false;
     }
     const std::string_view imitation = *entity::parrots::imitationOf(mob.type().path());
-    const std::string sound = imitation.empty() ? std::string{"minecraft:intentionally_empty"}
-                                                : "minecraft:entity.parrot.imitate." + std::string{imitation};
+    const std::string sound = "minecraft:entity.parrot.imitate." + std::string{imitation};
     const float pitch = entity::parrots::pitch(random);
     soundAt(watchersOf(world), sound, source, x, y, z, 0.7F, pitch, random.nextLong());
     return true;

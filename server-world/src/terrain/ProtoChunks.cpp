@@ -148,7 +148,9 @@ std::size_t ProtoChunks::retainWhere(const std::function<bool(std::int32_t, std:
 void ProtoChunks::clearDemands() {
     const std::lock_guard lock{mutex_};
     drainInbox();
-    std::erase_if(requests_, [this](const auto& entry) { return !busy_.contains(entry.first); });
+    // A waited request has a caller inside `generateNow`, which only returns once the chunk is made.
+    std::erase_if(requests_,
+                  [this](const auto& entry) { return !entry.second.waited && !busy_.contains(entry.first); });
     areas_.clear();
     wantsStale_ = true;
 }
@@ -600,7 +602,14 @@ void ProtoChunks::persistOutside(std::vector<Chunk> chunks) {
 void ProtoChunks::persistAll() {
     std::vector<Chunk> leaving;
     {
-        const std::lock_guard lock{mutex_};
+        std::unique_lock lock{mutex_};
+        // A decoration writes into its neighbours, so none may still run on a caller's thread when they leave.
+        while (!busy_.empty() ||
+               std::ranges::any_of(requests_, [](const auto& entry) { return entry.second.waited; })) {
+            lock.unlock();
+            std::this_thread::sleep_for(kWaitPoll);
+            lock.lock();
+        }
         for (auto at = entries_.begin(); at != entries_.end();) {
             Entry& entry = *at->second;
             if (busy_.contains(at->first) || (entry.stage != ChunkStage::Decorated && !entry.touched)) {

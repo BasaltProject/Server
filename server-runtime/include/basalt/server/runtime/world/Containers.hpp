@@ -41,7 +41,7 @@ inline constexpr std::int32_t kSlotLimit = 99;
 
 /// parity: `WorldlyContainer.getSlotsForFace`.
 [[nodiscard]] std::vector<std::int32_t> slotsForFace(std::string_view path, std::int32_t size,
-                                                     registry::BlockFace from);
+                                                     server::registry::BlockFace from);
 
 /// parity: `canPlaceItemThroughFace` over each container's `canPlaceItem`.
 [[nodiscard]] bool acceptsThroughFace(std::string_view path, std::int32_t slot, const wire::common::Identifier& item,
@@ -49,7 +49,7 @@ inline constexpr std::int32_t kSlotLimit = 99;
 
 /// parity: `canTakeItemThroughFace`.
 [[nodiscard]] bool givesThroughFace(std::string_view path, std::int32_t slot, const wire::common::Identifier& item,
-                                    registry::BlockFace from);
+                                    server::registry::BlockFace from);
 
 /// `from` is the side the comparator sits on, which only a shelf cares about.
 [[nodiscard]] std::optional<std::int32_t> analogSignal(WorldState& world, std::int32_t x, std::int32_t y,

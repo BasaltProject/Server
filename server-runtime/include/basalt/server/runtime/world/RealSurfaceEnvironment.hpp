@@ -28,6 +28,9 @@ public:
     noiseBiomeAt(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ,
                  server::world::densityfunction::SamplerContext* context = nullptr) const override;
 
+    [[nodiscard]] NoiseLookup noiseBiomesIn(const server::world::climate::QuartBox& box,
+                                            server::world::densityfunction::SamplerContext* context) const override;
+
 private:
     [[nodiscard]] const std::string& nameOf(std::string_view biome) const;
 

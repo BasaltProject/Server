@@ -3,6 +3,8 @@
 #include <basalt/wire/common/Identifier.hpp>
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string_view>
 
 namespace basalt::server::runtime::world {
@@ -30,6 +32,18 @@ struct Landing {
 /// parity: `LivingEntity.calculateFallDamage`.
 [[nodiscard]] std::int32_t damage(double fallDistance, const Landing& landing, double safeFallDistance,
                                   double fallDamageMultiplier = 1.0);
+
+struct Passage {
+    bool water = false;
+    bool lava = false;
+    /// parity: `fall_damage_resetting`.
+    bool resetting = false;
+};
+
+/// What a fall from `fromY` down to `toY` went through, for `Entity.onInsideBlock` and the fluid multiplier.
+[[nodiscard]] Passage
+crossed(const std::function<std::optional<std::int32_t>(std::int32_t x, std::int32_t y, std::int32_t z)>& blockAt,
+        double x, double z, double fromY, double toY);
 
 /// parity: `ShelfMushroomBlock.bounceOn`.
 [[nodiscard]] bool isSilentBouncer(const wire::common::Identifier& entityType);

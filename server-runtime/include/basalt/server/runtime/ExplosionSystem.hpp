@@ -3,6 +3,7 @@
 #include <basalt/server/runtime/world/Explosions.hpp>
 #include <basalt/wire/common/Identifier.hpp>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -44,6 +45,7 @@ public:
     ExplosionSystem(player::PlayerRegistry& players, world::RealLootTables& lootTables, Hooks hooks, Options options);
 
     [[nodiscard]] static std::int32_t particleId(std::string_view path);
+    static void sendImpulse(player::PlayerSession& player, const std::array<double, 3>& impulse);
 
     /// parity: `ServerExplosion`.
     void blowUp(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers, double x, double y,

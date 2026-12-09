@@ -90,7 +90,7 @@ TEST_CASE("the bounds a number declares are what the client is told") {
 
     const ArgumentParser parser = count->wire();
 
-    CHECK(parser.registryId() == argumentType::kBrigadierInteger);
+    CHECK(parser.registryId() == argumentType::kInteger);
     const auto* bounds = parser.as<ArgumentParser::Bounds<std::int32_t>>();
     REQUIRE(bounds != nullptr);
     CHECK(bounds->min == 1);
@@ -150,7 +150,7 @@ TEST_CASE("a time below what the command allows is refused") {
     CHECK(fixture.refuses(*atLeastOne, "0"));
 
     const ArgumentParser parser = atLeastOne->wire();
-    const auto* properties = parser.as<ArgumentParser::TimeProperties>();
+    const auto* properties = parser.as<ArgumentParser::Bounds<std::int32_t>>();
     REQUIRE(properties != nullptr);
     CHECK(properties->min == 1);
 }
@@ -214,8 +214,8 @@ TEST_CASE("a world argument tells the client to ask, since the client has no suc
 }
 
 TEST_CASE("the simple types name the parser the client should use") {
-    CHECK(command::wordArgument()->wire().registryId() == argumentType::kBrigadierString);
-    CHECK(command::boolArgument()->wire().registryId() == argumentType::kBrigadierBool);
+    CHECK(command::wordArgument()->wire().registryId() == argumentType::kWord);
+    CHECK(command::boolArgument()->wire().registryId() == argumentType::kBool);
     CHECK(command::angleArgument()->wire().registryId() == argumentType::kAngle);
     CHECK(command::rotationArgument()->wire().registryId() == argumentType::kRotation);
     CHECK(command::messageArgument()->wire().registryId() == argumentType::kMessage);
@@ -223,7 +223,5 @@ TEST_CASE("the simple types name the parser the client should use") {
     CHECK(command::gameModeArgument()->wire().registryId() == argumentType::kGamemode);
 
     const ArgumentParser parser = command::greedyStringArgument()->wire();
-    const auto* greedy = parser.as<ArgumentParser::StringProperties>();
-    REQUIRE(greedy != nullptr);
-    CHECK(greedy->kind == ArgumentParser::StringKind::GreedyPhrase);
+    CHECK(parser.registryId() == argumentType::kGreedyString);
 }

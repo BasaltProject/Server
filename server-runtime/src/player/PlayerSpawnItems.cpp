@@ -149,7 +149,14 @@ bool placeBoatFor(const BreakContext& context, PlayerSession& player, world::Loa
                   const std::int32_t heldSlot, const storage::StoredItemStack& held, const BlockHit& hit) {
     // parity: `getBoat` puts it at the hit itself, which is the face of the block clicked.
     const std::array<std::int32_t, 3> at = beyond(hit);
-    if (!spawnFromItem(context, player, world, item, heldSlot, held, at[0] + 0.5, static_cast<double>(at[1]),
+    // parity: `BoatItem.getBoat` reads the type from `entity_data`.
+    Identifier type = item;
+    if (const wire::nbt::NbtCompound* data = held.components.getCompound("minecraft:entity_data"); data != nullptr) {
+        if (const auto named = Identifier::parse(data->getString("id")); named.has_value()) {
+            type = *named;
+        }
+    }
+    if (!spawnFromItem(context, player, world, type, heldSlot, held, at[0] + 0.5, static_cast<double>(at[1]),
                        at[2] + 0.5, &hit)) {
         return false;
     }
@@ -243,7 +250,7 @@ bool hangFrameFor(const BreakContext& context, PlayerSession& player, world::Loa
     if (type.path() == "painting") {
         random::RandomSource random = random::RandomSource::legacy(context.nextSeed ? context.nextSeed() : 0);
         const std::optional<registry::vanillaRegistryData::Painting> art =
-            world::paintings::fitting(world.state(), at[0], at[1], at[2], facing, random);
+            world::paintings::fitting(world.state(), at[0], at[1], at[2], facing, random, &world.border());
         if (!art.has_value()) {
             return false;
         }

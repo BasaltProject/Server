@@ -11,7 +11,7 @@ namespace basalt::server::world {
 /// parity: `PalettedContainer`.
 class PalettedContainer {
 public:
-    explicit PalettedContainer(std::size_t size, std::int32_t initialValue = 0);
+    explicit PalettedContainer(std::size_t size, std::int32_t initialValue = 0, int minBits = 4);
 
     /// From here on other threads may read it, so every access takes the lock; before this only its owner touches it.
     void share() noexcept { shared_.store(true, std::memory_order_release); }
@@ -30,6 +30,8 @@ public:
     void copyMappedInto(std::span<std::uint8_t> dest, std::span<const std::int32_t> table, std::uint8_t fallback) const;
 
     void setAll(std::span<const std::int32_t> values);
+
+    void fill(std::int32_t value);
 
     /// The palette, the entry width and the words as held; a single value has no words.
     void exportPacked(std::vector<std::int32_t>& palette, int& bits, std::vector<std::uint64_t>& words) const;
@@ -63,6 +65,7 @@ private:
     std::size_t size_;
     mutable std::shared_mutex lock_;
     std::atomic<bool> shared_{false};
+    int minBits_;
     int bits_ = 0;
     std::vector<std::int32_t> palette_;
     std::size_t paletteSize_ = 0;

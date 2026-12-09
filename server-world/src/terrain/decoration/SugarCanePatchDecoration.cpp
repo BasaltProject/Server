@@ -106,7 +106,7 @@ const std::vector<PatchSpec>& specs() {
     return std::ranges::any_of(kHorizontalOffsets, [&](const std::pair<std::int32_t, std::int32_t>& offset) {
         const std::int32_t adjacent =
             region.get(DecorationPos{position.x + offset.first, position.y - 1, position.z + offset.second});
-        return registry::blockFluids::hasWaterFluid(adjacent) || pathOf(adjacent) == "frosted_ice";
+        return isSourceWaterFluid(adjacent) || pathOf(adjacent) == "frosted_ice";
     });
 }
 

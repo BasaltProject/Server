@@ -65,6 +65,8 @@ struct LoadedWorldOptions {
     std::vector<StructurePlacer> structurePlacers;
     server::world::terrain::StrongholdStructureGenerator* strongholdGenerator = nullptr;
     std::function<std::pair<std::int32_t, std::int32_t>()> spawnChunkFinder;
+    /// The generator's biome at a quart, for upscaling chunks converted from before 26.4.
+    std::function<std::int32_t(std::int32_t, std::int32_t, std::int32_t)> noiseBiome;
     server::world::terrain::ProtoChunks::Hooks pipeline;
     /// parity: `ChunkGenerator.spawnOriginalMobs`, run as a generated chunk goes full.
     std::function<void(server::world::Chunk&, std::int64_t gameTime, const std::string& difficulty)> spawnMobs;
@@ -375,6 +377,7 @@ private:
 
     [[nodiscard]] std::optional<server::world::Chunk> loadOrGenerateChunk(std::int32_t chunkX, std::int32_t chunkZ);
     void restoreBelowZero(server::world::Chunk& chunk);
+    void retrogenBiomes(server::world::Chunk& chunk);
 
     [[nodiscard]] std::pair<std::int32_t, std::int32_t> climateSpawnChunk();
 

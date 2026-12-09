@@ -17,14 +17,15 @@ constexpr auto kNames =
                                      "levitation",      "luck",           "unluck",         "slow_falling",
                                      "conduit_power",   "dolphins_grace", "bad_omen",       "hero_of_the_village",
                                      "darkness",        "trial_omen",     "raid_omen",      "wind_charged",
-                                     "weaving",         "oozing",         "infested",       "breath_of_the_nautilus"});
+                                     "weaving",         "oozing",         "infested",       "breath_of_the_nautilus",
+                                     "freezing"});
 
 /// parity: the colour each `MobEffects` entry is registered with, in the same order.
-constexpr std::array<std::int32_t, 40> kColors{
-    3402751,  9154528,  14270531, 4866583,  16762624, 16262179, 11101546, 16646020, 5578058, 13458603,
-    9520880,  16750848, 10017472, 16185078, 2039587,  12779366, 5797459,  4738376,  8889187, 7561558,
-    16284963, 2445989,  16262179, 9740385,  13565951, 5882118,  12624973, 15978425, 1950417, 8954814,
-    745784,   4521796,  2696993,  1484454,  14565464, 12438015, 7891290,  10092451, 9214860, 65518};
+constexpr std::array<std::int32_t, 41> kColors{
+    3402751,  9154528,  14270531, 4866583, 16762624, 16262179, 11101546, 16646020, 5578058, 13458603, 9520880,
+    16750848, 10017472, 16185078, 2039587, 12779366, 5797459,  4738376,  8889187,  7561558, 16284963, 2445989,
+    16262179, 9740385,  13565951, 5882118, 12624973, 15978425, 1950417,  8954814,  745784,  4521796,  2696993,
+    1484454,  14565464, 12438015, 7891290, 10092451, 9214860,  65518,    10415854};
 
 /// One instance per name, built once, so a caller may hold on to a reference.
 [[nodiscard]] const std::vector<wire::common::Identifier>& instances() {
@@ -113,6 +114,9 @@ std::optional<std::string_view> ownParticleOf(const wire::common::Identifier& ef
     }
     if (effect.path() == "raid_omen") {
         return "raid_omen";
+    }
+    if (effect.path() == "freezing") {
+        return "freezing";
     }
     return std::nullopt;
 }

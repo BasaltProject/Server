@@ -75,6 +75,13 @@ void UiStateSync::addEffect(const Identifier& effect, std::int32_t durationTicks
         return;
     }
     const world::ActiveEffect active{.effect = effect, .amplifier = amplifier, .remainingTicks = durationTicks};
+    // parity: `MobEffect.withSoundOnAdded`.
+    if (effect.path() == "freezing" && !session->effects.contains(effect)) {
+        for (const PlayerSession* watcher : owner_->playersInSameWorld()) {
+            player::playSoundFor(*watcher, "event.mob_effect.freezing", wire::protocol::play::SoundSource::Players,
+                                 session->x, session->y, session->z, 1.0F, 1.0F, 0);
+        }
+    }
     session->effects.insert_or_assign(effect, active);
     sendEffect(active);
 }

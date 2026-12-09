@@ -51,6 +51,7 @@ struct State {
     /// parity: `SulfurCube.pickupTimer`, the hundred ticks it will not swallow again after losing its body item.
     std::int32_t sulfurPickupTimer = 0;
     bool sulfurHadBody = false;
+    std::optional<std::array<std::int32_t, 3>> sulfurFrostedAt;
     bool turtleHasEgg = false;
     std::optional<std::array<std::int32_t, 3>> turtleHome;
     std::optional<std::array<std::int32_t, 3>> turtleTravel;

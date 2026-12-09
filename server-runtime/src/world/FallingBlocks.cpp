@@ -84,7 +84,8 @@ const wire::common::Identifier& entityType() {
 bool falls(std::int32_t stateId) {
     // parity: `SpeleothemBlock implements Fallable`.
     const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);
-    if (block != nullptr && (block->path() == "pointed_dripstone" || block->path() == "sulfur_spike")) {
+    if (block != nullptr &&
+        (block->path() == "pointed_dripstone" || block->path() == "sulfur_spike" || block->path() == "icicle")) {
         return false;
     }
     return registry::blockConnections::isFalling(stateId);

@@ -241,7 +241,9 @@ void travelInWater(world::WorldState& world, ServerEntity& entity, double forwar
     // parity: `getFluidFallingAdjustedMovement`, a sixteenth of the gravity while sinking.
     entity.velocityY = (entity.velocityY * kVerticalWaterDrag) - (kGravity / kSinkShare);
     // parity: `LivingEntity.travelInWater` hops against a bank there is room on top of.
-    if (entity.horizontallyBlocked) {
+    const bool trying = std::exchange(entity.fluidJumping, false) || !entity.passengerIds.empty() ||
+                        (entity.targetId.has_value() && entity.type().path() == "drowned");
+    if (entity.horizontallyBlocked && trying) {
         const double rise = entity.velocityY + 0.6 - entity.y + before;
         const Aabb above = Aabb::of(entity.x + entity.velocityX, entity.y + rise, entity.z + entity.velocityZ,
                                     entity.width(), entity.height());

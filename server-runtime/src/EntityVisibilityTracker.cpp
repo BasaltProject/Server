@@ -232,6 +232,25 @@ void EntityVisibilityTracker::syncSummonedEntities() {
             continue;
         }
         if (trackedEntities_.insert(entity->entityId()).second) {
+            lastSentMotion_.insert_or_assign(
+                entity->entityId(), std::array<double, 3>{entity->velocityX, entity->velocityY, entity->velocityZ});
+            owner_->sendPlayPacket(SpawnEntityPacket::kId, [&](wire::io::ByteBuffer& buffer) {
+                SpawnEntityPacket{.entityId = entity->entityId(),
+                                  .uuid = entity->uuid(),
+                                  .entityType = entity->protocolType(),
+                                  .x = entity->x,
+                                  .y = entity->y,
+                                  .z = entity->z,
+                                  .velocityX = entity->velocityX,
+                                  .velocityY = entity->velocityY,
+                                  .velocityZ = entity->velocityZ,
+                                  .pitch = entity->pitch,
+                                  .yaw = entity->yaw,
+                                  .headYaw = entity->yaw,
+                                  // A falling block is drawn from this: without it every one is stone.
+                                  .objectData = entity->objectData}
+                    .write(buffer);
+            });
             if (entity::taming::isTamable(entity->type()) && entity::taming::flagsOf(*entity) != 0) {
                 owner_->sendPlayPacket(SetEntityDataPacket::kId, [&](wire::io::ByteBuffer& buffer) {
                     SetEntityDataPacket{
@@ -252,25 +271,6 @@ void EntityVisibilityTracker::syncSummonedEntities() {
                         .write(buffer);
                 });
             }
-            lastSentMotion_.insert_or_assign(
-                entity->entityId(), std::array<double, 3>{entity->velocityX, entity->velocityY, entity->velocityZ});
-            owner_->sendPlayPacket(SpawnEntityPacket::kId, [&](wire::io::ByteBuffer& buffer) {
-                SpawnEntityPacket{.entityId = entity->entityId(),
-                                  .uuid = entity->uuid(),
-                                  .entityType = entity->protocolType(),
-                                  .x = entity->x,
-                                  .y = entity->y,
-                                  .z = entity->z,
-                                  .velocityX = entity->velocityX,
-                                  .velocityY = entity->velocityY,
-                                  .velocityZ = entity->velocityZ,
-                                  .pitch = entity->pitch,
-                                  .yaw = entity->yaw,
-                                  .headYaw = entity->yaw,
-                                  // A falling block is drawn from this: without it every one is stone.
-                                  .objectData = entity->objectData}
-                    .write(buffer);
-            });
             const entity::RuntimeEntityMetadata live = entity::runtimeEntityMetadata(*entity);
             lastRuntimeEntityMetadata_.insert_or_assign(entity->entityId(), live);
             sentSourceVersion_.insert_or_assign(entity->entityId(), entity->sourceNbtVersion);

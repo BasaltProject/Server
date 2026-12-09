@@ -98,7 +98,9 @@ std::optional<std::array<std::int32_t, 2>> LoadedWorldRef::locateStructure(std::
     for (const world::StructureLocator& locator : world_->structureLocators()) {
         if (locator.id == *wanted) {
             const auto found = locator.locate(seed, x >> 4, z >> 4, cells, {});
-            return found.has_value() ? std::optional{std::array{found->first * 16, found->second * 16}} : std::nullopt;
+            return found.has_value() ? std::optional{std::array{found->first * 16 + locator.locateOffsetX,
+                                                                found->second * 16 + locator.locateOffsetZ}}
+                                     : std::nullopt;
         }
     }
     if (server::world::terrain::VillageStructureGenerator* generator = world_->structureSetGenerator(*wanted);
@@ -226,7 +228,7 @@ bool LoadedWorldRef::readBiomes(std::int32_t chunkX, std::int32_t chunkZ, std::s
     for (std::int32_t qy = 0; qy < cells; ++qy) {
         for (std::int32_t qz = 0; qz < 4; ++qz) {
             for (std::int32_t qx = 0; qx < 4; ++qx) {
-                out[static_cast<std::size_t>((qy * 4 + qz) * 4 + qx)] = biomeIndexOf(chunk->biomeId(qx, qy, qz));
+                out[static_cast<std::size_t>((qy * 4 + qz) * 4 + qx)] = biomeIndexOf(chunk->cellBiomeId(qx, qy, qz));
             }
         }
     }
@@ -243,8 +245,10 @@ bool LoadedWorldRef::writeBiomes(std::int32_t chunkX, std::int32_t chunkZ, std::
         for (std::int32_t qz = 0; qz < 4; ++qz) {
             for (std::int32_t qx = 0; qx < 4; ++qx) {
                 const std::int32_t id = ids[static_cast<std::size_t>((qy * 4 + qz) * 4 + qx)];
-                if (const std::optional<std::int32_t> biome = biomeIdAt(id); biome.has_value()) {
-                    chunk->setBiomeId(qx, qy, qz, *biome);
+                // A cell handed back unchanged keeps its per-block biomes.
+                if (const std::optional<std::int32_t> biome = biomeIdAt(id);
+                    biome.has_value() && *biome != chunk->cellBiomeId(qx, qy, qz)) {
+                    chunk->setCellBiomeId(qx, qy, qz, *biome);
                 }
             }
         }
@@ -376,11 +380,10 @@ void LoadedWorldRef::resendChunks(std::span<const std::int32_t> chunks) {
 
 std::optional<std::string> LoadedWorldRef::biomeAt(std::int32_t x, std::int32_t y, std::int32_t z) const {
     const server::world::Chunk* chunk = world_->state().chunkIfLoaded(x >> 4, z >> 4);
-    const std::int32_t quartY = (y - chunkHeight().minY()) >> 2;
-    if (chunk == nullptr || quartY < 0 || quartY >= chunkHeight().height() / 4) {
+    if (chunk == nullptr || y < chunkHeight().minY() || y > chunkHeight().maxY()) {
         return std::nullopt;
     }
-    const std::int32_t id = chunk->biomeId((x & 15) >> 2, quartY, (z & 15) >> 2);
+    const std::int32_t id = chunk->biomeAt(x & 15, y, z & 15);
     for (const auto& [biomeId, name] : reg::biomeIdsTable()) {
         if (biomeId == id) {
             return "minecraft:" + std::string{name};

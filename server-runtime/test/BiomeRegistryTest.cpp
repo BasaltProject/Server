@@ -79,9 +79,9 @@ TEST_CASE("one biome serializes to the exact nbt a vanilla server sends") {
     CHECK(plains.find("temperature_modifier") == nullptr);
 
     const nbt::NbtCompound theEnd = vanillaBiomes::toNbt(find("the_end"));
-    CHECK(theEnd.find("attributes") == nullptr);
     CHECK(nbt::snbt::stringify(nbt::NbtTag::ofCompound(theEnd)) ==
-          R"({has_precipitation:0b,temperature:0.5f,downfall:0.5f,effects:{water_color:"#3f76e4"}})");
+          R"({has_precipitation:0b,temperature:0.5f,downfall:0.5f,attributes:{"minecraft:visual/fog_color":)"
+          R"("#181318","minecraft:visual/sky_color":"#000000"},effects:{water_color:"#3f76e4"}})");
 }
 
 TEST_CASE("the values inside an attribute, not just its shape") {
@@ -181,14 +181,14 @@ TEST_CASE("the nether biomes carry their sounds, music and particles in that ord
         CHECK(entry.temperature == 0.5F);
         CHECK(entry.downfall == 0.5F);
         CHECK_FALSE(entry.hasPrecipitation);
-        CHECK(entry.attributes.empty());
+        CHECK(entry.attributes.size() == 2);
     }
 }
 
 TEST_CASE("the configuration packets go out in the order a client resolves ids in") {
     const std::vector<basalt::wire::protocol::configuration::RegistryDataPacket> packets =
         vanillaConfigurationRegistries::packets();
-    REQUIRE(packets.size() == 25);
+    REQUIRE(packets.size() == 31);
 
     std::vector<std::string> order;
     std::int32_t entries = 0;
@@ -210,12 +210,22 @@ TEST_CASE("the configuration packets go out in the order a client resolves ids i
                     "minecraft:cow_variant,minecraft:chicken_sound_variant,minecraft:chicken_variant,"
                     "minecraft:zombie_nautilus_variant,minecraft:painting_variant,minecraft:trim_material,"
                     "minecraft:damage_type,minecraft:jukebox_song,minecraft:instrument,"
-                    "minecraft:decorated_pot_pattern,minecraft:block_transformer,"
+                    "minecraft:decorated_pot_pattern,minecraft:block_transformer,minecraft:trim_pattern,"
+                    "minecraft:sulfur_cube_archetype,minecraft:test_environment,minecraft:test_instance,"
+                    "minecraft:block_sound_set,minecraft:dispense_behavior,"
                     "minecraft:worldgen/block_state_provider");
-    CHECK(entries == 350);
+    CHECK(entries == 551);
 
-    const std::set<std::string> known{"minecraft:chat_type", "minecraft:decorated_pot_pattern",
-                                      "minecraft:block_transformer", "minecraft:worldgen/block_state_provider"};
+    const std::set<std::string> known{"minecraft:chat_type",
+                                      "minecraft:decorated_pot_pattern",
+                                      "minecraft:block_transformer",
+                                      "minecraft:trim_pattern",
+                                      "minecraft:sulfur_cube_archetype",
+                                      "minecraft:test_environment",
+                                      "minecraft:test_instance",
+                                      "minecraft:block_sound_set",
+                                      "minecraft:dispense_behavior",
+                                      "minecraft:worldgen/block_state_provider"};
     for (const auto& packet : packets) {
         CAPTURE(packet.registryId);
         CHECK_FALSE(packet.entries.empty());

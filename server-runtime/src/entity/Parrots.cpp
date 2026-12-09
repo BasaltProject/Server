@@ -25,8 +25,8 @@ constexpr std::array kImitations{
     std::pair{"ender_dragon"sv, "ender_dragon"sv},
     std::pair{"endermite"sv, "endermite"sv},
     std::pair{"evoker"sv, "evoker"sv},
+    std::pair{"frostbite"sv, "frostbite"sv},
     std::pair{"ghast"sv, "ghast"sv},
-    std::pair{"happy_ghast"sv, ""sv},
     std::pair{"guardian"sv, "guardian"sv},
     std::pair{"hoglin"sv, "hoglin"sv},
     std::pair{"husk"sv, "husk"sv},
@@ -71,8 +71,7 @@ std::string ambientSound(bool peaceful, random::RandomSource& random) {
     }
     const std::string_view imitated =
         kImitations[static_cast<std::size_t>(random.nextInt(static_cast<std::int32_t>(kImitations.size())))].second;
-    return imitated.empty() ? std::string{"minecraft:intentionally_empty"}
-                            : "minecraft:entity.parrot.imitate." + std::string{imitated};
+    return "minecraft:entity.parrot.imitate." + std::string{imitated};
 }
 
 float pitch(random::RandomSource& random) { return ((random.nextFloat() - random.nextFloat()) * 0.2F) + 1.0F; }

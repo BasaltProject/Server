@@ -489,15 +489,15 @@ void FishingSystem::bob(world::LoadedWorld& world, const std::vector<PlayerSessi
         const float first = synced.nextFloat();
         hook.velocityY += -0.1 * static_cast<double>(first) * static_cast<double>(synced.nextFloat());
     }
-    const std::int32_t water = registry::blocks::named("water")->stateId;
     const server::world::Chunk* column = world.state().chunkIfLoaded(bx >> 4, bz >> 4);
     hooks::Surroundings around;
     around.rainingAbove = world.weather().raining && column != nullptr &&
                           column->heightAt(bx & 15, bz & 15, server::world::HeightmapType::MotionBlocking) <= by + 1;
     around.skyAbove = world::naturalSpawner::canSeeSky(world, bx, by + 1, bz);
-    around.isWater = [&world, water](std::int32_t x, std::int32_t y, std::int32_t z) {
+    around.isWater = [&world](std::int32_t x, std::int32_t y, std::int32_t z) {
+        // parity: `FishingHook.catchingFish` splashes over source water, waterlogged blocks included.
         const std::int32_t state = world.state().blockState(x, y, z).value_or(0);
-        return state >= water && state < water + 16;
+        return world::fluidFlow::kindOf(state) == world::FluidKind::Water && world::isSourceFluid(state);
     };
     around.particles = [&watchers](std::string_view name, double x, double y, double z, std::int32_t count, double dx,
                                    double dy, double dz, double speed) {

@@ -25,6 +25,9 @@ basalt_module(server-world
         src/densityfunction/RandomState.cpp
         src/densityfunction/SamplerContext.cpp
         src/densityfunction/Structural.cpp
+        src/densityfunction/Upscale.cpp
+        src/terrain/BiomeUpscaler.cpp
+        src/terrain/ChunkTerrainBuilder.cpp
         src/noise/Interval.cpp
         src/noise/Noise.cpp
         src/terrain/NoiseChunk.cpp
@@ -88,6 +91,7 @@ basalt_module(server-world
     src/terrain/decoration/ForestRockDecoration.cpp
     src/terrain/decoration/GrassScatterPatches.cpp
     src/terrain/decoration/GlowLichenDecoration.cpp
+        src/terrain/decoration/IceCaveDecoration.cpp
     src/terrain/decoration/GrassPatchDecoration.cpp
     src/terrain/decoration/GroundPlantPatchDecoration.cpp
     src/terrain/decoration/GroundVegetation.cpp

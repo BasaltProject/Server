@@ -76,6 +76,7 @@ void PostEffectCommand::build(const CommandNodeBuilder& root) const {
     root.literal("add", [](const CommandNodeBuilder& add) {
         add.argument("targets", playersArgument(false), [](const CommandNodeBuilder& targets) {
             targets.argument("posteffect", resourceLocationArgument(), [](const CommandNodeBuilder& effect) {
+                effect.suggestsFromClient(std::string{suggestionProviders::kPostEffects});
                 effect.executes([](const CommandContext& context) {
                     const std::optional<std::string> added = effectOf(context);
                     return change(context, "add", added, [&added](player::PlayerSession& player) {
@@ -130,6 +131,7 @@ void PostEffectCommand::build(const CommandNodeBuilder& root) const {
     root.literal("remove", [](const CommandNodeBuilder& remove) {
         remove.argument("targets", playersArgument(false), [](const CommandNodeBuilder& targets) {
             targets.argument("posteffect", resourceLocationArgument(), [](const CommandNodeBuilder& effect) {
+                effect.suggestsFromClient(std::string{suggestionProviders::kPostEffects});
                 effect.executes([](const CommandContext& context) {
                     const std::optional<std::string> removed = effectOf(context);
                     return change(context, "remove", removed, [&removed](player::PlayerSession& player) {

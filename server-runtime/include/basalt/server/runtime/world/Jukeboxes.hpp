@@ -45,6 +45,20 @@ eject(WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z,
 [[nodiscard]] bool tick(WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, std::int64_t lengthTicks,
                         std::optional<std::int64_t> gameTime = std::nullopt);
 
+/// parity: `JukeboxBlockEntity.isInPlaylistMode`, a single chest standing on the jukebox.
+[[nodiscard]] bool inPlaylistMode(WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
+/// parity: `JukeboxBlock.neighborChanged`; the change when `playlist_mode` was stale.
+[[nodiscard]] std::optional<BlockChange> refreshPlaylistMode(WorldState& world, std::int32_t x, std::int32_t y,
+                                                             std::int32_t z);
+
+/// parity: `JukeboxBlockEntity.tryToAdvancePlaylist`, swapping the next disc above with the one inside.
+[[nodiscard]] std::optional<BlockChange> advancePlaylist(WorldState& world, std::int32_t x, std::int32_t y,
+                                                         std::int32_t z, bool replayOtherwise);
+
+/// The slot of the chest the disc came from, -1 for none.
+[[nodiscard]] std::int32_t playlistPosition(const wire::nbt::NbtCompound& data);
+
 /// parity: `JukeboxSong.comparatorOutput` is looked up from the disc.
 [[nodiscard]] std::int32_t comparatorOutputAt(const WorldState& world, const wire::nbt::NbtCompound& data);
 

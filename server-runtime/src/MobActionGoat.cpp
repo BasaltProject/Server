@@ -127,6 +127,7 @@ void MobActionSystem::tickGoat(world::LoadedWorld& world, entity::ai::MobContext
     // parity: the core: `Swim(0.8)`, `AnimalPanic(2.0)` and the three countdowns.
     if (entity::ai::inWater(context.world, goat) && context.random.nextFloat() < 0.8F) {
         goat.velocityY += 0.04;
+        goat.fluidJumping = true;
     }
     const bool panicking = kit::panic(context, state.motion, state.panicTicks, 2.0F);
     entity::ai::longJump::countDown(state.jump);

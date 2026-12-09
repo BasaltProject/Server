@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <img alt="Java Edition" src="https://img.shields.io/badge/Java_Edition-26.3-62B47A?logo=minecraft&logoColor=white">
-  <img alt="Bedrock Edition" src="https://img.shields.io/badge/Bedrock_Edition-26.60-62B47A?logo=minecraft&logoColor=white">
+  <img alt="Java Edition" src="https://img.shields.io/badge/Java_Edition-26.4-62B47A?logo=minecraft&logoColor=white">
+  <img alt="Bedrock Edition" src="https://img.shields.io/badge/Bedrock_Edition-26.70-62B47A?logo=minecraft&logoColor=white">
   <img alt="C++" src="https://img.shields.io/badge/language-C%2B%2B-00599C?logo=cplusplus&logoColor=white">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS_%7C_Linux_%7C_Windows_%7C_Android_%7C_FreeBSD-00599C">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-green">
@@ -31,8 +31,8 @@ world, with the same drops, damage, redstone and mobs.
 
 | Edition | Version | Connection |
 |---|---|---|
-| Java Edition | 26.3 | Native |
-| Bedrock Edition | 26.60 | Native (NetherNet and RakNet) |
+| Java Edition | 26.4 | Native |
+| Bedrock Edition | 26.70 | Native (NetherNet and RakNet) |
 
 - **Cross-play out of the box.** Java and Bedrock clients join the same server and play together.
 - **Native and light.** One binary and a `config/` folder. No JVM to install, no garbage collector pausing the tick.

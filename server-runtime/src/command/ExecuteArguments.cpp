@@ -40,19 +40,21 @@ private:
     std::string message_;
 };
 
-class IdArgument final : public ArgumentType {
+class LootTableIdArgument final : public ArgumentType {
 public:
-    explicit IdArgument(std::int32_t parser) : parser_(parser) {}
+    explicit LootTableIdArgument(std::int32_t contextKeySet) : contextKeySet_(contextKeySet) {}
 
     [[nodiscard]] Parsed<ArgumentValue> parse(StringReader& reader, const CommandSource& source,
                                               const CommandEnvironment& environment) const override {
         return resourceLocationArgument()->parse(reader, source, environment);
     }
 
-    [[nodiscard]] ArgumentParser wire() const override { return ArgumentParser{parser_}; }
+    [[nodiscard]] ArgumentParser wire() const override {
+        return ArgumentParser{parserId::kLootTable, ArgumentParser::ContextProperties{contextKeySet_}};
+    }
 
 private:
-    std::int32_t parser_;
+    std::int32_t contextKeySet_;
 };
 
 class EntityAnchorArgumentType final : public ArgumentType {
@@ -177,19 +179,8 @@ std::shared_ptr<const ArgumentType> itemSlotsArgument() {
     return type;
 }
 
-std::shared_ptr<const ArgumentType> lootPredicateArgument() {
-    static const auto type = std::make_shared<const IdArgument>(parserId::kLootPredicate);
-    return type;
-}
-
-std::shared_ptr<const ArgumentType> lootTableArgument() {
-    static const auto type = std::make_shared<const IdArgument>(parserId::kLootTable);
-    return type;
-}
-
-std::shared_ptr<const ArgumentType> lootModifierArgument() {
-    static const auto type = std::make_shared<const IdArgument>(parserId::kLootModifier);
-    return type;
+std::shared_ptr<const ArgumentType> lootTableArgument(const std::int32_t contextKeySet) {
+    return std::make_shared<const LootTableIdArgument>(contextKeySet);
 }
 
 std::shared_ptr<const ArgumentType> floatRangeArgument() {

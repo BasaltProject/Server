@@ -201,7 +201,7 @@ std::vector<Entry> RuntimeEntityMetadata::changesFrom(const RuntimeEntityMetadat
     plain(turtleLaying, &RuntimeEntityMetadata::turtleLaying, 19);
     if (sulfurMaxFuse.has_value() && (previous == nullptr || previous->sulfurMaxFuse != sulfurMaxFuse) &&
         (previous != nullptr || *sulfurMaxFuse != -1)) {
-        entries.push_back(Entry{.index = 20, .value = SetEntityDataPacket::IntValue{.value = *sulfurMaxFuse}});
+        entries.push_back(Entry{.index = 19, .value = SetEntityDataPacket::IntValue{.value = *sulfurMaxFuse}});
     }
     plain(witchUsing, &RuntimeEntityMetadata::witchUsing, 17);
     if (boostTotal.has_value() && (previous == nullptr || previous->boostTotal != boostTotal) &&

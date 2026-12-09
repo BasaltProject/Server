@@ -43,6 +43,27 @@ struct Targets {
     [[nodiscard]] std::size_t size() const { return players.size() + mobs.size(); }
 };
 
+/// parity: `CommandResponseTracker`.
+struct Tracker {
+    std::int32_t elements = 0;
+    std::int32_t changed = 0;
+    std::int32_t total = 0;
+    std::string element;
+    std::string changedElement;
+
+    void track(std::string_view name, std::int32_t value) {
+        total += value;
+        if (++elements == 1) {
+            element = name;
+        }
+        if (value != 0 && ++changed == 1) {
+            changedElement = name;
+        }
+    }
+};
+
+[[nodiscard]] Component number(std::int32_t value) { return Component::text(std::to_string(value)); }
+
 /// parity: `LivingEntity.addEffect` and `removeEffect` raise `EntityPotionEffectEvent` for a command as well.
 [[nodiscard]] bool mobEffectAllowed(const CommandContext& context, const entity::ServerEntity& mob,
                                     const std::string& world, const world::ActiveEffect& effect,
@@ -82,13 +103,11 @@ struct Targets {
         }
     }
     if (targets.size() == 0) {
-        return std::unexpected{CommandSyntaxError{.component = Component::translatable("commands.effect.give.failed")}};
+        return std::unexpected{CommandSyntaxError{
+            .component = Component::translatable("commands.effect.give.failed.multiple",
+                                                 {number(1), number(static_cast<std::int32_t>(matched->size()))})}};
     }
     return targets;
-}
-
-[[nodiscard]] Component whoOf(const Targets& targets) {
-    return targets.size() == 1 ? Component::text(targets.firstName) : Component::text(std::to_string(targets.size()));
 }
 
 [[nodiscard]] Parsed<std::int32_t> give(const CommandContext& context, std::int32_t durationTicks,
@@ -103,13 +122,16 @@ struct Targets {
     if (!targets.has_value()) {
         return std::unexpected{targets.error()};
     }
+    Tracker tracker;
     for (std::size_t at = 0; at < targets->mobs.size(); ++at) {
         entity::ServerEntity* mob = targets->mobs[at];
         const world::ActiveEffect asked{.effect = *effect, .amplifier = amplifier, .remainingTicks = durationTicks};
         if (!mobEffectAllowed(context, *mob, targets->mobWorlds[at], asked,
                               mob->effects.contains(*effect) ? "changed" : "added")) {
+            tracker.track(mob->type().path(), 0);
             continue;
         }
+        std::int32_t applied = 1;
         const entity::mobStatusEffects::Instant instant = entity::mobStatusEffects::instantOf(*mob, *effect, amplifier);
         if (instant.heal > 0.0F) {
             mob->health = std::min(mob->attributeWithModifiers("minecraft:max_health"),
@@ -118,12 +140,15 @@ struct Targets {
             static_cast<void>(
                 entity::entityCombat::hurt(*mob, instant.damage, std::nullopt, std::nullopt, {}, "magic"));
         } else {
-            static_cast<void>(entity::mobStatusEffects::add(*mob, world::ActiveEffect{.effect = *effect,
-                                                                                      .amplifier = amplifier,
-                                                                                      .remainingTicks = durationTicks,
-                                                                                      .visible = visible,
-                                                                                      .showIcon = visible}));
+            applied = entity::mobStatusEffects::add(*mob, world::ActiveEffect{.effect = *effect,
+                                                                              .amplifier = amplifier,
+                                                                              .remainingTicks = durationTicks,
+                                                                              .visible = visible,
+                                                                              .showIcon = visible})
+                          ? 1
+                          : 0;
         }
+        tracker.track(mob->type().path(), applied);
     }
     for (player::PlayerSession* session : targets->players) {
         // parity: the two instantaneous effects act once and are never carried.
@@ -131,6 +156,7 @@ struct Targets {
             if (session->connection().heal) {
                 session->connection().heal(kInstantAmount * static_cast<float>(1 << amplifier), "magic");
             }
+            tracker.track(session->name(), 1);
             continue;
         }
         if (*effect == world::mobEffects::instantDamage()) {
@@ -138,10 +164,12 @@ struct Targets {
                 session->connection().hurt(kInstantAmount * static_cast<float>(1 << amplifier), "magic",
                                            world::damageTypes::kMagic, std::nullopt);
             }
+            tracker.track(session->name(), 1);
             continue;
         }
         if (session->connection().effectAllowed &&
             !session->connection().effectAllowed(*effect, durationTicks, amplifier)) {
+            tracker.track(session->name(), 0);
             continue;
         }
         const world::ActiveEffect active{.effect = *effect,
@@ -153,27 +181,40 @@ struct Targets {
         if (session->connection().sendEffect) {
             session->connection().sendEffect(active);
         }
+        tracker.track(session->name(), 1);
     }
-    context.success(Component::translatable("commands.effect.give.success.single",
-                                            {Component::text(effect->path()), whoOf(*targets)}),
+    if (tracker.total == 0) {
+        return std::unexpected{CommandSyntaxError{
+            .component = tracker.elements == 1 ? Component::translatable("commands.effect.give.failed.single",
+                                                                         {number(1), Component::text(tracker.element)})
+                                               : Component::translatable("commands.effect.give.failed.multiple",
+                                                                         {number(1), number(tracker.elements)})}};
+    }
+    context.success(tracker.changed == 1
+                        ? Component::translatable("commands.effect.give.success.single",
+                                                  {number(tracker.total), Component::text(tracker.changedElement)})
+                        : Component::translatable("commands.effect.give.success.multiple",
+                                                  {number(tracker.total), number(tracker.changed)}),
                     true);
-    return static_cast<std::int32_t>(targets->size());
+    return tracker.total;
 }
 
 [[nodiscard]] Parsed<std::int32_t> clear(const CommandContext& context, const Targets& targets,
                                          const Identifier* effect) {
-    std::int32_t cleared = 0;
+    Tracker tracker;
     for (std::size_t at = 0; at < targets.mobs.size(); ++at) {
         entity::ServerEntity* mob = targets.mobs[at];
+        std::int32_t cleared = 0;
         if (effect == nullptr) {
-            cleared += static_cast<std::int32_t>(mob->effects.size());
+            cleared = mob->effects.empty() ? 0 : 1;
             entity::mobStatusEffects::clear(*mob);
         } else if (mob->effects.contains(*effect) &&
                    mobEffectAllowed(context, *mob, targets.mobWorlds[at], world::ActiveEffect{.effect = *effect},
                                     "removed") &&
                    entity::mobStatusEffects::remove(*mob, *effect)) {
-            cleared++;
+            cleared = 1;
         }
+        tracker.track(mob->type().path(), cleared);
     }
     for (player::PlayerSession* session : targets.players) {
         std::vector<Identifier> removed;
@@ -189,11 +230,37 @@ struct Targets {
             if (session->connection().sendEffectRemoved) {
                 session->connection().sendEffectRemoved(id);
             }
-            cleared++;
         }
+        tracker.track(session->name(), removed.empty() ? 0 : 1);
     }
-    context.success(Component::translatable("commands.effect.clear.everything.success.single", {whoOf(targets)}), true);
-    return cleared;
+    if (effect == nullptr) {
+        if (tracker.changed == 0) {
+            return std::unexpected{
+                CommandSyntaxError{.component = Component::translatable("commands.effect.clear.everything.failed")}};
+        }
+        context.success(tracker.changed == 1
+                            ? Component::translatable("commands.effect.clear.everything.success.single",
+                                                      {Component::text(tracker.changedElement)})
+                            : Component::translatable("commands.effect.clear.everything.success.multiple",
+                                                      {number(tracker.changed)}),
+                        true);
+        return tracker.total;
+    }
+    if (tracker.total == 0) {
+        return std::unexpected{CommandSyntaxError{
+            .component = tracker.elements == 1
+                             ? Component::translatable("commands.effect.clear.specific.failed.single",
+                                                       {Component::text(tracker.element)})
+                             : Component::translatable("commands.effect.clear.specific.failed.multiple",
+                                                       {number(tracker.elements)})}};
+    }
+    context.success(tracker.changed == 1
+                        ? Component::translatable("commands.effect.clear.specific.success.single",
+                                                  {number(tracker.total), Component::text(tracker.changedElement)})
+                        : Component::translatable("commands.effect.clear.specific.success.multiple",
+                                                  {number(tracker.total), number(tracker.changed)}),
+                    true);
+    return tracker.total;
 }
 
 } // namespace
@@ -216,15 +283,16 @@ void EffectCommand::build(const CommandNodeBuilder& root) const {
                 return targets.has_value() ? clear(context, *targets, nullptr)
                                            : Parsed<std::int32_t>{std::unexpected{targets.error()}};
             });
-            targets.argument("effect", resourceArgument("minecraft:mob_effect"), [](const CommandNodeBuilder& effect) {
-                effect.executes([](const CommandContext& context) -> Parsed<std::int32_t> {
-                    const auto targets = targetsOf(context);
-                    if (!targets.has_value()) {
-                        return std::unexpected{targets.error()};
-                    }
-                    return clear(context, *targets, context.get<Identifier>("effect"));
-                });
-            });
+            targets.argument("effect", resourceOrTagArgument("minecraft:mob_effect"),
+                             [](const CommandNodeBuilder& effect) {
+                                 effect.executes([](const CommandContext& context) -> Parsed<std::int32_t> {
+                                     const auto targets = targetsOf(context);
+                                     if (!targets.has_value()) {
+                                         return std::unexpected{targets.error()};
+                                     }
+                                     return clear(context, *targets, context.get<Identifier>("effect"));
+                                 });
+                             });
         });
     });
 
@@ -248,7 +316,7 @@ void EffectCommand::build(const CommandNodeBuilder& root) const {
 
     root.literal("give", [lengths](const CommandNodeBuilder& form) {
         form.argument("targets", entitiesArgument(), [lengths](const CommandNodeBuilder& targets) {
-            targets.argument("effect", resourceArgument("minecraft:mob_effect"),
+            targets.argument("effect", resourceOrTagArgument("minecraft:mob_effect"),
                              [lengths](const CommandNodeBuilder& effect) {
                                  effect.executes([](const CommandContext& context) {
                                      return give(context, kDefaultSeconds * kTicksPerSecond, 0, true);
@@ -256,7 +324,7 @@ void EffectCommand::build(const CommandNodeBuilder& root) const {
                                  effect.literal("infinite", [lengths](const CommandNodeBuilder& infinite) {
                                      lengths(infinite, [](const CommandContext&) { return kInfinite; });
                                  });
-                                 effect.argument("seconds", integerArgument(0, kMaxSeconds),
+                                 effect.argument("seconds", integerArgument(1, kMaxSeconds),
                                                  [lengths](const CommandNodeBuilder& seconds) {
                                                      lengths(seconds, [](const CommandContext& context) {
                                                          const auto* value = context.get<std::int32_t>("seconds");

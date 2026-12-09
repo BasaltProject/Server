@@ -16,6 +16,7 @@ namespace mobConversions {
 struct Around {
     bool eyeInWater = false;
     bool inPowderSnow = false;
+    bool wearsFreezeImmune = false;
     /// parity: `EnvironmentAttributes.PIGLINS_ZOMBIFY`, off only in the Nether.
     bool piglinsZombify = false;
     std::int32_t cureProgress = 1;
@@ -39,6 +40,9 @@ struct Conversion {
 [[nodiscard]] std::optional<std::uint8_t> shakingIndexOf(std::string_view typePath);
 
 [[nodiscard]] bool isShaking(const ServerEntity& mob);
+
+/// The index of the frostbite conversion flag, for the zombies that freeze.
+[[nodiscard]] std::optional<std::uint8_t> freezeShakingIndexOf(std::string_view typePath);
 
 inline constexpr std::int32_t kTadpoleTicks = 24000;
 

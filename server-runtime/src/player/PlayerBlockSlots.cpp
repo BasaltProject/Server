@@ -231,7 +231,9 @@ bool useJukeboxFor(const BreakContext& context, PlayerSession& player, world::Lo
         if (context.blocks != nullptr) {
             context.blocks->sendEffects(playersIn(context, world.name()), x, y, z, change.stateId, change.effects);
         }
-        spawnDroppedItem(context, world, ejected->second, 1, x + 0.5, y + 1.0, z + 0.5, 0.0, 0.0, 0.0, 0,
+        // parity: `JukeboxBlockEntity.popOutTheItem`, over the playlist chest when there is one.
+        const double above = world::jukeboxes::inPlaylistMode(world.state(), x, y, z) ? 2.2 : 1.0;
+        spawnDroppedItem(context, world, ejected->second, 1, x + 0.5, y + above, z + 0.5, 0.0, 0.0, 0.0, 0,
                          wire::nbt::NbtCompound{});
         notifyAround(context, world, x, y, z, std::nullopt);
         return true;

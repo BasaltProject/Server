@@ -141,7 +141,7 @@ inline void noop(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {}
             distanceOf(stateAt(world, x + registry::stepX(*towards), y + registry::stepY(*towards),
                                z + registry::stepZ(*towards))) +
             1;
-        if (fromNeighbour != 1 || distanceOf(stateId) != fromNeighbour) {
+        if (distanceOf(stateId) != fromNeighbour) {
             world.scheduleBlockTick(x, y, z, *block, 1);
         }
         return std::nullopt;
@@ -151,7 +151,7 @@ inline void noop(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {}
         const std::int32_t fromNeighbour = distanceOf(stateAt(world, x + registry::stepX(face),
                                                               y + registry::stepY(face), z + registry::stepZ(face))) +
                                            1;
-        if (fromNeighbour != 1 || distanceOf(stateId) != fromNeighbour) {
+        if (distanceOf(stateId) != fromNeighbour) {
             world.scheduleBlockTick(x, y, z, *block, 1);
             break;
         }
@@ -216,7 +216,7 @@ inline void noop(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {}
         return false;
     }
     // parity: `SpeleothemBlock.updateShape` books a turn too.
-    if (breakingPath == "pointed_dripstone" || breakingPath == "sulfur_spike") {
+    if (breakingPath == "pointed_dripstone" || breakingPath == "sulfur_spike" || breakingPath == "icicle") {
         scheduledBlocks::scheduleSpeleothem(world, x, y, z, false);
         return false;
     }
@@ -330,7 +330,7 @@ inline void bookLiquidTurn(const Context& context, const std::int32_t x, const s
         const bool column = block != nullptr && block->path() == "bubble_column";
         if (column || (logged != properties.end() && logged->second == "true") ||
             (block != nullptr && plantBooksWater(context, x, y, z, block->path(), towards))) {
-            context.world.scheduleFluidTick(x, y, z, fluidId(FluidKind::Water, true), fluidFlow::kWaterTickDelay);
+            context.world.scheduleFluidTick(x, y, z, fluidId(FluidKind::Water), fluidFlow::kWaterTickDelay);
         }
         return;
     }
@@ -343,7 +343,7 @@ inline void bookLiquidTurn(const Context& context, const std::int32_t x, const s
     const std::int32_t delay = *kind == FluidKind::Water ? fluidFlow::kWaterTickDelay
                                : context.ultrawarm       ? context.world.gameplay().blocks.lavaSpeedNether
                                                          : context.world.gameplay().blocks.lavaSpeedNotNether;
-    context.world.scheduleFluidTick(x, y, z, fluidId(*kind, sourceHere), delay);
+    context.world.scheduleFluidTick(x, y, z, fluidId(*kind), delay);
 }
 
 inline void visit(const Walk& walk, std::deque<Position>& pending, std::int32_t x, std::int32_t y, std::int32_t z,

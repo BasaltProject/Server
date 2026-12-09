@@ -7,7 +7,9 @@
 #include <basalt/server/runtime/world/MobEffects.hpp>
 #include <basalt/server/runtime/world/PostAttackEffects.hpp>
 #include <basalt/server/runtime/world/RealBlockTags.hpp>
+#include <basalt/server/runtime/world/RealDamageTypeTags.hpp>
 #include <basalt/server/runtime/world/RealEntityTypeTags.hpp>
+#include <basalt/server/runtime/world/RealItemTags.hpp>
 #include <basalt/server/runtime/world/Vibrations.hpp>
 #include <basalt/wire/common/Identifier.hpp>
 #include <basalt/wire/common/Uuid.hpp>
@@ -47,6 +49,8 @@ public:
             hurtVehicle;
         const world::realBlockTags::TagMembers* blockTags = nullptr;
         const world::realEntityTypeTags::TagMembers* entityTags = nullptr;
+        const world::realDamageTypeTags::TagMembers* damageTypeTags = nullptr;
+        const world::realItemTags::TagMembers* itemTags = nullptr;
         std::function<void(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
                            const std::vector<entity::ServerEntity*>& living, const entity::ServerEntity& fireball)>
             dragonFireballLanded;
@@ -201,6 +205,8 @@ private:
 
     void hitBlock(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
                   const entity::ServerEntity& projectile, const entity::BlockHit& hit, bool byArrow);
+
+    [[nodiscard]] bool knocksBackAtZero(std::string_view projectileItem) const;
 
     [[nodiscard]] static bool firedByPlayer(const std::vector<player::PlayerSession*>& watchers,
                                             const entity::ServerEntity& projectile);

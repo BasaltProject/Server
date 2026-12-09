@@ -164,21 +164,30 @@ void ComputeCommand::build(const CommandNodeBuilder& root) const {
               static_cast<float>(result) == *original ? std::nullopt : std::optional<float>{*original});
         return result;
     };
+    const auto keysOf = [](Source source) {
+        namespace keys = wire::protocol::play::contextKeySet;
+        return source == Source::Default ? keys::kCommandComputeDefault
+               : source == Source::Block ? keys::kCommandComputePosition
+                                         : keys::kCommandComputeEntity;
+    };
     // parity: `LootContextSources.addContextSources`, the three ways into the same two forms.
-    const auto forms = [integer, fraction](const CommandNodeBuilder& node, Source source) {
-        node.literal("float", [fraction, source](const CommandNodeBuilder& form) {
-            form.argument("provider", contextFloatProviderArgument(), [fraction, source](const CommandNodeBuilder& p) {
-                p.executes([fraction, source](const CommandContext& context) { return fraction(context, source); });
-                p.argument("scale", floatArgument(), [fraction, source](const CommandNodeBuilder& scale) {
-                    scale.executes(
-                        [fraction, source](const CommandContext& context) { return fraction(context, source); });
+    const auto forms = [integer, fraction, keysOf](const CommandNodeBuilder& node, Source source) {
+        node.literal("float", [fraction, source, keysOf](const CommandNodeBuilder& form) {
+            form.argument(
+                "provider", contextFloatProviderArgument(keysOf(source)),
+                [fraction, source](const CommandNodeBuilder& p) {
+                    p.executes([fraction, source](const CommandContext& context) { return fraction(context, source); });
+                    p.argument("scale", floatArgument(), [fraction, source](const CommandNodeBuilder& scale) {
+                        scale.executes(
+                            [fraction, source](const CommandContext& context) { return fraction(context, source); });
+                    });
                 });
-            });
         });
-        node.literal("integer", [integer, source](const CommandNodeBuilder& form) {
-            form.argument("provider", contextIntProviderArgument(), [integer, source](const CommandNodeBuilder& p) {
-                p.executes([integer, source](const CommandContext& context) { return integer(context, source); });
-            });
+        node.literal("integer", [integer, source, keysOf](const CommandNodeBuilder& form) {
+            form.argument(
+                "provider", contextIntProviderArgument(keysOf(source)), [integer, source](const CommandNodeBuilder& p) {
+                    p.executes([integer, source](const CommandContext& context) { return integer(context, source); });
+                });
         });
     };
     root.literal("default", [forms](const CommandNodeBuilder& node) { forms(node, Source::Default); });

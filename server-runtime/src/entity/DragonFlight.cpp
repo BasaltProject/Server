@@ -77,7 +77,7 @@ void steer(ServerEntity& dragon, DragonState& state, DragonWorld& world) {
     if (horizontal > 0.0) {
         ydd = std::clamp(ydd / horizontal, static_cast<double>(-max), static_cast<double>(max));
     }
-    dragon.velocityY += ydd * 0.01;
+    dragon.velocityY += ydd * 0.1;
     dragon.yaw = wrapDegrees(dragon.yaw);
     const Vec3 aim = normalize({xdd, target->y - dragon.y, zdd});
     const Vec3 heading = normalize({static_cast<double>(mth::sin(dragon.yaw * kRadiansPerDegree)), dragon.velocityY,

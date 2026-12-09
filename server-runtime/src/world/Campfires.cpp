@@ -27,7 +27,8 @@ std::vector<server::world::loot::ItemStack> tick(State& state, bool lit, const R
         for (std::int32_t slot = 0; slot < kSize; ++slot) {
             const auto index = static_cast<std::size_t>(slot);
             if (state.progress[index] > 0) {
-                state.progress[index] = std::clamp(state.progress[index] - kCooldownStep, 0, state.total[index]);
+                state.progress[index] =
+                    std::clamp(state.progress[index] - kCooldownStep, 0, std::max(0, state.total[index]));
             }
         }
         return {};

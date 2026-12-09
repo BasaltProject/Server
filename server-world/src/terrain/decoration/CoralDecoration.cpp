@@ -245,9 +245,9 @@ void placeClaw(Chunk& chunk, random::RandomSource& random, const DecorationPos& 
 /// parity: the 26.3 coral mushroom, a `cuboid` shell sunk by an `offset`.
 void placeMushroom(Chunk& chunk, random::RandomSource& random, const DecorationPos& origin, std::int32_t stateId) {
     const std::int32_t sink = random.nextInt(3) - 3;
-    const std::int32_t height = random.nextInt(3) + 3;
-    const std::int32_t width = random.nextInt(3) + 3;
-    const std::int32_t length = random.nextInt(3) + 3;
+    const std::int32_t height = random.nextInt(3) + 4;
+    const std::int32_t width = random.nextInt(3) + 4;
+    const std::int32_t length = random.nextInt(3) + 4;
     for (std::int32_t x = 0; x <= width; ++x) {
         for (std::int32_t y = 0; y <= height; ++y) {
             for (std::int32_t z = 0; z <= length; ++z) {

@@ -1,13 +1,12 @@
 #include <basalt/server/random/RandomSource.hpp>
-#include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/Blocks.hpp>
-#include <basalt/server/world/Chunk.hpp>
 #include <basalt/server/world/GenerationMetrics.hpp>
 #include <basalt/server/world/densityfunction/RandomState.hpp>
 #include <basalt/server/world/densityfunction/SamplerContext.hpp>
 #include <basalt/server/world/noise/JavaMath.hpp>
 #include <basalt/server/world/noise/Noise.hpp>
 #include <basalt/server/world/terrain/BiomeTemperature.hpp>
+#include <basalt/server/world/terrain/NoiseChunk.hpp>
 #include <basalt/server/world/terrain/material/MaterialRules.hpp>
 
 #include <cmath>
@@ -20,45 +19,11 @@ namespace jm = noise::javaMath;
 using densityfunction::DensityBuffer;
 using densityfunction::DensityVolume;
 
-/// parity: `DimensionType.WAY_BELOW_MIN_Y`.
-constexpr std::int32_t kWayBelowMinY = -32'512;
 constexpr std::int32_t kHowFarBelowPreliminarySurface = 8;
 
 [[nodiscard]] std::int32_t stateNamed(std::string_view name) {
     const registry::BlockState* found = registry::blocks::named(name);
     return found == nullptr ? registry::blocks::air().stateId : found->stateId;
-}
-
-[[nodiscard]] bool isFluid(std::int32_t stateId) { return registry::blockFluids::hasFluid(stateId); }
-
-[[nodiscard]] std::int32_t blockAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
-    if (y >= chunk.verticalBounds().minY() && y <= chunk.verticalBounds().maxY()) {
-        return chunk.blockStateId(x, y, z);
-    }
-    return registry::blocks::air().stateId;
-}
-
-/// parity: `ChunkAccess.getHeight(WORLD_SURFACE_WG, x, z)`: the topmost non-air block.
-[[nodiscard]] std::int32_t worldSurface(const Chunk& chunk, std::int32_t x, std::int32_t z) {
-    return chunk.heightAt(x, z, HeightmapType::WorldSurface) - 1;
-}
-
-/// parity: `getHighestFilledSectionIndex`, as the top block of that section.
-[[nodiscard]] std::int32_t highestFilledTop(const Chunk& chunk) {
-    for (std::size_t index = chunk.sectionCount(); index-- > 0;) {
-        if (chunk.section(index).nonAirBlockCount() > 0) {
-            return chunk.verticalBounds().minY() + static_cast<std::int32_t>(index) * 16 + 15;
-        }
-    }
-    return chunk.verticalBounds().minY() - 1;
-}
-
-[[nodiscard]] std::int32_t gradientX(const Chunk& chunk, std::int32_t x, std::int32_t z) {
-    return worldSurface(chunk, std::min(x + 1, 15), z) - worldSurface(chunk, std::max(x - 1, 0), z);
-}
-
-[[nodiscard]] std::int32_t gradientZ(const Chunk& chunk, std::int32_t x, std::int32_t z) {
-    return worldSurface(chunk, x, std::min(z + 1, 15)) - worldSurface(chunk, x, std::max(z - 1, 0));
 }
 
 void makeBands(random::RandomSource& random, std::array<std::int32_t, 192>& bands, std::int32_t baseWidth,
@@ -225,10 +190,9 @@ std::int32_t MaterialRuleContext::band(std::int32_t x, std::int32_t y, std::int3
     return system_->band(x, y, z);
 }
 
-MaterialSystem::MaterialSystem(densityfunction::RandomState& state, std::int32_t defaultBlock, std::int32_t seaLevel,
+MaterialSystem::MaterialSystem(densityfunction::RandomState& state, std::int32_t seaLevel,
                                densityfunction::Function chunkSurfaceLevel)
-    : state_(&state), defaultBlock_(defaultBlock), seaLevel_(seaLevel),
-      chunkSurfaceLevel_(std::move(chunkSurfaceLevel)) {
+    : state_(&state), seaLevel_(seaLevel), chunkSurfaceLevel_(std::move(chunkSurfaceLevel)) {
     clayBandsOffset_ = state.noise("minecraft:clay_bands_offset");
     random::RandomSource bands = state.random().fromHashOf("minecraft:clay_bands");
     clayBands_ = generateBands(bands);
@@ -259,89 +223,7 @@ std::int32_t MaterialSystem::band(std::int32_t x, std::int32_t y, std::int32_t z
     return clayBands_[static_cast<std::size_t>((y + offset + size) % size)];
 }
 
-void MaterialSystem::buildSurface(Chunk& chunk, densityfunction::SamplerContext& samplers, const DensityVolume& volume,
-                                  const MaterialRule& rule, const BiomeGetter& biomes, std::int32_t minGenY,
-                                  std::int32_t genDepth) {
-    const std::int32_t minY = chunk.verticalBounds().minY();
-    const std::int32_t maxY = chunk.verticalBounds().maxY();
-    // parity: the volume is narrowed to the highest section that holds anything.
-    const std::int32_t maxBlockY = highestFilledTop(chunk);
-    const DensityVolume narrowed{volume.sizeX,     std::max(maxBlockY - volume.minBlockY + 1, 1),
-                                 volume.sizeZ,     volume.minBlockX,
-                                 volume.minBlockY, volume.minBlockZ};
-    MaterialRuleContext context{*this, *state_, narrowed, samplers, biomes, minGenY, genDepth};
-    const RuleEvaluator evaluate = rule.compile(context);
-    const std::int32_t minBlockX = chunk.chunkX() * 16;
-    const std::int32_t minBlockZ = chunk.chunkZ() * 16;
-    for (std::int32_t x = 0; x < 16; ++x) {
-        for (std::int32_t z = 0; z < 16; ++z) {
-            const std::int32_t blockX = minBlockX + x;
-            const std::int32_t blockZ = minBlockZ + z;
-            const std::int32_t startingHeight = worldSurface(chunk, x, z) + 1;
-            const std::string& surfaceBiome = biomes(blockX, startingHeight, blockZ);
-            if (surfaceBiome == "minecraft:eroded_badlands") {
-                erodedBadlandsExtension(chunk, x, z, blockX, blockZ, startingHeight);
-            }
-            const std::int32_t height = worldSurface(chunk, x, z) + 1;
-            context.updateXZ(blockX, blockZ, gradientX(chunk, x, z), gradientZ(chunk, x, z));
-            std::int32_t stoneAboveDepth = 0;
-            std::int32_t waterHeight = std::numeric_limits<std::int32_t>::min();
-            std::int32_t nextCeilingStoneY = std::numeric_limits<std::int32_t>::max();
-            for (std::int32_t y = height; y >= minY; --y) {
-                const std::int32_t old = blockAt(chunk, x, y, z);
-                if (registry::blocks::isAir(old)) {
-                    stoneAboveDepth = 0;
-                    waterHeight = std::numeric_limits<std::int32_t>::min();
-                } else if (isFluid(old)) {
-                    if (waterHeight == std::numeric_limits<std::int32_t>::min()) {
-                        waterHeight = y + 1;
-                    }
-                } else {
-                    if (nextCeilingStoneY >= y) {
-                        nextCeilingStoneY = kWayBelowMinY;
-                        for (std::int32_t lookahead = y - 1; lookahead >= minY - 1; --lookahead) {
-                            const std::int32_t next = blockAt(chunk, x, lookahead, z);
-                            if (registry::blocks::isAir(next) || isFluid(next)) {
-                                nextCeilingStoneY = lookahead + 1;
-                                break;
-                            }
-                        }
-                    }
-                    ++stoneAboveDepth;
-                    context.updateY(stoneAboveDepth, y - nextCeilingStoneY + 1, waterHeight, y);
-                    if (y >= minY && y <= maxY) {
-                        if (const std::optional<std::int32_t> state = evaluate(blockX, y, blockZ); state.has_value()) {
-                            chunk.setBlockStateId(x, y, z, *state);
-                            if (isFluid(*state)) {
-                                chunk.markFluidUpdate(blockX, y, blockZ);
-                            }
-                        }
-                    }
-                }
-            }
-            if (surfaceBiome == "minecraft:frozen_ocean" || surfaceBiome == "minecraft:deep_frozen_ocean") {
-                frozenOceanExtension(chunk, context.minSurfaceLevel(), surfaceBiome, x, z, blockX, blockZ,
-                                     startingHeight);
-            }
-        }
-    }
-}
-
-std::optional<std::int32_t> MaterialSystem::topMaterial(const MaterialRule& rule, const Chunk& chunk,
-                                                        densityfunction::SamplerContext& samplers,
-                                                        const BiomeGetter& biomes, std::int32_t x, std::int32_t y,
-                                                        std::int32_t z, bool underFluid, std::int32_t minGenY,
-                                                        std::int32_t genDepth) {
-    const DensityVolume volume{1, 1, 1, x, y, z};
-    MaterialRuleContext context{*this, *state_, volume, samplers, biomes, minGenY, genDepth};
-    const RuleEvaluator evaluate = rule.compile(context);
-    context.updateXZ(x, z, gradientX(chunk, x & 15, z & 15), gradientZ(chunk, x & 15, z & 15));
-    context.updateY(1, 1, underFluid ? y + 1 : std::numeric_limits<std::int32_t>::min(), y);
-    return evaluate(x, y, z);
-}
-
-void MaterialSystem::erodedBadlandsExtension(Chunk& chunk, std::int32_t localX, std::int32_t localZ,
-                                             std::int32_t blockX, std::int32_t blockZ, std::int32_t height) const {
+void MaterialSystem::extendErodedBadlands(NoiseColumn& column, std::int32_t blockX, std::int32_t blockZ) const {
     const double surface =
         static_cast<double>(badlandsSurface_->get(static_cast<double>(blockX), 0.0, static_cast<double>(blockZ)));
     const float pillar =
@@ -356,31 +238,31 @@ void MaterialSystem::erodedBadlandsExtension(Chunk& chunk, std::int32_t localX, 
                   1.5);
     const double extensionTop =
         64.0 + std::min(pillarBuffer * pillarBuffer * 2.5, std::ceil(pillarFloor * 50.0) + 24.0);
-    const std::int32_t startY = jm::floor(extensionTop);
-    if (height > startY) {
+    const std::int32_t size = static_cast<std::int32_t>(column.blocks.size());
+    const std::int32_t start = std::min(jm::floor(extensionTop) - column.minBlockY, size - 1);
+    if (column.top + 1 > start) {
         return;
     }
-    const std::int32_t minY = chunk.verticalBounds().minY();
-    for (std::int32_t y = startY; y >= minY; --y) {
-        const std::int32_t old = blockAt(chunk, localX, y, localZ);
-        // parity: a block match, which for the single-state default blocks is a state match.
-        if (old == defaultBlock_) {
+    const std::int32_t water = registry::blocks::water().stateId;
+    for (std::int32_t y = start; y >= 0; --y) {
+        const std::int32_t old = column.blocks[static_cast<std::size_t>(y)];
+        if (old == kSolidBlock) {
             break;
         }
-        if (old == registry::blocks::water().stateId) {
+        if (old == water) {
             return;
         }
     }
-    for (std::int32_t y = startY; y >= minY && registry::blocks::isAir(blockAt(chunk, localX, y, localZ)); --y) {
-        if (y <= chunk.verticalBounds().maxY()) {
-            chunk.setBlockStateId(localX, y, localZ, defaultBlock_);
-        }
+    const std::int32_t air = registry::blocks::air().stateId;
+    for (std::int32_t y = start; y >= 0 && column.blocks[static_cast<std::size_t>(y)] == air; --y) {
+        column.blocks[static_cast<std::size_t>(y)] = kSolidBlock;
+        column.top = std::max(column.top, y);
     }
 }
 
-void MaterialSystem::frozenOceanExtension(Chunk& chunk, std::int32_t minSurfaceLevel, const std::string& biome,
-                                          std::int32_t localX, std::int32_t localZ, std::int32_t blockX,
-                                          std::int32_t blockZ, std::int32_t height) const {
+void MaterialSystem::extendFrozenOcean(std::int32_t minSurfaceLevel, const std::string& biome, std::int32_t blockX,
+                                       std::int32_t blockZ, std::int32_t height, const ColumnReader& block,
+                                       const ColumnWriter& place) const {
     const double surface =
         static_cast<double>(icebergSurface_->get(static_cast<double>(blockX), 0.0, static_cast<double>(blockZ)));
     const float pillar =
@@ -409,7 +291,7 @@ void MaterialSystem::frozenOceanExtension(Chunk& chunk, std::int32_t minSurfaceL
     const std::int32_t snow = stateNamed("snow_block");
     const std::int32_t packedIce = stateNamed("packed_ice");
     for (std::int32_t y = std::max(height, jm::toInt(top) + 1); y >= minSurfaceLevel; --y) {
-        const std::int32_t old = blockAt(chunk, localX, y, localZ);
+        const std::int32_t old = block(y);
         const bool air = registry::blocks::isAir(old) && y < jm::toInt(extensionTop) && random.nextDouble() > 0.01;
         const bool water = !air && old == registry::blocks::water().stateId && y > jm::toInt(extensionBottom) &&
                            y < seaLevel_ && random.nextDouble() > 0.15;
@@ -418,9 +300,7 @@ void MaterialSystem::frozenOceanExtension(Chunk& chunk, std::int32_t minSurfaceL
             if (state == snow) {
                 ++snowDepth;
             }
-            if (y >= chunk.verticalBounds().minY() && y <= chunk.verticalBounds().maxY()) {
-                chunk.setBlockStateId(localX, y, localZ, state);
-            }
+            place(y, state);
         }
     }
 }

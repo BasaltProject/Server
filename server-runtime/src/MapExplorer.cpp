@@ -22,6 +22,8 @@ struct Found {
     Identifier structure;
     std::int32_t chunkX = 0;
     std::int32_t chunkZ = 0;
+    std::int32_t offsetX = 0;
+    std::int32_t offsetZ = 0;
 };
 
 [[nodiscard]] std::string claimKey(const world::LoadedWorld& world, const Identifier& structure, std::int32_t chunkX,
@@ -72,9 +74,13 @@ bool MapSystem::explore(world::LoadedWorld& world, wire::nbt::NbtCompound& compo
             return request.skipExistingChunks && storage_->claimed(claimKey(world, structure, chunkX, chunkZ));
         };
         std::optional<std::pair<std::int32_t, std::int32_t>> start;
+        std::int32_t offsetX = 0;
+        std::int32_t offsetZ = 0;
         if (const auto locator = std::ranges::find(world.structureLocators(), structure, &world::StructureLocator::id);
             locator != world.structureLocators().end()) {
             start = locator->locate(seed, originX >> 4, originZ >> 4, request.searchRadius, skip);
+            offsetX = locator->locateOffsetX;
+            offsetZ = locator->locateOffsetZ;
         } else if (server::world::terrain::VillageStructureGenerator* set = world.structureSetGenerator(structure);
                    set != nullptr) {
             const auto village = set->locate(seed, originX >> 4, originZ >> 4, &structure, request.searchRadius, skip);
@@ -86,13 +92,17 @@ bool MapSystem::explore(world::LoadedWorld& world, wire::nbt::NbtCompound& compo
             continue;
         }
         // parity: `getLocatePos`.
-        const double dx = (start->first * 16.0) - originX;
+        const double dx = (start->first * 16.0 + offsetX) - originX;
         const double dy = -static_cast<double>(originY);
-        const double dz = (start->second * 16.0) - originZ;
+        const double dz = (start->second * 16.0 + offsetZ) - originZ;
         const double distance = (dx * dx) + (dy * dy) + (dz * dz);
         if (distance < nearestDistance) {
             nearestDistance = distance;
-            nearest = Found{.structure = structure, .chunkX = start->first, .chunkZ = start->second};
+            nearest = Found{.structure = structure,
+                            .chunkX = start->first,
+                            .chunkZ = start->second,
+                            .offsetX = offsetX,
+                            .offsetZ = offsetZ};
         }
     }
     if (!nearest.has_value()) {
@@ -109,8 +119,9 @@ bool MapSystem::explore(world::LoadedWorld& world, wire::nbt::NbtCompound& compo
     const auto watery = [&](std::int32_t x, std::int32_t y, std::int32_t z) {
         return biomes != nullptr && wateryBiomes_->contains("minecraft:" + std::string{biomes->blockBiomeAt(x, y, z)});
     };
-    makeExplorerMapLocked(components, world, nearest->chunkX * 16, nearest->chunkZ * 16, request.zoom,
-                          request.decoration, watery, config::dimensionFacts(world.declaration().dimension).seaLevel);
+    makeExplorerMapLocked(components, world, nearest->chunkX * 16 + nearest->offsetX,
+                          nearest->chunkZ * 16 + nearest->offsetZ, request.zoom, request.decoration, watery,
+                          config::dimensionFacts(world.declaration().dimension).seaLevel);
     return true;
 }
 

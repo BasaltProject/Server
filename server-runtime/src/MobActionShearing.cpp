@@ -3,6 +3,7 @@
 #include <basalt/server/runtime/entity/MobConversions.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
+#include <basalt/server/runtime/entity/SulfurCubes.hpp>
 #include <basalt/server/runtime/player/PlayerRegistry.hpp>
 #include <basalt/server/runtime/world/DroppedItem.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
@@ -57,7 +58,8 @@ bool MobActionSystem::readyForShearing(const ServerEntity& mob) const {
         return worn.has_value() && itemTagged("minecraft:shearable_from_copper_golem", worn->item);
     }
     if (path == "sulfur_cube") {
-        return equipment::get(mob, equipment::Slot::Body).has_value();
+        // parity: `SulfurCube.readyForShearing`, never while its fuse runs.
+        return equipment::get(mob, equipment::Slot::Body).has_value() && !entity::sulfurCubes::primed(mob);
     }
     return false;
 }

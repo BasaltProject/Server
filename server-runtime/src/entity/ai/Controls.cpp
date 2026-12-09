@@ -186,15 +186,19 @@ bool start(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, co
         return false;
     }
     resetStuckTimeout(mob);
-    mob.path = std::move(nodes);
-    mob.pathIndex = 0;
+    // parity: `PathNavigation.moveTo`, the same path again keeps its place and its stuck check.
+    const bool changed = !mob.path.has_value() || *mob.path != nodes;
+    if (changed) {
+        mob.path = std::move(nodes);
+        mob.pathIndex = 0;
+        mob.navigationWatch.lastStuckCheck = mob.navigationWatch.tick;
+        mob.navigationWatch.lastStuckCheckPos = {mob.x, mob.y, mob.z};
+    }
     mob.walkTarget = target;
     mob.navigationWatch.goal = target;
     mob.navigationWatch.reachRange = reachRange;
     mob.navigationWatch.blockVersion.reset();
     mob.moveSpeed = speedModifier;
-    mob.navigationWatch.lastStuckCheck = mob.navigationWatch.tick;
-    mob.navigationWatch.lastStuckCheckPos = {mob.x, mob.y, mob.z};
     return true;
 }
 
@@ -376,6 +380,8 @@ void tick(world::WorldState& world, ServerEntity& mob) {
     const std::array<double, 3> mobPos{mob.x, centred ? mob.y + (mob.height() * 0.5) : mob.y, mob.z};
     if (close || (canCutCorner(world, current) && shouldTargetNextNode(world, mob, mobPos))) {
         mob.pathIndex++;
+        mob.navigationWatch.lastStuckCheck = mob.navigationWatch.tick;
+        mob.navigationWatch.lastStuckCheckPos = mobPos;
     }
     detectStuck(mob, mobPos, mob.navigationWatch.tick);
     if (isDone(mob)) {
@@ -575,6 +581,7 @@ void tick(world::WorldState& world, ServerEntity& mob, double speed) {
             // parity: `jumpInLiquid` for the step `MoveControl` wants to jump.
             if (dy > livingMovement::kStepHeight && (dx * dx) + (dz * dz) < std::max(1.0, mob.width())) {
                 mob.velocityY += static_cast<double>(0.04F);
+                mob.fluidJumping = true;
             }
         }
         livingMovement::travelInWater(world, mob, ahead, 0.0);

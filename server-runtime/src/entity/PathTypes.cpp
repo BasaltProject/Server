@@ -72,6 +72,7 @@ using namespace std::string_view_literals;
                                        "sea_pickle"sv,
                                        "pointed_dripstone"sv,
                                        "sulfur_spike"sv,
+                                       "icicle"sv,
                                        "end_rod"sv,
                                        "shelf_mushroom"sv,
                                        "stonecutter"sv,
@@ -135,7 +136,7 @@ using namespace std::string_view_literals;
         return PathType::Cocoa;
     }
     // parity: `BlockTags.SPELEOTHEMS`, the pointed dripstone and the sulfur spike.
-    if (path == "wither_rose" || path == "pointed_dripstone" || path == "sulfur_spike") {
+    if (path == "wither_rose" || path == "pointed_dripstone" || path == "sulfur_spike" || path == "icicle") {
         return PathType::DamageCautious;
     }
     if (path == "lava") {
@@ -255,6 +256,8 @@ void ownCosts(std::string_view path, Maluses& maluses) {
         set({{Lava, 8.0F}});
     } else if (path == "breeze") {
         set({{OnTopOfTrapdoor, -1.0F}, {Fire, -1.0F}});
+    } else if (path == "frostbite") {
+        set({{PowderSnow, 0.0F}, {OnTopOfPowderSnow, 0.0F}});
     } else if (path == "creaking") {
         set({{Damaging, 8.0F}, {PowderSnow, 8.0F}, {Lava, 8.0F}, {Fire, 0.0F}, {FireInNeighbor, 0.0F}});
     } else if (path == "warden") {

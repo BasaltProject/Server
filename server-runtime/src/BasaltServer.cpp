@@ -2,6 +2,7 @@
 #include <basalt/server/plugins/PluginHookEventTypes.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Entities.hpp>
+#include <basalt/server/registry/Items.hpp>
 #include <basalt/server/registry/Registries.hpp>
 #include <basalt/server/runtime/BasaltServer.hpp>
 #include <basalt/server/runtime/BlockTests.hpp>
@@ -10,6 +11,7 @@
 #include <basalt/server/runtime/entity/CopperGolem.hpp>
 #include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/MobRules.hpp>
+#include <basalt/server/runtime/entity/MobStatusEffects.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/WardenBrain.hpp>
 #include <basalt/server/runtime/permission/ServerPermissions.hpp>
@@ -264,6 +266,32 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         }
         return world::triggerFacts::ofPlayerAt(vanillaData_.lootTables, *found->second, *player, &playerRegistry_);
     };
+    playerProgress_->onRevoke(
+        [this](std::string_view uuid, const wire::common::Identifier& advancement, std::string_view criterion) {
+            for (player::PlayerSession* player : playerRegistry_.snapshot()) {
+                if (player->uuid().toString() != uuid) {
+                    continue;
+                }
+                const auto fields = [&](server::plugins::PluginEvent& event) {
+                    plugins::EventSink::player(event, *player);
+                    event.set("advancement", advancement.toString());
+                    event.set("criterion", std::string{criterion});
+                };
+                if (!eventSink_.allowed(&server::plugins::pluginEventTypes::playerAdvancementCriterionRevoke, fields)) {
+                    return false;
+                }
+                const auto* definition = vanillaData_.advancements.find(advancement);
+                auto granted = playerProgress_->grantedCriteria(uuid, advancement);
+                if (definition != nullptr && definition->isComplete(granted)) {
+                    granted.erase(std::string{criterion});
+                    if (!definition->isComplete(granted)) {
+                        (void)eventSink_.allowed(&server::plugins::pluginEventTypes::playerAdvancementRevoke, fields);
+                    }
+                }
+                break;
+            }
+            return true;
+        });
     addAdvancementHooks(triggerHooks);
     advancementTriggers_ = std::make_unique<world::AdvancementTriggers>(vanillaData_.advancements, *playerProgress_,
                                                                         std::move(triggerHooks));
@@ -696,7 +724,8 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
     wiring.randomSequences = [this]() -> world::RandomSequences& {
         return worldRegistry_->defaultWorld().randomSequences();
     };
-    wiring.stopServer = [this] { shutdown(); };
+    // parity: `halt` only marks the server, which stops after the tick; a plugin's JVM frame may be calling.
+    wiring.stopServer = [this] { stopRequested_.store(true); };
     wiring.dropBrokenBlock = [this](world::LoadedWorld& world, std::int32_t x, std::int32_t y, std::int32_t z,
                                     std::int32_t destroyedState) {
         broadcaster_->dropBrokenBlock(world, x, y, z, destroyedState);
@@ -760,7 +789,10 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         return spawning_ != nullptr &&
                spawning_->spawnFinalized(world, type, x, y, z, world::MobSpawnReason::Command, "command") != nullptr;
     };
-    wiring.requestRestart = [this] { requestRestart(); };
+    wiring.requestRestart = [this] {
+        restarting_.store(true);
+        stopRequested_.store(true);
+    };
     wiring.onConfigsReloaded = [this] {
         worldRegistry_->onConfigsReloaded();
         rebuildCommands();
@@ -1286,6 +1318,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
           "minecraft:polar_bears_spawn_on_alternate_blocks", "minecraft:allows_surface_slime_spawns"}) {
         spawnerBiomes->emplace(tag, biomeTags.biomesIn(tag));
     }
+    entity::mobStatusEffects::bindEntityTags(&vanillaData_.entityTags);
     mobSpawners_ = std::make_unique<MobSpawnerSystem>(
         playerRegistry_, *spawning_,
         MobSpawnerSystem::Options{
@@ -1341,6 +1374,8 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
                 },
             .blockTags = &vanillaData_.blockTags,
             .entityTags = &vanillaData_.entityTags,
+            .damageTypeTags = &vanillaData_.damageTypeTags,
+            .itemTags = &vanillaData_.itemTags,
             .dragonFireballLanded =
                 [this](world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
                        const std::vector<entity::ServerEntity*>& living, const entity::ServerEntity& fireball) {
@@ -1415,6 +1450,12 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
             .dropItem =
                 [this](world::LoadedWorld& world, double x, double y, double z,
                        const server::world::loot::ItemStack& stack) {
+                    // parity: `spawnAtLocation` leaves a broken stack behind.
+                    const std::int32_t damage = stack.components.getInt("minecraft:damage");
+                    const std::int32_t durability = server::registry::itemDurability::maxDamageOf(stack.item);
+                    if (durability > 0 && damage >= durability) {
+                        return;
+                    }
                     world.state().spawnItem(world::DroppedItem{.entityId = playerRegistry_.allocateEntityId(),
                                                                .uuid = wire::common::Uuid::random(),
                                                                .item = stack.item,
@@ -1490,6 +1531,8 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
                         shriekers_->steppedOn(world, player, x, y, z);
                     }
                 },
+            .spawnProtected = [this](const player::PlayerSession& who, const world::LoadedWorld& world, std::int32_t x,
+                                     std::int32_t z) { return underSpawnProtection(who, world, x, z); },
             .foreignTick =
                 [this](world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers, std::int32_t x,
                        std::int32_t y, std::int32_t z) {
@@ -1634,13 +1677,18 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
                         return false;
                     }
                     for (entity::ServerEntity* candidate : world.state().entities()) {
-                        if (candidate->removed || candidate->dying || !candidate->livingType() ||
-                            !mobActions_->readyForShearing(*candidate) ||
-                            !(candidate->x + (candidate->width() / 2.0) > x &&
-                              candidate->x - (candidate->width() / 2.0) < x + 1.0 &&
-                              candidate->y + candidate->height() > y && candidate->y < y + 1.0 &&
-                              candidate->z + (candidate->width() / 2.0) > z &&
-                              candidate->z - (candidate->width() / 2.0) < z + 1.0)) {
+                        if (candidate->removed || !(candidate->x + (candidate->width() / 2.0) > x &&
+                                                    candidate->x - (candidate->width() / 2.0) < x + 1.0 &&
+                                                    candidate->y + candidate->height() > y && candidate->y < y + 1.0 &&
+                                                    candidate->z + (candidate->width() / 2.0) > z &&
+                                                    candidate->z - (candidate->width() / 2.0) < z + 1.0)) {
+                            continue;
+                        }
+                        if (mobActions_->cutLeashes(world, *candidate, nullptr)) {
+                            return true;
+                        }
+                        if (candidate->dying || !candidate->livingType() ||
+                            !mobActions_->readyForShearing(*candidate)) {
                             continue;
                         }
                         // parity: `ShearsDispenseItemBehavior` keeps looking when `BlockShearEntityEvent` is refused
@@ -1663,6 +1711,18 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
                     }
                     return false;
                 },
+            .sulfurCubeDispensed =
+                [this](entity::ServerEntity& cube, const server::world::loot::ItemStack& stack) {
+                    if (mobActions_ == nullptr) {
+                        return false;
+                    }
+                    if (stack.item.path() == "flint_and_steel") {
+                        return mobActions_->useOnSulfurCube(cube, stack) == MobActionSystem::SulfurUse::Wear;
+                    }
+                    return mobActions_->pluginSulfurSwallow(cube, stack);
+                },
+            .dispenseBehaviors = &vanillaData_.dispenseBehaviors,
+            .blockTransformers = &vanillaData_.blockTransformers,
             .mobSpawners = mobSpawners_.get(),
             .trialSpawners = trialSpawners_.get(),
             .vaults = vaults_.get()});
@@ -2000,6 +2060,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
 BasaltServer::~BasaltServer() {
     nativeSampler_.stop();
     shutdown();
+    entity::mobStatusEffects::bindEntityTags(nullptr);
     // Joined before any member dies: a stop requested from the tick leaves that thread finishing its turn.
     if (tickLoop_ != nullptr) {
         tickLoop_->stop();

@@ -265,7 +265,7 @@ std::optional<BlockToggle> toggle(WorldState& world, std::int32_t x, std::int32_
     flip(x, y, z);
     // parity: `TrapDoorBlock.toggle` books the water's turn when the door it just flipped is holding.
     if (*kind == Toggle::Trapdoor && valueOf(properties, "waterlogged") == "true") {
-        world.scheduleFluidTick(x, y, z, fluidId(FluidKind::Water, true), fluidFlow::kWaterTickDelay);
+        world.scheduleFluidTick(x, y, z, fluidId(FluidKind::Water), fluidFlow::kWaterTickDelay);
     }
     if (*kind == Toggle::Door) {
         const bool upper = valueOf(properties, "half") == "upper";

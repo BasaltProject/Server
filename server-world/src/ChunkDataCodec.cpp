@@ -3,6 +3,7 @@
 #include <basalt/server/world/ChunkDataCodec.hpp>
 #include <basalt/server/world/light/Light.hpp>
 #include <basalt/wire/io/ByteBuffer.hpp>
+#include <basalt/wire/protocol/VarInt.hpp>
 #include <basalt/wire/protocol/play/BitStorage.hpp>
 #include <basalt/wire/protocol/play/NibbleArray.hpp>
 #include <basalt/wire/protocol/play/PalettedContainer.hpp>
@@ -22,7 +23,6 @@ namespace {
 namespace play = wire::protocol::play;
 
 constexpr std::size_t kBlocksPerSection = 16 * 16 * 16;
-constexpr std::size_t kBiomesPerSection = 4 * 4 * 4;
 constexpr std::size_t kPackedSectionBytes = kBlocksPerSection / 2;
 
 [[nodiscard]] int ceilLog2(std::int32_t value) {
@@ -44,10 +44,52 @@ constexpr std::size_t kPackedSectionBytes = kBlocksPerSection / 2;
     return bits;
 }
 
+/// Repacks the section's own palette indices, so no biome is looked up again block by block.
 void writeBiomes(wire::io::ByteBuffer& buffer, const ChunkSection& section, std::vector<std::int32_t>& scratch) {
-    section.copyBiomeIdsInto(scratch);
-    play::palettedContainer::write(buffer, scratch, play::palettedContainer::kBiomeMinIndirectBits,
-                                   play::palettedContainer::kBiomeMaxIndirectBits, biomeDirectBits());
+    thread_local std::vector<std::int32_t> palette;
+    thread_local std::vector<std::uint64_t> words;
+    int bits = 0;
+    section.exportBiomes(palette, bits, words);
+    if (palette.size() == 1) {
+        buffer.writeByte(0);
+        wire::protocol::varInt::write(buffer, palette.front());
+        return;
+    }
+    const int wireBits = ceilLog2(static_cast<std::int32_t>(palette.size()));
+    if (wireBits > play::palettedContainer::kBiomeMaxIndirectBits) {
+        section.copyBiomeIdsInto(scratch);
+        play::palettedContainer::write(buffer, scratch, play::palettedContainer::kBiomeMinIndirectBits,
+                                       play::palettedContainer::kBiomeMaxIndirectBits, biomeDirectBits());
+        return;
+    }
+    buffer.writeByte(static_cast<std::uint8_t>(wireBits));
+    wire::protocol::varInt::write(buffer, static_cast<std::int32_t>(palette.size()));
+    for (const std::int32_t entry : palette) {
+        wire::protocol::varInt::write(buffer, entry);
+    }
+    const auto width = static_cast<std::size_t>(bits);
+    const std::uint64_t mask = (std::uint64_t{1} << width) - 1;
+    std::size_t from = 0;
+    std::uint64_t packed = 0;
+    int filled = 0;
+    for (std::size_t block = 0; block < ChunkSection::kBiomes; ++block, from += width) {
+        const std::size_t word = from >> 6;
+        const std::size_t shift = from & 63;
+        std::uint64_t index = words[word] >> shift;
+        if (shift + width > 64) {
+            index |= words[word + 1] << (64 - shift);
+        }
+        packed |= (index & mask) << filled;
+        filled += wireBits;
+        if (filled + wireBits > 64) {
+            buffer.writeLong(static_cast<std::int64_t>(packed));
+            packed = 0;
+            filled = 0;
+        }
+    }
+    if (filled > 0) {
+        buffer.writeLong(static_cast<std::int64_t>(packed));
+    }
 }
 
 [[nodiscard]] std::tuple<std::vector<std::int64_t>, std::vector<std::int64_t>, std::vector<std::vector<std::uint8_t>>>
@@ -131,7 +173,7 @@ std::vector<std::uint8_t> encodeSections(const Chunk& chunk,
                                          const std::vector<std::vector<std::int32_t>>& replacements) {
     wire::io::ByteBuffer buffer;
     std::vector<std::int32_t> blockScratch(kBlocksPerSection);
-    std::vector<std::int32_t> biomeScratch(kBiomesPerSection);
+    std::vector<std::int32_t> biomeScratch(ChunkSection::kBiomes);
     SectionEncodings& cache = SectionEncodings::instance();
     for (std::size_t i = 0; i < chunk.sectionCount(); ++i) {
         const ChunkSection& section = chunk.section(i);
@@ -164,7 +206,7 @@ std::vector<std::uint8_t> encodeSections(const Chunk& chunk,
 
 std::vector<std::uint8_t> encodeBiomes(const Chunk& chunk) {
     wire::io::ByteBuffer buffer;
-    std::vector<std::int32_t> biomeScratch(kBiomesPerSection);
+    std::vector<std::int32_t> biomeScratch(ChunkSection::kBiomes);
     for (std::size_t i = 0; i < chunk.sectionCount(); ++i) {
         writeBiomes(buffer, chunk.section(i), biomeScratch);
     }

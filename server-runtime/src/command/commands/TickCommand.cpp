@@ -62,6 +62,7 @@ void TickCommand::build(const CommandNodeBuilder& root) const {
     root.literal("rate", [this, announce](const CommandNodeBuilder& form) {
         form.argument("rate", floatArgument(TickLoop::kMinTickRate, TickLoop::kMaxTickRate),
                       [this, announce](const CommandNodeBuilder& rate) {
+                          rate.suggestsLiterals({"20"});
                           rate.executes([this, announce](const CommandContext& context) -> Parsed<std::int32_t> {
                               const auto* value = context.get<float>("rate");
                               if (value == nullptr) {
@@ -111,6 +112,7 @@ void TickCommand::build(const CommandNodeBuilder& root) const {
             });
         });
         form.argument("time", timeArgument(1), [step](const CommandNodeBuilder& time) {
+            time.suggestsLiterals({"1t", "1s"});
             time.executes([step](const CommandContext& context) {
                 const auto* ticks = context.get<std::int32_t>("time");
                 return step(context, ticks == nullptr ? 1 : *ticks);
@@ -131,6 +133,7 @@ void TickCommand::build(const CommandNodeBuilder& root) const {
             });
         });
         form.argument("time", timeArgument(1), [this, announce](const CommandNodeBuilder& time) {
+            time.suggestsLiterals({"60s", "1d", "3d"});
             time.executes([this, announce](const CommandContext& context) -> Parsed<std::int32_t> {
                 const auto* ticks = context.get<std::int32_t>("time");
                 if (ticks == nullptr) {

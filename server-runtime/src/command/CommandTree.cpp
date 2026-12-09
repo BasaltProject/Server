@@ -140,6 +140,25 @@ SuggestionProvider CommandNode::provider() const {
     return type_ == nullptr ? SuggestionProvider{} : type_->suggestions();
 }
 
+std::optional<wire::protocol::play::CommandSuggestionProvider> CommandNode::clientProvider() const {
+    namespace types = wire::protocol::play::suggestionType;
+    const std::optional<std::string> id = suggestionId();
+    if (!id.has_value()) {
+        return std::nullopt;
+    }
+    std::int32_t type = types::kAskServer;
+    if (*id == suggestionProviders::kAvailableSounds) {
+        type = types::kAvailableSounds;
+    } else if (*id == suggestionProviders::kSummonableEntities) {
+        type = types::kSummonableEntities;
+    } else if (*id == suggestionProviders::kPostEffects) {
+        type = types::kPostEffects;
+    } else if (*id == suggestionProviders::kLiteral) {
+        type = types::kLiteral;
+    }
+    return wire::protocol::play::CommandSuggestionProvider{.type = type, .literals = suggestionLiterals};
+}
+
 bool CommandNode::answersOnItsOwn() const { return suggestionId().has_value(); }
 
 bool mayUse(const CommandSource& source, const CommandNode& node) {
@@ -167,6 +186,13 @@ void CommandNodeBuilder::suggestsFromServer(SuggestionProvider provider) const {
 void CommandNodeBuilder::suggestsFromClient(std::string provider) const {
     if (node_->kind() == NodeKind::Argument) {
         node_->suggestionProviderId = std::move(provider);
+    }
+}
+
+void CommandNodeBuilder::suggestsLiterals(std::vector<std::string> literals) const {
+    if (node_->kind() == NodeKind::Argument) {
+        node_->suggestionProviderId = std::string{suggestionProviders::kLiteral};
+        node_->suggestionLiterals = std::move(literals);
     }
 }
 

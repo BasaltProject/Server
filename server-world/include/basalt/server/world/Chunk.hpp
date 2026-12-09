@@ -98,9 +98,20 @@ public:
 
     void restoreInhabitedTime(std::int64_t value);
 
-    void setBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId);
+    /// The biome of a block: `x` and `z` inside the chunk, `y` in the world and clamped to its height.
+    [[nodiscard]] std::int32_t biomeAt(std::int32_t x, std::int32_t y, std::int32_t z) const;
 
-    [[nodiscard]] std::int32_t biomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) const;
+    void setBiomeAt(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t biomeId);
+
+    /// The 4x4x4 cell view, with `quartY` counted from the bottom of the world.
+    [[nodiscard]] std::int32_t cellBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) const;
+
+    void setCellBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId);
+
+    /// Loaded with only noise biomes, each cell filled with its own until they are upscaled.
+    [[nodiscard]] bool needsBiomeUpscale() const noexcept { return needsBiomeUpscale_; }
+
+    void setNeedsBiomeUpscale(bool needed) noexcept { needsBiomeUpscale_ = needed; }
 
     /// parity: the union of the section palettes that `applyBiomeDecoration` reads as `getBiomesWithin`.
     [[nodiscard]] bool hasBiome(std::int32_t biomeId) const;
@@ -378,6 +389,7 @@ private:
     wire::nbt::NbtCompound pluginData_;
     bool loadedComplete_ = false;
     bool needsRetrogen_ = false;
+    bool needsBiomeUpscale_ = false;
     bool fresh_ = false;
     std::shared_ptr<blending::BlendingData> blending_;
     std::vector<ChunkScheduledTick> blockTicks_;

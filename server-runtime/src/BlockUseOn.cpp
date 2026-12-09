@@ -104,7 +104,8 @@ bool BlockInteractionHandler::useHoneycomb(PlayerSession& session, const BlockPo
                                            const storage::StoredItemStack& held) {
     world::LoadedWorld* world = owner_->currentWorld();
     return world != nullptr &&
-           player::useHoneycombFor(breakContext(), session, *world, pos.x, pos.y, pos.z, heldSlot, held);
+           player::useHoneycombFor(breakContext(), session, *world, owner_->options().blockTransformers, pos.x, pos.y,
+                                   pos.z, heldSlot, held);
 }
 
 bool BlockInteractionHandler::useAxe(PlayerSession& session, const BlockPos& pos, const std::int32_t heldSlot,

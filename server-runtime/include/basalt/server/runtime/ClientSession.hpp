@@ -35,6 +35,7 @@
 #include <basalt/server/runtime/world/RealItemTags.hpp>
 #include <basalt/server/runtime/world/RealTimelineTags.hpp>
 #include <basalt/wire/auth/Cfb8Cipher.hpp>
+#include <basalt/wire/auth/KeyExchange.hpp>
 #include <basalt/wire/auth/SessionKeyPair.hpp>
 #include <basalt/wire/auth/SessionProfile.hpp>
 #include <basalt/wire/common/logging/Logger.hpp>
@@ -558,6 +559,7 @@ private:
 
     void answerForm(const wire::protocol::play::ServerboundCustomClickActionPacket& packet);
 
+    [[nodiscard]] bool evictDuplicateLogin(player::PlayerRegistry& registry);
     void enterPlay();
 
     void sendKeepAliveIfDue();
@@ -614,6 +616,10 @@ private:
     void handleLoginStart(wire::io::ByteBuffer& body);
 
     void handleKey(wire::io::ByteBuffer& body);
+    void handleExchangeReply(wire::io::ByteBuffer& body);
+    void handleOptionsApplied();
+    /// 26.4 and later exchange X25519 keys and switch compression on at the acknowledgement.
+    [[nodiscard]] bool modernLogin() const;
 
     void handleForwardingAnswer(wire::io::ByteBuffer& body);
 
@@ -709,6 +715,11 @@ private:
 
     std::optional<std::string> pendingUsername_;
     std::vector<std::uint8_t> challenge_;
+    std::optional<wire::auth::KeyExchange> exchange_;
+    std::int64_t exchangeSalt_ = 0;
+    std::optional<wire::auth::ExchangeResult> exchanged_;
+    std::optional<wire::auth::SessionProfile> verified_;
+    bool compressOnAcknowledge_ = false;
     std::optional<wire::auth::SessionProfile> pendingProfile_;
     std::int8_t pendingSkinParts_ = static_cast<std::int8_t>(0x7F);
     std::int32_t pendingMainHand_ = 1;

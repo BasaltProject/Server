@@ -155,7 +155,10 @@ void PhantomSweepGoal::tick(MobContext& mob) {
     const bool touching = std::abs(target->x - mob.mob.x) < reachX && std::abs(target->z - mob.mob.z) < reachX &&
                           mob.mob.y - 0.2 < target->y + target->height &&
                           mob.mob.y + mob.mob.height() + 0.2 > target->y;
-    if (touching) {
+    // parity: `PhantomSweepAttackGoal`, touching ends the sweep but only a seen target is bitten.
+    if (touching && !sees(mob, *target)) {
+        mob.mob.flight.swooping = false;
+    } else if (touching) {
         mob.actions.swing(mob.mob);
         const float damage = entityCombat::attackDamageOf(mob.mob);
         if (target->playerId.has_value()) {

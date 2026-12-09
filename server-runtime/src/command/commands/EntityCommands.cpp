@@ -355,6 +355,8 @@ namespace {
     } else if (entity::ServerEntity* what = target->entity(); what != nullptr) {
         what->yaw = yaw;
         what->pitch = pitch;
+        // parity: `Mob.forceSetRotation` keeps the look control off it for this tick.
+        what->lookTicks = 0;
     }
     // A dropped item is drawn spinning on its own clock, so it has no rotation to set.
     context.success(Component::translatable("commands.rotate.success", {Component::text(target->name())}), true);

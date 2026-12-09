@@ -1,5 +1,6 @@
 #pragma once
 
+#include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 
@@ -28,6 +29,16 @@ inline constexpr std::int32_t kVegetalDecorationStep = 9;
 [[nodiscard]] inline std::string_view biomePath(std::string_view id) {
     const std::size_t colon = id.find(':');
     return colon == std::string_view::npos ? id : id.substr(colon + 1);
+}
+
+/// parity: `matching_fluids` for `minecraft:water`, which flowing water is not.
+[[nodiscard]] inline bool isSourceWaterFluid(std::int32_t stateId) {
+    if (!registry::blockFluids::hasWaterFluid(stateId)) {
+        return false;
+    }
+    const auto properties = registry::blockStateDefinitions::propertiesOf(stateId);
+    const auto level = properties.find("level");
+    return level == properties.end() || level->second == "0";
 }
 
 } // namespace basalt::server::world::terrain

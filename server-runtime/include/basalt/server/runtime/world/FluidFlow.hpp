@@ -18,7 +18,7 @@ enum class FluidKind : std::uint8_t { Water, Lava };
 [[nodiscard]] bool isSourceFluid(std::int32_t stateId);
 
 /// parity: `LiquidBlock` books with `getFluidState().getType()`.
-[[nodiscard]] const wire::common::Identifier& fluidId(FluidKind kind, bool source);
+[[nodiscard]] const wire::common::Identifier& fluidId(FluidKind kind);
 
 [[nodiscard]] std::int32_t baseStateId(FluidKind kind);
 

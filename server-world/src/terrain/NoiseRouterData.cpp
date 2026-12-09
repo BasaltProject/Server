@@ -1,3 +1,4 @@
+#include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/world/BlockStateJson.hpp>
 #include <basalt/server/world/terrain/NoiseRouterData.hpp>
 #include <basalt/server/world/terrain/carver/Carvers.hpp>
@@ -82,16 +83,17 @@ std::expected<NoiseRouter, std::string> load(std::string_view settingsId, std::i
     router.legacyRandomSource = legacy != nullptr && legacy->get<bool>() != nullptr && *legacy->get<bool>();
     const JsonValue* noMobs = root->find("disable_mob_generation");
     router.disableMobGeneration = noMobs != nullptr && noMobs->get<bool>() != nullptr && *noMobs->get<bool>();
-    for (const auto& [field, target] :
-         {std::pair<std::string_view, std::int32_t*>{"default_block", &router.defaultBlock},
-          std::pair<std::string_view, std::int32_t*>{"default_fluid", &router.defaultFluid}}) {
-        const JsonValue* value = root->find(field);
-        const std::optional<std::int32_t> state = value == nullptr ? std::nullopt : blockStateJson::parse(*value);
-        if (!state.has_value()) {
-            return fail("invalid '" + std::string{field} + "'");
-        }
-        *target = *state;
+    const JsonValue* fluid = root->find("default_fluid");
+    const std::optional<std::int32_t> fluidState = fluid == nullptr ? std::nullopt : blockStateJson::parse(*fluid);
+    if (!fluidState.has_value()) {
+        return fail("invalid 'default_fluid'");
     }
+    router.defaultFluid = *fluidState;
+    // Only plugins that switch the surface step off still see this block.
+    const std::string_view solid = id.ends_with(":nether") ? "netherrack"
+                                   : id.ends_with(":end")  ? "end_stone"
+                                                           : "stone";
+    router.defaultBlock = registry::blocks::named(solid)->stateId;
 
     auto loader = std::make_shared<densityfunction::DensityFunctionLoader>(reader);
     router.state = std::make_shared<densityfunction::RandomState>(seed, router.legacyRandomSource, loader);
@@ -158,8 +160,8 @@ std::expected<NoiseRouter, std::string> load(std::string_view settingsId, std::i
     }
     router.materialRule = std::move(*materialRule);
     try {
-        router.materialSystem = std::make_shared<material::MaterialSystem>(*router.state, router.defaultBlock,
-                                                                           router.seaLevel, router.chunkSurfaceLevel);
+        router.materialSystem =
+            std::make_shared<material::MaterialSystem>(*router.state, router.seaLevel, router.chunkSurfaceLevel);
     } catch (const std::exception& failure) {
         return fail(failure.what());
     }

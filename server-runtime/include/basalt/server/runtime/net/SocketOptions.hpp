@@ -13,7 +13,7 @@ namespace basalt::server::runtime::net {
 /// Makes a blocking read give up after this long; zero removes the limit.
 [[nodiscard]] bool setReceiveTimeout(std::int64_t handle, std::int32_t millis) noexcept;
 
-/// Makes a blocking read give up after this long; zero removes the limit.
-bool setReceiveTimeout(std::int64_t handle, std::int32_t millis) noexcept;
+/// Ends both directions, waking a thread blocked on the socket without releasing its descriptor.
+void shutdownSocket(std::int64_t handle) noexcept;
 
 } // namespace basalt::server::runtime::net

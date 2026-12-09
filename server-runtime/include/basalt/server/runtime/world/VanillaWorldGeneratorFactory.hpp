@@ -54,6 +54,10 @@ public:
         server::world::terrain::StrongholdStructureGenerator* strongholds = nullptr;
         /// parity: `randomState().sampler().findSpawnPosition()`, in chunk coordinates.
         std::function<std::pair<std::int32_t, std::int32_t>()> spawnChunk;
+        /// The biome source's own answer at a quart, as a registry id.
+        std::function<std::int32_t(std::int32_t, std::int32_t, std::int32_t)> noiseBiome;
+        /// The overworld's router, for `/locate biome`; null elsewhere.
+        const server::world::terrain::NoiseRouter* router = nullptr;
     };
 
     struct CacheStats {

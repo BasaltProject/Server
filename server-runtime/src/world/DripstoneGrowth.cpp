@@ -20,11 +20,11 @@ namespace basalt::server::runtime::world::dripstoneGrowth {
 namespace {
 
 /// parity: each `SpeleothemBlock`'s `blockToGrowOn` and `getMaxGrowthLength`.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 2> kGrowsOn{
-    {{"pointed_dripstone", "dripstone_block"}, {"sulfur_spike", "sulfur"}}};
+constexpr std::array<std::pair<std::string_view, std::string_view>, 3> kGrowsOn{
+    {{"pointed_dripstone", "dripstone_block"}, {"sulfur_spike", "sulfur"}, {"icicle", "packed_ice"}}};
 
-constexpr std::array<std::pair<std::string_view, std::int32_t>, 2> kReachOf{
-    {{"pointed_dripstone", 7}, {"sulfur_spike", 2}}};
+constexpr std::array<std::pair<std::string_view, std::int32_t>, 3> kReachOf{
+    {{"pointed_dripstone", 7}, {"sulfur_spike", 2}, {"icicle", 4}}};
 
 [[nodiscard]] std::string pathAt(const WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> stateId = world.blockState(x, y, z);
@@ -165,7 +165,9 @@ void dripstone(WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z
         return;
     }
 
-    if (random.nextBoolean()) {
+    // parity: `SpeleothemBlock.growStalactiteOrStalagmiteIfPossible` draws among the natural directions.
+    const std::int32_t directions = spike == "icicle" ? 1 : 2;
+    if (random.nextInt(directions) == directions - 1) {
         placeTip(world, x, tipY - 1, z, "down", spike, changes);
         return;
     }

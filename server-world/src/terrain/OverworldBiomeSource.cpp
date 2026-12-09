@@ -20,6 +20,10 @@ climate::BiomeName OverworldBiomeSource::biomeAt(const std::int32_t x, const std
     return biomeAtQuart(x >> 2, y >> 2, z >> 2, context);
 }
 
+climate::BiomeName OverworldBiomeSource::biomeFor(const climate::TargetPoint& target) const {
+    return parameters_->search(target.toArray());
+}
+
 climate::BiomeName OverworldBiomeSource::blockBiomeAt(const std::int32_t x, const std::int32_t y, const std::int32_t z,
                                                       densityfunction::SamplerContext* context) const {
     if (!zoomer_.has_value()) {

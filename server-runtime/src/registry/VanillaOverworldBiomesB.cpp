@@ -332,6 +332,20 @@ const std::vector<Entry>& overworldBiomesB() {
                       {"minecraft:visual/sky_color", BiomeAttribute::color("#78a7ff")},
                       {"minecraft:visual/water_fog_color", BiomeAttribute::color("#17543c")},
                   }},
+        Entry{.path = "ice_caves",
+              .temperature = 0.0F,
+              .downfall = 0.0F,
+              .hasPrecipitation = true,
+              .waterColor = "#14559b",
+              .attributes =
+                  {
+                      {"minecraft:audio/background_music",
+                       BiomeAttribute::music(
+                           {{"default", MusicTrack{"minecraft:music.overworld.sulfur_caves", 12000, 24000}}})},
+                      {"minecraft:visual/fog_color", BiomeAttribute::color("#14559b")},
+                      {"minecraft:visual/sky_color", BiomeAttribute::color("#7fa1ff")},
+                      {"minecraft:visual/water_fog_color", BiomeAttribute::color("#14559b")},
+                  }},
         Entry{.path = "the_void",
               .temperature = 0.5F,
               .downfall = 0.5F,

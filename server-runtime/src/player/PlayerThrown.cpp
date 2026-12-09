@@ -71,11 +71,12 @@ struct Throwable {
 
 [[nodiscard]] const Throwable* throwableOf(std::string_view item) {
     using wire::protocol::play::SoundSource;
-    // parity: `SnowballItem`, `EggItem`, `EnderpearlItem`, `ExperienceBottleItem`, `WindChargeItem`.
-    static constexpr std::array<Throwable, 9> kThrowables{{
+    // parity: `SnowballItem`, `IceBallItem`, `EggItem`, `EnderpearlItem`, `ExperienceBottleItem`, `WindChargeItem`.
+    static constexpr std::array<Throwable, 10> kThrowables{{
         {"ender_pearl", "ender_pearl", "ender_pearl", 1.5F, 0.0F, "entity.ender_pearl.throw", SoundSource::Neutral,
          false},
         {"snowball", "snowball", "snowball", 1.5F, 0.0F, "entity.snowball.throw", SoundSource::Neutral, true},
+        {"ice_ball", "ice_ball", "ice_ball", 1.5F, 0.0F, "entity.ice_ball.throw", SoundSource::Players, true},
         {"egg", "egg", "egg", 1.5F, 0.0F, "entity.egg.throw", SoundSource::Players, true},
         {"blue_egg", "egg", "egg", 1.5F, 0.0F, "entity.egg.throw", SoundSource::Players, true},
         {"brown_egg", "egg", "egg", 1.5F, 0.0F, "entity.egg.throw", SoundSource::Players, true},

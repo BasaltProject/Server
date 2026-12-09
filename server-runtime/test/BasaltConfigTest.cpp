@@ -364,7 +364,7 @@ TEST_CASE("a server with no properties beside it gets the untouched default") {
     CHECK(*fileIO::readText(directory.pathOf("server.toml")) == kServerDefaultToml);
 }
 
-TEST_CASE("default MOTDs advertise support through Minecraft 26.3") {
+TEST_CASE("default MOTDs advertise support through Minecraft 26.4") {
     const ConfigDirectory directory{scratch("motd-current-version-default")};
     const auto config = ServerListConfig::load(directory);
     REQUIRE(config.has_value());
@@ -373,7 +373,7 @@ TEST_CASE("default MOTDs advertise support through Minecraft 26.3") {
         REQUIRE(profile.motd.has_value());
         REQUIRE(profile.motd->size() == 2);
         CHECK(profile.motd->front().find("BASALT SERVER") != std::string::npos);
-        CHECK(profile.motd->front().find("[1.8-26.3]") != std::string::npos);
+        CHECK(profile.motd->front().find("[1.8-26.4]") != std::string::npos);
         CHECK(profile.motd->front().find("26.2") == std::string::npos);
     }
 }

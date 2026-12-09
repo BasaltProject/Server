@@ -22,8 +22,9 @@ class PlayerSession;
 bool useBoneMealFor(const BreakContext& context, PlayerSession& player, world::LoadedWorld& world, std::int32_t x,
                     std::int32_t y, std::int32_t z, std::int32_t heldSlot, const storage::StoredItemStack& held);
 
-bool useHoneycombFor(const BreakContext& context, PlayerSession& player, world::LoadedWorld& world, std::int32_t x,
-                     std::int32_t y, std::int32_t z, std::int32_t heldSlot, const storage::StoredItemStack& held);
+bool useHoneycombFor(const BreakContext& context, PlayerSession& player, world::LoadedWorld& world,
+                     world::RealBlockTransformers* transformers, std::int32_t x, std::int32_t y, std::int32_t z,
+                     std::int32_t heldSlot, const storage::StoredItemStack& held);
 
 /// parity: `SignApplicator`s (dye, ink, glow ink, honeycomb); the sound to play when one took.
 [[nodiscard]] std::optional<std::string_view> useSignItemFor(const BreakContext& context, PlayerSession& player,

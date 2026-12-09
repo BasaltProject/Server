@@ -330,11 +330,25 @@ void Chunk::increaseInhabitedTime(std::int64_t delta) {
 
 void Chunk::restoreInhabitedTime(std::int64_t value) { inhabitedTime_ = std::max<std::int64_t>(value, 0); }
 
-void Chunk::setBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId) {
+std::int32_t Chunk::biomeAt(std::int32_t x, std::int32_t y, std::int32_t z) const {
+    const std::int32_t local = std::clamp(y, bounds_.minY(), bounds_.maxY()) - bounds_.minY();
+    return sections_[static_cast<std::size_t>(local >> 4)].biomeId(x, local & 15, z);
+}
+
+void Chunk::setBiomeAt(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t biomeId) {
+    if (y < bounds_.minY() || y > bounds_.maxY()) {
+        throw std::out_of_range{"y out of world bounds"};
+    }
+    const std::int32_t local = y - bounds_.minY();
+    sections_[static_cast<std::size_t>(local >> 4)].setBiomeId(x, local & 15, z, biomeId);
+    dirty_ = true;
+}
+
+void Chunk::setCellBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId) {
     if (quartY < 0 || quartY >= bounds_.height() / 4) {
         throw std::out_of_range{"quartY out of world bounds"};
     }
-    sections_[static_cast<std::size_t>(quartY >> 2)].setBiomeId(quartX, quartY & 3, quartZ, biomeId);
+    sections_[static_cast<std::size_t>(quartY >> 2)].setCellBiomeId(quartX, quartY & 3, quartZ, biomeId);
     dirty_ = true;
 }
 
@@ -344,11 +358,11 @@ bool Chunk::hasBiome(std::int32_t biomeId) const {
     });
 }
 
-std::int32_t Chunk::biomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) const {
+std::int32_t Chunk::cellBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) const {
     if (quartY < 0 || quartY >= bounds_.height() / 4) {
         throw std::out_of_range{"quartY out of world bounds"};
     }
-    return sections_[static_cast<std::size_t>(quartY >> 2)].biomeId(quartX, quartY & 3, quartZ);
+    return sections_[static_cast<std::size_t>(quartY >> 2)].cellBiomeId(quartX, quartY & 3, quartZ);
 }
 
 std::vector<std::int32_t> Chunk::heightmap(HeightmapType type) const {

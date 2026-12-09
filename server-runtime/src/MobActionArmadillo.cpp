@@ -179,6 +179,7 @@ void MobActionSystem::tickArmadillo(world::LoadedWorld& world, entity::ai::MobCo
     // parity: the core: `Swim(0.8)`.
     if (entity::ai::inWater(context.world, armadillo) && context.random.nextFloat() < 0.8F) {
         armadillo.velocityY += 0.04;
+        armadillo.fluidJumping = true;
     }
     const bool wasPanicking = state.panicTicks > 0;
     // parity: `ArmadilloPanic` answers only to what the surroundings do to it.

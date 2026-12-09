@@ -59,8 +59,8 @@ template <std::size_t N>
 
 /// parity: `Block.hasDynamicShape`.
 [[nodiscard]] bool dynamicShape(std::string_view path) {
-    static constexpr std::array<std::string_view, 6> kDynamic{
-        "moving_piston", "bamboo", "scaffolding", "powder_snow", "pointed_dripstone", "sulfur_spike"};
+    static constexpr std::array<std::string_view, 7> kDynamic{
+        "moving_piston", "bamboo", "scaffolding", "powder_snow", "pointed_dripstone", "sulfur_spike", "icicle"};
     return std::ranges::find(kDynamic, path) != kDynamic.end() || path.ends_with("shulker_box");
 }
 

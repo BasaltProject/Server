@@ -522,14 +522,14 @@ private:
     Function input_;
 };
 
-class Interpolated final : public DensityFunction {
+class Upscale final : public DensityFunction {
 public:
-    Interpolated(Function input, std::int32_t cellXz, std::int32_t cellY)
-        : input_(std::move(input)), cellXz_(cellXz), cellY_(cellY) {}
+    Upscale(Function input, UpscaleAxis x, UpscaleAxis y, UpscaleAxis z)
+        : input_(std::move(input)), x_(x), y_(y), z_(z) {}
 
-    [[nodiscard]] Kind kind() const noexcept override { return Kind::Interpolated; }
+    [[nodiscard]] Kind kind() const noexcept override { return Kind::Upscale; }
 
-    [[nodiscard]] Interval range() const override { return input_->range(); }
+    [[nodiscard]] Interval range() const override;
 
     [[nodiscard]] std::int32_t domainAxes() const override { return input_->domainAxes(); }
 
@@ -540,8 +540,34 @@ public:
 
 private:
     Function input_;
-    std::int32_t cellXz_;
-    std::int32_t cellY_;
+    UpscaleAxis x_;
+    UpscaleAxis y_;
+    UpscaleAxis z_;
+};
+
+class DomainWarp final : public DensityFunction {
+public:
+    DomainWarp(Function input, Function x, Function y, Function z)
+        : input_(std::move(input)), x_(std::move(x)), y_(std::move(y)), z_(std::move(z)) {}
+
+    [[nodiscard]] Kind kind() const noexcept override { return Kind::DomainWarp; }
+
+    [[nodiscard]] Interval range() const override { return input_->range(); }
+
+    [[nodiscard]] std::int32_t domainAxes() const override {
+        return input_->domainAxes() | x_->domainAxes() | y_->domainAxes() | z_->domainAxes();
+    }
+
+    [[nodiscard]] Sampler compile(CompileContext& context) const override;
+    [[nodiscard]] Function rewriteChildren(const Function& self, const RewriteRule& rule) const override;
+    [[nodiscard]] bool equals(const DensityFunction& other) const override;
+    [[nodiscard]] std::size_t hash() const override;
+
+private:
+    Function input_;
+    Function x_;
+    Function y_;
+    Function z_;
 };
 
 class Slice final : public DensityFunction {

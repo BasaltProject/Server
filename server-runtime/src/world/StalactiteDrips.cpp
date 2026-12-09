@@ -33,7 +33,9 @@ enum class Fluid : std::uint8_t { None, Water, Lava };
 }
 
 /// parity: the `speleothems` block tag.
-[[nodiscard]] bool isSpeleothem(std::string_view path) { return path == "pointed_dripstone" || path == "sulfur_spike"; }
+[[nodiscard]] bool isSpeleothem(std::string_view path) {
+    return path == "pointed_dripstone" || path == "sulfur_spike" || path == "icicle";
+}
 
 [[nodiscard]] bool isStalactite(std::int32_t stateId) {
     return isSpeleothem(pathOf(stateId)) && propertyOf(stateId, "vertical_direction") == "down";

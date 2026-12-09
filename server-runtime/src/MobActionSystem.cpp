@@ -281,6 +281,10 @@ void MobActionSystem::hurtPlayer(ServerEntity& mob, std::int32_t playerId, float
     if (bee && landed) {
         beeStung(*world, mob, player, nullptr);
     }
+    // parity: `Frostbite.doHurtTarget`.
+    if (landed && mob.type().path() == "frostbite" && player->connection().addEffect) {
+        player->connection().addEffect(Identifier::vanilla("freezing"), 60, 0);
+    }
     if (tosses && landed && player->connection().pushBack) {
         if (const std::optional<entity::shieldBlows::Push> push =
                 entity::shieldBlows::hoglinThrow(mob, player->x, player->z, 0.0, toss);
@@ -327,6 +331,11 @@ void MobActionSystem::hurtMob(ServerEntity& mob, ServerEntity& target, float dam
     }
     if (bee) {
         beeStung(*world, mob, nullptr, &target);
+    }
+    if (mob.type().path() == "frostbite") {
+        static_cast<void>(addMobEffect(
+            *world, watchersOf(*world), target,
+            world::ActiveEffect{.effect = Identifier::vanilla("freezing"), .remainingTicks = 60}, mob.entityId()));
     }
     if (tosses) {
         if (const std::optional<entity::shieldBlows::Push> push = entity::shieldBlows::hoglinThrow(
@@ -672,6 +681,30 @@ void MobActionSystem::throwSnowball(world::LoadedWorld& world, ServerEntity& gol
     playSound(world, golem, "entity.snow_golem.shoot");
 }
 
+void MobActionSystem::throwIceBall(world::LoadedWorld& world, ServerEntity& mob, double targetX, double targetY,
+                                   double targetZ) {
+    // parity: `RangedZombie.performRangedAttack`, lifted by four times the ball's gravity.
+    constexpr double kArc = 0.12;
+    const entity::projectiles::Kind* kind = entity::projectiles::kindOf(Identifier::vanilla("ice_ball"));
+    const server::registry::EntityTypeEntry* entry =
+        kind == nullptr ? nullptr : server::registry::entityTypes::of(kind->type);
+    if (entry == nullptr) {
+        return;
+    }
+    const double fromY = mob.y + entity::mobBreathing::eyeHeightOf(mob) - kThrowDrop;
+    const double dx = targetX - mob.x;
+    const double dz = targetZ - mob.z;
+    const double lift = std::sqrt((dx * dx) + (dz * dz)) * kArc;
+    random::RandomSource random = freshRandom();
+    ServerEntity& ball =
+        entity::projectiles::spawn(world.state(), *kind, players_->allocateEntityId(), entry->protocolId, mob.x, fromY,
+                                   mob.z, dx, targetY + lift - fromY, dz, kArrowPower, arrowSpread(world), random);
+    ball.ownerId = mob.entityId();
+    playSound(world, mob, "entity.frostbite.throw", 1.0F, 0.4F / ((random.nextFloat() * 0.4F) + 0.8F),
+              wire::protocol::play::SoundSource::Hostile);
+    swing(mob);
+}
+
 void MobActionSystem::shootArrow(ServerEntity& mob, double targetX, double targetY, double targetZ, float power) {
     static_cast<void>(power);
     world::LoadedWorld* world = worldOf(mob);
@@ -687,6 +720,10 @@ void MobActionSystem::shootArrow(ServerEntity& mob, double targetX, double targe
     }
     if (mob.type().path() == "snow_golem") {
         throwSnowball(*world, mob, targetX, targetY, targetZ);
+        return;
+    }
+    if (mob.type().path() == "frostbite") {
+        throwIceBall(*world, mob, targetX, targetY, targetZ);
         return;
     }
     // parity: `Drowned.performRangedAttack`, a trident at 1.6 on the same arc.

@@ -140,8 +140,8 @@ namespace {
 
 [[nodiscard]] const std::set<std::string, std::less<>>& snowBiomes() {
     static const std::set<std::string, std::less<>> all{
-        "deep_frozen_ocean", "frozen_ocean", "frozen_river", "ice_spikes",   "snowy_beach", "snowy_taiga",
-        "snowy_plains",      "grove",        "snowy_slopes", "frozen_peaks", "jagged_peaks"};
+        "deep_frozen_ocean", "frozen_ocean", "frozen_river", "ice_spikes",   "snowy_beach",  "snowy_taiga",
+        "snowy_plains",      "grove",        "snowy_slopes", "frozen_peaks", "jagged_peaks", "ice_caves"};
     return all;
 }
 

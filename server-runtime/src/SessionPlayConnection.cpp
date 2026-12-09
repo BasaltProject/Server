@@ -447,6 +447,25 @@ player::PlayerConnection ClientSession::playerConnection() {
     return connection;
 }
 
+bool ClientSession::evictDuplicateLogin(player::PlayerRegistry& registry) {
+    // parity: `PlayerList.disconnectAllPlayersWithProfile`, and the new login waits until the old one is saved.
+    const wire::common::Uuid uuid = pendingProfile_->id;
+    PlayerSession* other = registry.get(uuid);
+    if (other != nullptr && other != playerSession_.get() && other->connection().disconnect) {
+        other->connection().disconnect(wire::text::Component::translatable("multiplayer.disconnect.duplicate_login"));
+    }
+    // parity: a login times out after 600 ticks.
+    const auto held = [&] {
+        return (registry.get(uuid) != nullptr && registry.get(uuid) != playerSession_.get()) ||
+               std::ranges::any_of(registry.departing(),
+                                   [&uuid](const PlayerSession* leaving) { return leaving->uuid() == uuid; });
+    };
+    for (std::int32_t waited = 0; held() && waited < 3000; ++waited) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    }
+    return !held();
+}
+
 void ClientSession::enterPlay() {
     net::ConnectionGate::JoinTicket joinTicket;
     if (!switchingToConfiguration_.load() && options_.gate != nullptr) {
@@ -460,6 +479,10 @@ void ClientSession::enterPlay() {
     }
     player::PlayerRegistry* registry = options_.playerRegistry;
     if (registry == nullptr || !pendingProfile_.has_value()) {
+        connection_.close();
+        return;
+    }
+    if (!evictDuplicateLogin(*registry)) {
         connection_.close();
         return;
     }

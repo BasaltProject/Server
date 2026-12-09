@@ -109,7 +109,7 @@ const std::vector<PatchSpec>& specs() {
         return false;
     }
     return std::ranges::any_of(kHorizontalOffsets, [&](const std::pair<std::int32_t, std::int32_t>& offset) {
-        return registry::blockFluids::hasWaterFluid(
+        return isSourceWaterFluid(
             region.get(DecorationPos{position.x + offset.first, position.y - 1, position.z + offset.second}));
     });
 }

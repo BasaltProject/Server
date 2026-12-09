@@ -15,13 +15,41 @@ namespace {
 using namespace std::string_view_literals;
 
 /// Every type whose class extends `Monster`.
-constexpr std::array kMonsters{
-    "blaze"sv,    "bogged"sv,         "breeze"sv,          "cave_spider"sv,     "creaking"sv, "creeper"sv,
-    "drowned"sv,  "elder_guardian"sv, "enderman"sv,        "endermite"sv,       "evoker"sv,   "giant"sv,
-    "guardian"sv, "husk"sv,           "illusioner"sv,      "parched"sv,         "piglin"sv,   "piglin_brute"sv,
-    "pillager"sv, "ravager"sv,        "silverfish"sv,      "skeleton"sv,        "spider"sv,   "stray"sv,
-    "vex"sv,      "vindicator"sv,     "warden"sv,          "witch"sv,           "wither"sv,   "wither_skeleton"sv,
-    "zoglin"sv,   "zombie"sv,         "zombie_villager"sv, "zombified_piglin"sv};
+constexpr std::array kMonsters{"blaze"sv,
+                               "bogged"sv,
+                               "breeze"sv,
+                               "cave_spider"sv,
+                               "creaking"sv,
+                               "creeper"sv,
+                               "drowned"sv,
+                               "elder_guardian"sv,
+                               "enderman"sv,
+                               "endermite"sv,
+                               "evoker"sv,
+                               "frostbite"sv,
+                               "giant"sv,
+                               "guardian"sv,
+                               "husk"sv,
+                               "illusioner"sv,
+                               "parched"sv,
+                               "piglin"sv,
+                               "piglin_brute"sv,
+                               "pillager"sv,
+                               "ravager"sv,
+                               "silverfish"sv,
+                               "skeleton"sv,
+                               "spider"sv,
+                               "stray"sv,
+                               "vex"sv,
+                               "vindicator"sv,
+                               "warden"sv,
+                               "witch"sv,
+                               "wither"sv,
+                               "wither_skeleton"sv,
+                               "zoglin"sv,
+                               "zombie"sv,
+                               "zombie_villager"sv,
+                               "zombified_piglin"sv};
 
 /// Every type whose class extends `Animal`.
 constexpr std::array kAnimals{"armadillo"sv, "axolotl"sv,        "bee"sv,          "camel"sv,          "camel_husk"sv,
@@ -37,7 +65,8 @@ constexpr std::array kWaterCreatures{"cod"sv,    "dolphin"sv, "glow_squid"sv, "p
                                      "salmon"sv, "squid"sv,   "tadpole"sv,    "tropical_fish"sv};
 
 /// parity: the zombie family, where a baby is worth two and a half times as much.
-constexpr std::array kZombies{"drowned"sv, "husk"sv, "zombie"sv, "zombie_villager"sv, "zombified_piglin"sv};
+constexpr std::array kZombies{"drowned"sv, "frostbite"sv,       "husk"sv,
+                              "zombie"sv,  "zombie_villager"sv, "zombified_piglin"sv};
 
 /// parity: `EquipmentSlot.VALUES` up to the saddle.
 constexpr std::array kExperienceSlots{"mainhand"sv, "offhand"sv, "feet"sv, "legs"sv, "chest"sv, "head"sv, "body"sv};

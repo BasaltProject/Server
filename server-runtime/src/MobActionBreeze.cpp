@@ -51,6 +51,7 @@ void MobActionSystem::tickBreeze(world::LoadedWorld& world, entity::ai::MobConte
     // parity: the core's `Swim(0.8)`.
     if (inWater && context.random.nextFloat() < 0.8F) {
         breeze.velocityY += 0.04;
+        breeze.fluidJumping = true;
     }
     // parity: `HURT_BY`, which lasts while the last damage is under two seconds old.
     if (breeze.hurtBy.has_value()) {

@@ -132,8 +132,7 @@ struct Hit {
             soakedResult.changes.push_back(
                 FluidChange{.x = hit.x, .y = hit.y, .z = hit.z, .stateId = *soaked, .washedAway = *clicked});
             // parity: `SimpleWaterloggedBlock.placeLiquid` books water's own turn right after the.
-            context.world.scheduleFluidTick(hit.x, hit.y, hit.z, fluidId(FluidKind::Water, true),
-                                            fluidFlow::kWaterTickDelay);
+            context.world.scheduleFluidTick(hit.x, hit.y, hit.z, fluidId(FluidKind::Water), fluidFlow::kWaterTickDelay);
             for (const FluidChange& change : fluidFlow::onBlockChanged(context, hit.x, hit.y, hit.z)) {
                 soakedResult.changes.push_back(change);
             }

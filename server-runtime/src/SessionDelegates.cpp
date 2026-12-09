@@ -120,10 +120,8 @@ play::SpawnInfo ClientSession::spawnInfo(play::Gamemode gamemode) const {
         .dimension =
             currentWorld_ == nullptr ? 0 : config::dimensionFacts(currentWorld_->declaration().dimension).registryIndex,
         .dimensionName = currentWorld_ == nullptr ? "minecraft:overworld" : currentWorld_->levelKey(),
-        .hashedSeed = 0,
         .gamemode = gamemode,
         .previousGamemode = -1,
-        .isDebug = false,
         .isFlat = currentWorld_ != nullptr && currentWorld_->declaration().type == config::WorldType::Flat,
         .death = playerSession_ != nullptr ? playerSession_->lastDeath : std::nullopt,
         .portalCooldown = 0,

@@ -20,20 +20,22 @@
 namespace basalt::server::runtime::bedrock {
 namespace {
 
-[[nodiscard]] std::int32_t bedrockBiomeOf(const std::int32_t javaId) {
-    static const std::vector<std::int32_t> kByJavaId = [] {
+[[nodiscard]] std::int32_t bedrockBiomeOf(const std::int32_t javaId, const int protocol) {
+    thread_local int builtFor = 0;
+    thread_local std::vector<std::int32_t> byJavaId;
+    if (builtFor != protocol) {
+        builtFor = protocol;
         const auto& registry = server::registry::biomes::registry();
-        std::vector<std::int32_t> built(registry.size(), wire::bedrock::kFallbackBedrockBiome);
-        for (std::size_t id = 0; id < built.size(); ++id) {
+        byJavaId.assign(registry.size(), wire::bedrock::kFallbackBedrockBiome);
+        for (std::size_t id = 0; id < byJavaId.size(); ++id) {
             if (const server::registry::Biome* biome = registry.byId(static_cast<std::int32_t>(id)); biome != nullptr) {
-                built[id] =
-                    wire::bedrock::bedrockBiomeId(biome->id.toString()).value_or(wire::bedrock::kFallbackBedrockBiome);
+                byJavaId[id] = wire::bedrock::bedrockBiomeId(biome->id.toString(), protocol)
+                                   .value_or(wire::bedrock::kFallbackBedrockBiome);
             }
         }
-        return built;
-    }();
-    return javaId >= 0 && static_cast<std::size_t>(javaId) < kByJavaId.size()
-               ? kByJavaId[static_cast<std::size_t>(javaId)]
+    }
+    return javaId >= 0 && static_cast<std::size_t>(javaId) < byJavaId.size()
+               ? byJavaId[static_cast<std::size_t>(javaId)]
                : wire::bedrock::kFallbackBedrockBiome;
 }
 
@@ -82,11 +84,17 @@ std::vector<std::uint8_t> writeColumn(const server::world::Chunk& chunk, const i
         }
     };
     // parity: Geyser's `BiomeTranslator`.
-    const wire::bedrock::FillBiomes fillBiomes = [&](const std::int32_t section, wire::bedrock::BiomeQuarts& quarts) {
+    const wire::bedrock::FillBiomes fillBiomes = [&](const std::int32_t section, wire::bedrock::BiomeBlocks& out) {
         std::array<std::int32_t, server::world::ChunkSection::kBiomes> javaIds{};
         chunk.section(static_cast<std::size_t>(section)).copyBiomeIdsInto(javaIds);
-        for (std::size_t quart = 0; quart < javaIds.size(); ++quart) {
-            quarts[quart] = bedrockBiomeOf(javaIds[quart]);
+        std::int32_t last = -1;
+        std::int32_t mapped = 0;
+        for (std::size_t block = 0; block < javaIds.size(); ++block) {
+            if (javaIds[block] != last) {
+                last = javaIds[block];
+                mapped = bedrockBiomeOf(last, protocol);
+            }
+            out[block] = mapped;
         }
     };
 

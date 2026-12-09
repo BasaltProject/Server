@@ -9,6 +9,7 @@
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
 #include <basalt/server/runtime/player/PlayerRegistry.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
+#include <basalt/server/runtime/world/FluidFlow.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/wire/common/Mth.hpp>
@@ -186,7 +187,7 @@ void MobActionSystem::tickAxolotl(world::LoadedWorld& world, entity::ai::MobCont
             std::optional<kit::Block> found;
             const kit::Block own{mth::floor(axolotl.x), mth::floor(axolotl.y), mth::floor(axolotl.z)};
             found = kit::nearestBlock(context, 6, 6, [&](std::int32_t stateId) {
-                return world::fluids::of(stateId) == world::Submersion::Water;
+                return world::fluids::of(stateId) == world::Submersion::Water && world::isSourceFluid(stateId);
             });
             if (found.has_value() && ((*found)[0] != own[0] || (*found)[2] != own[2])) {
                 kit::walkTo(state.motion, {(*found)[0] + 0.5, static_cast<double>((*found)[1]), (*found)[2] + 0.5},

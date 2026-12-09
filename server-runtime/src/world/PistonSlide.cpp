@@ -248,7 +248,7 @@ void destroyPushed(const Context& context, const Push& push, std::vector<BlockCh
     for (const Carried& entry : carried) {
         // parity: `PistonMovingBlockEntity` runs `Block.updateFromNeighbourShapes` on the state it is.
         if (registry::blockFluids::hasWaterFluid(entry.stateId)) {
-            context.world.scheduleFluidTick(entry.at[0], entry.at[1], entry.at[2], fluidId(FluidKind::Water, true),
+            context.world.scheduleFluidTick(entry.at[0], entry.at[1], entry.at[2], fluidId(FluidKind::Water),
                                             fluidFlow::kWaterTickDelay);
         }
         const std::int32_t stateId = dried(entry.stateId);

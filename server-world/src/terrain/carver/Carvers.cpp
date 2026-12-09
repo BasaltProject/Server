@@ -1,6 +1,5 @@
 #include <basalt/server/random/RandomSource.hpp>
 #include <basalt/server/random/WorldgenSeeds.hpp>
-#include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/world/Chunk.hpp>
 #include <basalt/server/world/noise/JavaMath.hpp>
@@ -528,12 +527,12 @@ const std::vector<std::shared_ptr<const WorldCarver>>& CarverRegistry::forBiome(
     return biomes_.emplace(key, std::move(list)).first->second;
 }
 
-void carve(Chunk& chunk, std::int64_t seed, NoiseChunk& noiseChunk, const NoiseRouter& router, CarverRegistry& registry,
-           const CarverBiome& biomeAt, const TopMaterial& topMaterial,
-           const std::function<bool(std::int32_t, std::int32_t, std::int32_t)>* filter) {
+CarvingMask carvingMask(const Chunk& chunk, std::int64_t seed, const NoiseRouter& router, CarverRegistry& registry,
+                        const CarverBiome& biomeAt, const CarvingFilter* filter) {
     const std::int32_t minGenY = router.minY;
     const std::int32_t genDepth = router.height;
-    CarvingMask mask{minGenY + 1, minGenY + genDepth - 1 - kProtectedBlocksOnTop};
+    CarvingMask mask{minGenY + 1,
+                     std::min(minGenY + genDepth - 1, chunk.verticalBounds().maxY()) - kProtectedBlocksOnTop};
     random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0LL));
     for (std::int32_t dx = -kSourceRange; dx <= kSourceRange; ++dx) {
         for (std::int32_t dz = -kSourceRange; dz <= kSourceRange; ++dz) {
@@ -550,75 +549,40 @@ void carve(Chunk& chunk, std::int64_t seed, NoiseChunk& noiseChunk, const NoiseR
             }
         }
     }
-    // parity: `applyCarvingMask`.
-    const std::int32_t height = mask.height();
-    const std::int32_t bedrock = registry::blocks::bedrock().stateId;
-    const std::int32_t dirt = registry::blocks::named("dirt")->stateId;
-    Aquifer& aquifer = noiseChunk.aquifer();
-    const auto total = static_cast<std::int32_t>(mask.bits.size());
-    std::int32_t index = 0;
-    while (index < total) {
-        if (!mask.bits[static_cast<std::size_t>(index)]) {
-            ++index;
-            continue;
-        }
-        std::int32_t end = index;
-        while (end + 1 < total && mask.bits[static_cast<std::size_t>(end + 1)]) {
-            ++end;
-        }
-        for (std::int32_t column = index / height; column <= end / height; ++column) {
-            const std::int32_t localX = (column >> 4) & 15;
-            const std::int32_t localZ = column & 15;
-            const std::int32_t base = column * height;
-            const std::int32_t bottomY = std::max(index - base, 0) + mask.minY;
-            const std::int32_t topY = std::min(end - base, height - 1) + mask.minY;
-            const std::int32_t worldX = chunk.chunkX() * 16 + localX;
-            const std::int32_t worldZ = chunk.chunkZ() * 16 + localZ;
-            bool hasGrass = false;
-            for (std::int32_t worldY = topY; worldY >= bottomY; --worldY) {
-                if (filter != nullptr && *filter && !(*filter)(localX, worldY, localZ)) {
-                    continue;
-                }
-                const std::int32_t old = chunk.blockStateId(localX, worldY, localZ);
-                if (old == bedrock) {
-                    continue;
-                }
-                const std::optional<registry::BlockState> oldState = registry::blocks::byStateId(old);
-                if (oldState.has_value() &&
-                    (oldState->block.path() == "grass_block" || oldState->block.path() == "mycelium")) {
-                    hasGrass = true;
-                }
-                const std::optional<std::int32_t> state = aquifer.computeSubstance(worldX, worldY, worldZ, 0.0);
-                if (!state.has_value()) {
-                    continue;
-                }
-                chunk.setBlockStateId(localX, worldY, localZ, *state);
-                const bool fluid = registry::blockFluids::hasFluid(*state);
-                if (aquifer.shouldScheduleFluidUpdate() && fluid) {
-                    chunk.markFluidUpdate(worldX, worldY, worldZ);
-                }
-                if (hasGrass && worldY - 1 >= chunk.verticalBounds().minY() &&
-                    chunk.blockStateId(localX, worldY - 1, localZ) == dirt) {
-                    if (const std::optional<std::int32_t> top = topMaterial(worldX, worldY - 1, worldZ, fluid);
-                        top.has_value()) {
-                        chunk.setBlockStateId(localX, worldY - 1, localZ, *top);
-                        if (registry::blockFluids::hasFluid(*top)) {
-                            chunk.markFluidUpdate(worldX, worldY - 1, worldZ);
-                        }
+    if (filter != nullptr && *filter) {
+        for (std::int32_t x = 0; x < 16; ++x) {
+            for (std::int32_t z = 0; z < 16; ++z) {
+                for (std::int32_t y = mask.minY; y <= mask.maxY; ++y) {
+                    if (mask.carved(x, y, z) && !(*filter)(x, y, z)) {
+                        mask.bits[static_cast<std::size_t>(y - mask.minY + (z + (x << 4)) * mask.height())] = false;
                     }
                 }
             }
         }
-        index = end + 1;
     }
+    return mask;
 }
 
 void carveShape(Chunk& chunk, const NoiseRouter& router, const CarverBiome& biomeAt) {
     NoiseChunk noiseChunk{
         router, nullptr,
         densityfunction::DensityVolume{16, router.height, 16, chunk.chunkX() * 16, router.minY, chunk.chunkZ() * 16}};
-    carve(chunk, router.state->seed(), noiseChunk, router, *router.carvers, biomeAt,
-          [](std::int32_t, std::int32_t, std::int32_t, bool) { return std::optional<std::int32_t>{}; });
+    const CarvingMask mask = carvingMask(chunk, router.state->seed(), router, *router.carvers, biomeAt);
+    const std::int32_t bedrock = registry::blocks::bedrock().stateId;
+    for (std::int32_t x = 0; x < 16; ++x) {
+        for (std::int32_t z = 0; z < 16; ++z) {
+            for (std::int32_t y = mask.maxY; y >= mask.minY; --y) {
+                if (!mask.carved(x, y, z) || chunk.blockStateId(x, y, z) == bedrock) {
+                    continue;
+                }
+                const std::optional<std::int32_t> state =
+                    noiseChunk.aquifer().computeSubstance(chunk.chunkX() * 16 + x, y, chunk.chunkZ() * 16 + z, 0.0);
+                if (state.has_value()) {
+                    chunk.setBlockStateId(x, y, z, *state);
+                }
+            }
+        }
+    }
 }
 
 } // namespace basalt::server::world::terrain::carver

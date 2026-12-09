@@ -47,8 +47,8 @@ constexpr auto kHorizontal =
 constexpr auto kStacking =
     std::to_array<std::string_view>({"candles", "pickles", "eggs", "layers", "flower_amount", "segment_amount"});
 
-constexpr auto kClickedFaceBlocks =
-    std::to_array<std::string_view>({"lightning_rod", "end_rod", "shulker_box", "amethyst_cluster", "amethyst_bud"});
+constexpr auto kClickedFaceBlocks = std::to_array<std::string_view>(
+    {"lightning_rod", "end_rod", "shulker_box", "amethyst_cluster", "amethyst_bud", "ice_crystal"});
 
 constexpr auto kPlayerFacingBlocks =
     std::to_array<std::string_view>({"campfire", "bell", "decorated_pot", "calibrated_sculk_sensor"});
@@ -411,6 +411,11 @@ constexpr std::int64_t kQuarterTable = 16384;
     if (!definition.valuesOf("vertical_direction").empty()) {
         properties["vertical_direction"] = placement.face == Direction::Down ? "down" : "up";
         properties["thickness"] = "tip";
+    }
+    // parity: `IcicleBlock.getStateForPlacement`, attached when it starts its own column.
+    if (path == "icicle" && world != nullptr) {
+        const std::int32_t behind = placement.face == Direction::Down ? y + 1 : y - 1;
+        properties["attached"] = pathOf(stateAt(*world, x, behind, z)) == "icicle" ? "false" : "true";
     }
     // parity: `CrafterBlock.getStateForPlacement`, whose front is where the player is not.
     if (!definition.valuesOf("orientation").empty()) {

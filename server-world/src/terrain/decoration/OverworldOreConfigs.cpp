@@ -4,6 +4,7 @@
 #include <basalt/server/world/terrain/decoration/OverworldOreConfigs.hpp>
 #include <basalt/server/world/terrain/decoration/StoneBlockTags.hpp>
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <stdexcept>
@@ -70,36 +71,133 @@ const BlockSet& oneBiome(std::string_view name) {
     return interned.emplace(std::string{name}, BlockSet{std::string{name}}).first->second;
 }
 
-const BlockSet& allBiomesExcept(std::string_view name) {
-    static std::map<std::string, BlockSet, std::less<>> interned;
-    const auto found = interned.find(name);
-    if (found != interned.end()) {
-        return found->second;
-    }
-    BlockSet built = allBiomes();
-    built.erase(built.find(name));
-    return interned.emplace(std::string{name}, std::move(built)).first->second;
-}
-
 [[nodiscard]] ConfiguredOre singleTarget(std::int32_t size, float discard, std::string_view block) {
-    return ConfiguredOre{size, discard, {Target{&baseStoneOverworld(), stateIdOf(block), std::nullopt}}};
+    return ConfiguredOre{size, discard, {Target{&baseStoneOverworld(), stateIdOf(block)}}};
 }
 
 [[nodiscard]] ConfiguredOre pairedTarget(std::int32_t size, float discard, std::string_view stoneBlock,
                                          std::string_view deepslateBlock) {
+    const BlockSet* byHeight = &stoneBlockTags::heightSpecificOreReplaceables();
     return ConfiguredOre{size,
                          discard,
-                         {Target{&stoneOreReplaceables(), stateIdOf(stoneBlock), std::pair{0, 2031}},
-                          Target{&deepslateOreReplaceables(), stateIdOf(deepslateBlock), std::pair{-2032, 8}}}};
+                         {Target{&stoneOreReplaceables(), stateIdOf(stoneBlock)},
+                          Target{&deepslateOreReplaceables(), stateIdOf(deepslateBlock)},
+                          Target{byHeight, stateIdOf(stoneBlock), 4, 2031},
+                          Target{byHeight, stateIdOf(deepslateBlock)}}};
+}
+
+[[nodiscard]] const BlockSet& withoutBiomes(const BlockSet& removed) {
+    static std::map<BlockSet, BlockSet> interned;
+    const auto found = interned.find(removed);
+    if (found != interned.end()) {
+        return found->second;
+    }
+    BlockSet built = allBiomes();
+    for (const std::string& name : removed) {
+        built.erase(name);
+    }
+    return interned.emplace(removed, std::move(built)).first->second;
+}
+
+[[nodiscard]] PlacedOre iceCaveOre(std::int32_t index, const PlacedOre& regular) {
+    PlacedOre ore = regular;
+    ore.globalIndex = index;
+    ore.biomes = &oneBiome("ice_caves");
+    if (regular.feature.targets.size() == 1) {
+        ore.feature.targets.front().replaceable = &stoneBlockTags::iceCaveBaseStone();
+        return ore;
+    }
+    const BlockSet* byHeight = &stoneBlockTags::iceCaveHeightSpecific();
+    ore.prelude =
+        ConfiguredOre{20,
+                      0.0F,
+                      {Target{&stoneOreReplaceables(), stateIdOf("stone")},
+                       Target{&deepslateOreReplaceables(), stateIdOf("deepslate")},
+                       Target{byHeight, stateIdOf("stone"), 4, 2031}, Target{byHeight, stateIdOf("deepslate")}}};
+    return ore;
+}
+
+std::map<std::int32_t, PlacedOre> regularOres() {
+    const BlockSet* common = &withoutBiomes({"ice_caves"});
+    return {
+        {0, PlacedOre{0, fixedCount(7), uniformHeight(0, 160), common, singleTarget(33, 0.0F, "dirt")}},
+        {1, PlacedOre{1, fixedCount(14), uniformHeight(-64, 319), common, singleTarget(33, 0.0F, "gravel")}},
+        {2, PlacedOre{2, rarityCount(6), uniformHeight(64, 128), common, singleTarget(64, 0.0F, "granite")}},
+        {3, PlacedOre{3, fixedCount(2), uniformHeight(0, 60), common, singleTarget(64, 0.0F, "granite")}},
+        {4, PlacedOre{4, rarityCount(6), uniformHeight(64, 128), common, singleTarget(64, 0.0F, "diorite")}},
+        {5, PlacedOre{5, fixedCount(2), uniformHeight(0, 60), common, singleTarget(64, 0.0F, "diorite")}},
+        {6, PlacedOre{6, rarityCount(6), uniformHeight(64, 128), common, singleTarget(64, 0.0F, "andesite")}},
+        {7, PlacedOre{7, fixedCount(2), uniformHeight(0, 60), common, singleTarget(64, 0.0F, "andesite")}},
+        {8, PlacedOre{8, fixedCount(2), uniformHeight(-64, 0), &allBiomes(), singleTarget(64, 0.0F, "tuff")}},
+        {9, PlacedOre{9, fixedCount(30), uniformHeight(136, 319), common,
+                      pairedTarget(17, 0.0F, "coal_ore", "deepslate_coal_ore")}},
+        {10, PlacedOre{10, fixedCount(20), triangleHeight(0, 192), common,
+                       pairedTarget(17, 0.5F, "coal_ore", "deepslate_coal_ore")}},
+        {11, PlacedOre{11, fixedCount(90), triangleHeight(80, 384), common,
+                       pairedTarget(9, 0.0F, "iron_ore", "deepslate_iron_ore")}},
+        {12, PlacedOre{12, fixedCount(10), triangleHeight(-24, 56), common,
+                       pairedTarget(9, 0.0F, "iron_ore", "deepslate_iron_ore")}},
+        {13, PlacedOre{13, fixedCount(10), uniformHeight(-64, 72), common,
+                       pairedTarget(4, 0.0F, "iron_ore", "deepslate_iron_ore")}},
+        {14, PlacedOre{14, fixedCount(4), triangleHeight(-64, 32), common,
+                       pairedTarget(9, 0.5F, "gold_ore", "deepslate_gold_ore")}},
+        {15, PlacedOre{15, uniformCount(0, 1), uniformHeight(-64, -48), common,
+                       pairedTarget(9, 0.5F, "gold_ore", "deepslate_gold_ore")}},
+        {16, PlacedOre{16, fixedCount(4), uniformHeight(-64, 15), common,
+                       pairedTarget(8, 0.0F, "redstone_ore", "deepslate_redstone_ore")}},
+        {17, PlacedOre{17, fixedCount(8), triangleHeight(-96, -32), common,
+                       pairedTarget(8, 0.0F, "redstone_ore", "deepslate_redstone_ore")}},
+        {18, PlacedOre{18, fixedCount(7), triangleHeight(-144, 16), common,
+                       pairedTarget(4, 0.5F, "diamond_ore", "deepslate_diamond_ore")}},
+        {19, PlacedOre{19, fixedCount(2), uniformHeight(-64, -4), common,
+                       pairedTarget(8, 0.5F, "diamond_ore", "deepslate_diamond_ore")}},
+        {20, PlacedOre{20, rarityCount(9), triangleHeight(-144, 16), common,
+                       pairedTarget(12, 0.7F, "diamond_ore", "deepslate_diamond_ore")}},
+        {21, PlacedOre{21, fixedCount(4), triangleHeight(-144, 16), common,
+                       pairedTarget(8, 1.0F, "diamond_ore", "deepslate_diamond_ore")}},
+        {22, PlacedOre{22, fixedCount(2), triangleHeight(-32, 32), common,
+                       pairedTarget(7, 0.0F, "lapis_ore", "deepslate_lapis_ore")}},
+        {23, PlacedOre{23, fixedCount(4), uniformHeight(-64, 64), common,
+                       pairedTarget(7, 1.0F, "lapis_ore", "deepslate_lapis_ore")}},
+        {24, PlacedOre{24, fixedCount(16), triangleHeight(-16, 112), &oneBiome("dripstone_caves"),
+                       pairedTarget(20, 0.0F, "copper_ore", "deepslate_copper_ore")}},
+        {25, PlacedOre{25, fixedCount(16), triangleHeight(-16, 112), &withoutBiomes({"dripstone_caves", "ice_caves"}),
+                       pairedTarget(10, 0.0F, "copper_ore", "deepslate_copper_ore")}},
+        {27, PlacedOre{27, fixedCount(46), uniformHeight(-64, 256), &oneBiome("lush_caves"),
+                       singleTarget(33, 0.0F, "clay")}},
+        {28, PlacedOre{28, fixedCount(50), uniformHeight(32, 256), &badlandsBiomes(),
+                       pairedTarget(9, 0.0F, "gold_ore", "deepslate_gold_ore")}},
+        {33, PlacedOre{33, fixedCount(100), triangleHeight(-16, 480), &mountainBiomes(),
+                       pairedTarget(3, 0.0F, "emerald_ore", "deepslate_emerald_ore")}},
+    };
 }
 
 } // namespace
 
 bool targetMatches(const Target& target, std::string_view blockPath, std::int32_t y) {
-    if (target.heightSpecific.has_value() && stoneBlockTags::heightSpecificOreReplaceables().contains(blockPath)) {
-        return y >= target.heightSpecific->first && y <= target.heightSpecific->second;
-    }
-    return target.replaceable->contains(blockPath);
+    return y >= target.minY && y <= target.maxY && target.replaceable->contains(blockPath);
+}
+
+const std::map<std::int32_t, PlacedOre>& oreFeaturesByIndex() {
+    static const std::map<std::int32_t, PlacedOre> features = [] {
+        // parity: the 21 ice cave ores sort between `ore_tuff` and `ore_coal_upper`.
+        constexpr std::int32_t kFirstIceCave = 9;
+        constexpr std::int32_t kIceCaveCount = 21;
+        constexpr std::array<std::int32_t, kIceCaveCount> kMirrored = {9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                                                                       20, 21, 22, 23, 25, 1,  4,  5,  6,  7};
+        const std::map<std::int32_t, PlacedOre> regular = regularOres();
+        std::map<std::int32_t, PlacedOre> built;
+        for (const auto& [index, ore] : regular) {
+            const std::int32_t shifted = index < kFirstIceCave ? index : index + kIceCaveCount;
+            built.emplace(shifted, ore).first->second.globalIndex = shifted;
+        }
+        for (std::int32_t at = 0; at < kIceCaveCount; ++at) {
+            const std::int32_t index = kFirstIceCave + at;
+            built.emplace(index, iceCaveOre(index, regular.at(kMirrored[static_cast<std::size_t>(at)])));
+        }
+        return built;
+    }();
+    return features;
 }
 
 const BlockSet& allBiomes() {
@@ -158,6 +256,7 @@ const BlockSet& allBiomes() {
                                     "lush_caves",
                                     "deep_dark",
                                     "sulfur_caves",
+                                    "ice_caves",
                                     "dappled_forest"};
     return blocks;
 }
@@ -170,61 +269,6 @@ const BlockSet& defaultDiskBiomes() {
         return built;
     }();
     return blocks;
-}
-
-const std::map<std::int32_t, PlacedOre>& oreFeaturesByIndex() {
-    static const std::map<std::int32_t, PlacedOre> features = {
-        {0, PlacedOre{0, fixedCount(7), uniformHeight(0, 160), &allBiomes(), singleTarget(33, 0.0F, "dirt")}},
-        {1, PlacedOre{1, fixedCount(14), uniformHeight(-64, 319), &allBiomes(), singleTarget(33, 0.0F, "gravel")}},
-        {2, PlacedOre{2, rarityCount(6), uniformHeight(64, 128), &allBiomes(), singleTarget(64, 0.0F, "granite")}},
-        {3, PlacedOre{3, fixedCount(2), uniformHeight(0, 60), &allBiomes(), singleTarget(64, 0.0F, "granite")}},
-        {4, PlacedOre{4, rarityCount(6), uniformHeight(64, 128), &allBiomes(), singleTarget(64, 0.0F, "diorite")}},
-        {5, PlacedOre{5, fixedCount(2), uniformHeight(0, 60), &allBiomes(), singleTarget(64, 0.0F, "diorite")}},
-        {6, PlacedOre{6, rarityCount(6), uniformHeight(64, 128), &allBiomes(), singleTarget(64, 0.0F, "andesite")}},
-        {7, PlacedOre{7, fixedCount(2), uniformHeight(0, 60), &allBiomes(), singleTarget(64, 0.0F, "andesite")}},
-        {8, PlacedOre{8, fixedCount(2), uniformHeight(-64, 0), &allBiomes(), singleTarget(64, 0.0F, "tuff")}},
-        {9, PlacedOre{9, fixedCount(30), uniformHeight(136, 319), &allBiomes(),
-                      pairedTarget(17, 0.0F, "coal_ore", "deepslate_coal_ore")}},
-        {10, PlacedOre{10, fixedCount(20), triangleHeight(0, 192), &allBiomes(),
-                       pairedTarget(17, 0.5F, "coal_ore", "deepslate_coal_ore")}},
-        {11, PlacedOre{11, fixedCount(90), triangleHeight(80, 384), &allBiomes(),
-                       pairedTarget(9, 0.0F, "iron_ore", "deepslate_iron_ore")}},
-        {12, PlacedOre{12, fixedCount(10), triangleHeight(-24, 56), &allBiomes(),
-                       pairedTarget(9, 0.0F, "iron_ore", "deepslate_iron_ore")}},
-        {13, PlacedOre{13, fixedCount(10), uniformHeight(-64, 72), &allBiomes(),
-                       pairedTarget(4, 0.0F, "iron_ore", "deepslate_iron_ore")}},
-        {14, PlacedOre{14, fixedCount(4), triangleHeight(-64, 32), &allBiomes(),
-                       pairedTarget(9, 0.5F, "gold_ore", "deepslate_gold_ore")}},
-        {15, PlacedOre{15, uniformCount(0, 1), uniformHeight(-64, -48), &allBiomes(),
-                       pairedTarget(9, 0.5F, "gold_ore", "deepslate_gold_ore")}},
-        {16, PlacedOre{16, fixedCount(4), uniformHeight(-64, 15), &allBiomes(),
-                       pairedTarget(8, 0.0F, "redstone_ore", "deepslate_redstone_ore")}},
-        {17, PlacedOre{17, fixedCount(8), triangleHeight(-96, -32), &allBiomes(),
-                       pairedTarget(8, 0.0F, "redstone_ore", "deepslate_redstone_ore")}},
-        {18, PlacedOre{18, fixedCount(7), triangleHeight(-144, 16), &allBiomes(),
-                       pairedTarget(4, 0.5F, "diamond_ore", "deepslate_diamond_ore")}},
-        {19, PlacedOre{19, fixedCount(2), uniformHeight(-64, -4), &allBiomes(),
-                       pairedTarget(8, 0.5F, "diamond_ore", "deepslate_diamond_ore")}},
-        {20, PlacedOre{20, rarityCount(9), triangleHeight(-144, 16), &allBiomes(),
-                       pairedTarget(12, 0.7F, "diamond_ore", "deepslate_diamond_ore")}},
-        {21, PlacedOre{21, fixedCount(4), triangleHeight(-144, 16), &allBiomes(),
-                       pairedTarget(8, 1.0F, "diamond_ore", "deepslate_diamond_ore")}},
-        {22, PlacedOre{22, fixedCount(2), triangleHeight(-32, 32), &allBiomes(),
-                       pairedTarget(7, 0.0F, "lapis_ore", "deepslate_lapis_ore")}},
-        {23, PlacedOre{23, fixedCount(4), uniformHeight(-64, 64), &allBiomes(),
-                       pairedTarget(7, 1.0F, "lapis_ore", "deepslate_lapis_ore")}},
-        {24, PlacedOre{24, fixedCount(16), triangleHeight(-16, 112), &oneBiome("dripstone_caves"),
-                       pairedTarget(20, 0.0F, "copper_ore", "deepslate_copper_ore")}},
-        {25, PlacedOre{25, fixedCount(16), triangleHeight(-16, 112), &allBiomesExcept("dripstone_caves"),
-                       pairedTarget(10, 0.0F, "copper_ore", "deepslate_copper_ore")}},
-        {27, PlacedOre{27, fixedCount(46), uniformHeight(-64, 256), &oneBiome("lush_caves"),
-                       singleTarget(33, 0.0F, "clay")}},
-        {28, PlacedOre{28, fixedCount(50), uniformHeight(32, 256), &badlandsBiomes(),
-                       pairedTarget(9, 0.0F, "gold_ore", "deepslate_gold_ore")}},
-        {33, PlacedOre{33, fixedCount(100), triangleHeight(-16, 480), &mountainBiomes(),
-                       pairedTarget(3, 0.0F, "emerald_ore", "deepslate_emerald_ore")}},
-    };
-    return features;
 }
 
 const PlacedOre& infestedOre() {

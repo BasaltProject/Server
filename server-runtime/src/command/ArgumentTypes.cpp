@@ -33,10 +33,7 @@ public:
         return ArgumentValue::of(std::move(*word));
     }
 
-    [[nodiscard]] ArgumentParser wire() const override {
-        return ArgumentParser{parserId::kBrigadierString,
-                              ArgumentParser::StringProperties{.kind = ArgumentParser::StringKind::SingleWord}};
-    }
+    [[nodiscard]] ArgumentParser wire() const override { return ArgumentParser{parserId::kWord}; }
 };
 
 class QuotableStringArgument final : public ArgumentType {
@@ -50,10 +47,7 @@ public:
         return ArgumentValue::of(std::move(*text));
     }
 
-    [[nodiscard]] ArgumentParser wire() const override {
-        return ArgumentParser{parserId::kBrigadierString,
-                              ArgumentParser::StringProperties{.kind = ArgumentParser::StringKind::QuotablePhrase}};
-    }
+    [[nodiscard]] ArgumentParser wire() const override { return ArgumentParser{parserId::kQuotedString}; }
 };
 
 class BoolArgument final : public ArgumentType {
@@ -74,7 +68,7 @@ public:
                                             : "Invalid boolean, expected true or false but found '" + word + "'")};
     }
 
-    [[nodiscard]] ArgumentParser wire() const override { return ArgumentParser{parserId::kBrigadierBool}; }
+    [[nodiscard]] ArgumentParser wire() const override { return ArgumentParser{parserId::kBool}; }
 };
 
 template <typename T, std::int32_t kParserId>
@@ -240,7 +234,11 @@ public:
     }
 
     [[nodiscard]] ArgumentParser wire() const override {
-        return ArgumentParser{parserId::kTime, ArgumentParser::TimeProperties{.min = min_}};
+        ArgumentParser::Bounds<std::int32_t> bounds;
+        if (min_ != std::numeric_limits<std::int32_t>::min()) {
+            bounds.min = min_;
+        }
+        return ArgumentParser{parserId::kTime, bounds};
     }
 
 private:
@@ -273,8 +271,7 @@ public:
         if (asMessage_) {
             return ArgumentParser{parserId::kMessage};
         }
-        return ArgumentParser{parserId::kBrigadierString,
-                              ArgumentParser::StringProperties{.kind = ArgumentParser::StringKind::GreedyPhrase}};
+        return ArgumentParser{parserId::kGreedyString};
     }
 
 private:
@@ -488,15 +485,15 @@ std::shared_ptr<const ArgumentType> boolArgument() {
 }
 
 std::shared_ptr<const ArgumentType> doubleArgument(double min, double max) {
-    return std::make_shared<const BoundedArgument<double, parserId::kBrigadierDouble>>(min, max, "Double");
+    return std::make_shared<const BoundedArgument<double, parserId::kDouble>>(min, max, "Double");
 }
 
 std::shared_ptr<const ArgumentType> floatArgument(float min, float max) {
-    return std::make_shared<const BoundedArgument<float, parserId::kBrigadierFloat>>(min, max, "Float");
+    return std::make_shared<const BoundedArgument<float, parserId::kFloat>>(min, max, "Float");
 }
 
 std::shared_ptr<const ArgumentType> integerArgument(std::int32_t min, std::int32_t max) {
-    return std::make_shared<const BoundedArgument<std::int32_t, parserId::kBrigadierInteger>>(min, max, "Integer");
+    return std::make_shared<const BoundedArgument<std::int32_t, parserId::kInteger>>(min, max, "Integer");
 }
 
 std::shared_ptr<const ArgumentType> angleArgument() {

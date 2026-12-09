@@ -366,7 +366,7 @@ void WitherSystem::destroyBlocks(world::LoadedWorld& world, const std::vector<Pl
             }
         }
     }
-    if (destroyed) {
+    if (destroyed && !(wither.sourceNbt.has_value() && wither.sourceNbt->getBoolean("Silent"))) {
         levelEvent(watchers, kBlockBreakEvent, wither);
     }
 }

@@ -40,6 +40,7 @@
 #include <basalt/server/runtime/player/PlayerMace.hpp>
 #include <basalt/server/runtime/player/PlayerParticles.hpp>
 #include <basalt/server/runtime/player/PlayerRegistry.hpp>
+#include <basalt/server/runtime/player/PlayerSounds.hpp>
 #include <basalt/server/runtime/player/PlayerVersusPlayer.hpp>
 #include <basalt/server/runtime/player/StatAwards.hpp>
 #include <basalt/server/runtime/plugins/EventSink.hpp>
@@ -189,6 +190,10 @@ bool CombatHandler::tameOrSit(const world::LoadedWorld& world, PlayerSession& se
                 }
                 entity.sourceNbt->putByte("CollarColor", static_cast<std::int8_t>(color));
                 ++entity.sourceNbtVersion;
+                for (const player::PlayerSession* watcher : owner_->playersInSameWorld()) {
+                    player::playSoundFor(*watcher, "item.dye.use", wire::protocol::play::SoundSource::Players, entity.x,
+                                         entity.y, entity.z, 1.0F, 1.0F, 0);
+                }
                 if (session.gamemode != Gamemode::Creative) {
                     storage::StoredItemStack left = *held;
                     left.count -= 1;

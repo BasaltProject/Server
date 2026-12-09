@@ -22,7 +22,7 @@ public:
     explicit SliceUniformAxes(std::int32_t parentAxes) : parentAxes_(parentAxes) {}
 
     [[nodiscard]] Function rewrite(const Function& function) const override {
-        if (function->kind() == Kind::Constant || function->kind() == Kind::Gradient) {
+        if (function->kind() == Kind::Constant) {
             return function;
         }
         const std::int32_t axes = function->domainAxes();

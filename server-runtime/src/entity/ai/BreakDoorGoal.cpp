@@ -13,7 +13,12 @@ namespace {
 
 /// parity: `BreakDoorGoal.getDoorBreakTime`, the 240 ticks a zombie takes at least.
 constexpr std::int32_t kDoorBreakTime = 240;
+
 /// parity: `LevelEvent.SOUND_ZOMBIE_ATTACK_WOODEN_DOOR` and `SOUND_ZOMBIE_BREAK_WOODEN_DOOR`.
+[[nodiscard]] bool silent(const ServerEntity& mob) {
+    return mob.sourceNbt.has_value() && mob.sourceNbt->getBoolean("Silent");
+}
+
 constexpr std::int32_t kAttackDoorEvent = 1019;
 constexpr std::int32_t kBreakDoorEvent = 1021;
 constexpr std::int32_t kDestroyBlockEvent = 2001;
@@ -124,7 +129,9 @@ void BreakDoorGoal::stop(MobContext& mob) {
 
 void BreakDoorGoal::tick(MobContext& mob) {
     if (mob.random.nextInt(20) == 0) {
-        mob.actions.levelEvent(mob.mob, kAttackDoorEvent, doorPos_[0], doorPos_[1], doorPos_[2], 0);
+        if (!silent(mob.mob)) {
+            mob.actions.levelEvent(mob.mob, kAttackDoorEvent, doorPos_[0], doorPos_[1], doorPos_[2], 0);
+        }
         mob.actions.swing(mob.mob);
     }
     ++breakTime_;
@@ -139,7 +146,9 @@ void BreakDoorGoal::tick(MobContext& mob) {
             start(mob);
             return;
         }
-        mob.actions.levelEvent(mob.mob, kBreakDoorEvent, doorPos_[0], doorPos_[1], doorPos_[2], 0);
+        if (!silent(mob.mob)) {
+            mob.actions.levelEvent(mob.mob, kBreakDoorEvent, doorPos_[0], doorPos_[1], doorPos_[2], 0);
+        }
         mob.actions.levelEvent(mob.mob, kDestroyBlockEvent, doorPos_[0], doorPos_[1], doorPos_[2], 0);
     }
 }

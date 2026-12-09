@@ -47,7 +47,7 @@ enum class Rule : std::uint8_t {
     PolarBear,
     SkeletonHorse,
     Slime,
-    Stray,
+    ColdMonster,
     Strider,
     Turtle,
     ZombifiedPiglin,
@@ -115,7 +115,8 @@ constexpr auto kRegistrations = std::to_array<Registration>({
     {"slime", Rule::Slime, {}},
     {"snow_golem", Rule::Mob, {}},
     {"spider", Rule::Monster, {}},
-    {"stray", Rule::Stray, {}},
+    {"stray", Rule::ColdMonster, {}},
+    {"frostbite", Rule::ColdMonster, {}},
     {"parched", Rule::SurfaceMonster, {}},
     {"strider", Rule::Strider, {}},
     {"turtle", Rule::Turtle, {}},
@@ -147,44 +148,15 @@ constexpr auto kRegistrations = std::to_array<Registration>({
 });
 
 /// parity: the types built with `notInPeaceful`.
-constexpr auto kNotInPeaceful = std::to_array<std::string_view>({"blaze",
-                                                                 "bogged",
-                                                                 "breeze",
-                                                                 "cave_spider",
-                                                                 "creaking",
-                                                                 "creeper",
-                                                                 "drowned",
-                                                                 "elder_guardian",
-                                                                 "enderman",
-                                                                 "endermite",
-                                                                 "evoker",
-                                                                 "ghast",
-                                                                 "giant",
-                                                                 "guardian",
-                                                                 "hoglin",
-                                                                 "husk",
-                                                                 "illusioner",
-                                                                 "magma_cube",
-                                                                 "parched",
-                                                                 "phantom",
-                                                                 "piglin_brute",
-                                                                 "pillager",
-                                                                 "ravager",
-                                                                 "silverfish",
-                                                                 "skeleton",
-                                                                 "slime",
-                                                                 "spider",
-                                                                 "stray",
-                                                                 "vex",
-                                                                 "vindicator",
-                                                                 "warden",
-                                                                 "witch",
-                                                                 "wither",
-                                                                 "wither_skeleton",
-                                                                 "zoglin",
-                                                                 "zombie",
-                                                                 "zombie_villager",
-                                                                 "zombified_piglin"});
+constexpr auto kNotInPeaceful = std::to_array<std::string_view>(
+    {"blaze",      "bogged",       "breeze",          "cave_spider",     "creaking",
+     "creeper",    "drowned",      "elder_guardian",  "enderman",        "endermite",
+     "evoker",     "frostbite",    "ghast",           "giant",           "guardian",
+     "hoglin",     "husk",         "illusioner",      "magma_cube",      "parched",
+     "phantom",    "piglin_brute", "pillager",        "ravager",         "silverfish",
+     "skeleton",   "slime",        "spider",          "stray",           "vex",
+     "vindicator", "warden",       "witch",           "wither",          "wither_skeleton",
+     "zoglin",     "zombie",       "zombie_villager", "zombified_piglin"});
 
 /// parity: `Animal.isBrightEnoughToSpawn`, raw light over eight.
 constexpr std::int32_t kAnimalLight = 8;
@@ -273,7 +245,9 @@ private:
     }
     const std::optional<std::int32_t> below = probe.world().state().blockState(x, y - 1, z);
     constexpr std::int32_t kMaxSpawnableEmission = 14;
+    const wire::common::Identifier* ground = below.has_value() ? reg::blockStateDefinitions::blockOf(*below) : nullptr;
     return below.has_value() && reg::blockShapes::isFaceSturdy(*below, reg::BlockFace::Up) &&
+           (ground == nullptr || ground->path() != "brittle_ice") &&
            server::world::light::blockLight::emission(*below) < kMaxSpawnableEmission;
 }
 
@@ -371,15 +345,16 @@ private:
     return false;
 }
 
-/// parity: `Stray.checkStraySpawnRules`: the powder snow scan runs before anything else.
-[[nodiscard]] bool strayRules(const Probe& probe, MobSpawnReason reason, std::int32_t x, std::int32_t y, std::int32_t z,
-                              random::RandomSource& random) {
+/// parity: `Monster.checkColdVariantSpawnRules`.
+[[nodiscard]] bool coldMonsterRules(const Probe& probe, MobSpawnReason reason, std::int32_t x, std::int32_t y,
+                                    std::int32_t z, random::RandomSource& random) {
     std::int32_t skyY = y + 1;
     while (probe.isBlock(x, skyY, z, "powder_snow")) {
         ++skyY;
     }
     return monsterRules(probe, reason, x, y, z, random) &&
-           (isSpawner(reason) || naturalSpawner::canSeeSky(probe.world(), x, skyY - 1, z));
+           (probe.biomeTagged(x, y, z, "minecraft:spawns_cold_variants_underground") || isSpawner(reason) ||
+            naturalSpawner::canSeeSky(probe.world(), x, skyY - 1, z));
 }
 
 /// parity: `Strider.checkStriderSpawnRules`: up through the lava, then air.
@@ -468,8 +443,8 @@ private:
         return ignoresLightRequirements(reason) || probe.brightEnough(x, y, z);
     case Rule::Slime:
         return slimeRules(probe, reason, x, y, z, random);
-    case Rule::Stray:
-        return strayRules(probe, reason, x, y, z, random);
+    case Rule::ColdMonster:
+        return coldMonsterRules(probe, reason, x, y, z, random);
     case Rule::Strider:
         return striderRules(probe, x, y, z);
     case Rule::Turtle: {

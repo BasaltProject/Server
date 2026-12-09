@@ -329,8 +329,9 @@ void ClientSession::startOutboundLoop() {
                     }
                     const TaskTiming ui{currentWorld_, "tick.tasks.player.ui"};
                     uiState_->tickUi();
-                    if (menus_->openBlock.has_value() && (menus_->openBlockSize == world::furnaces::kSize ||
-                                                          menus_->openBlockSize == world::brewingStands::kSize)) {
+                    if (menus_->openBlock.has_value() &&
+                        (menus_->openBlockSize == world::furnaces::kSize ||
+                         menus_->openBlockSize == world::brewingStands::kSize || menus_->jukeboxMenuOpen())) {
                         menus_->syncOpenContainer();
                     }
                     tickTaskPending_.store(false);
@@ -407,6 +408,8 @@ void ClientSession::handleFrame(wire::io::ByteBuffer& body) {
 
 void ClientSession::handleEnvelopeFrame(wire::io::ByteBuffer& body) {
     namespace envelope = wire::protocol::sessionEnvelope;
+    // The proxy's `Open` stands for the login acknowledgement: it came uncompressed and the rest does not.
+    compressionEnabled_ = compressionEnabled_ || compressOnAcknowledge_;
     const bool wasActive = envelope_->state() == envelope::EnvelopeEndpoint::State::kActive;
     const envelope::EnvelopeEndpoint::Outcome outcome = envelope_->receive(body.readable());
     if (!outcome.reply.empty()) {

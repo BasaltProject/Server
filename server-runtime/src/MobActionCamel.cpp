@@ -96,6 +96,7 @@ void MobActionSystem::tickCamel(world::LoadedWorld& world, entity::ai::MobContex
     // parity: the core: `Swim(0.8)`, `CamelPanic(4.0)` and the countdowns.
     if (inWater && context.random.nextFloat() < 0.8F) {
         camel.velocityY += 0.04;
+        camel.fluidJumping = true;
     }
     // parity: `Camel.isMobControlled`, a mob and not a player at the reins.
     const bool mobControlled =

@@ -264,7 +264,7 @@ Ticked tick(State& state, const RecipeFor& recipeFor, std::int32_t maxStackSize,
     } else if (state.cookingTimer > 0) {
         // parity: `Mth.clamp`, whose upper bound wins when the counters disagree.
         const std::int32_t stepped = state.cookingTimer - kCoolingStep;
-        state.cookingTimer = stepped < 0 ? 0 : std::min(stepped, state.cookingTotalTime);
+        state.cookingTimer = stepped < 0 ? 0 : std::min(stepped, std::max(0, state.cookingTotalTime));
         moved = true;
     }
     // parity: `wasLit != isLit` is the third and last thing that sets `changed`.

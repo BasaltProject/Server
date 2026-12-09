@@ -24,6 +24,10 @@ public:
     /// parity: `BiomeManager.getBiome`, which the placed-feature biome filters go through.
     [[nodiscard]] std::string_view blockBiomeAt(std::int32_t x, std::int32_t y, std::int32_t z) const;
 
+    [[nodiscard]] std::optional<std::int64_t> zoomSeed() const {
+        return zoomer_.has_value() ? std::optional{zoomer_->seed()} : std::nullopt;
+    }
+
 private:
     densityfunction::Sampler erosion_;
     std::optional<BiomeZoomer> zoomer_;

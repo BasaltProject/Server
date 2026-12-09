@@ -12,8 +12,6 @@ namespace {
 
 constexpr std::size_t kInitialPaletteCapacity = 4;
 
-constexpr int kMinBitsPerEntry = 4;
-
 [[nodiscard]] int bitsFor(std::size_t entries) {
     int bits = 0;
     while ((std::size_t{1} << bits) < entries) {
@@ -50,8 +48,8 @@ void writeInto(std::span<std::uint64_t> words, int bits, std::size_t index, std:
 
 } // namespace
 
-PalettedContainer::PalettedContainer(std::size_t size, std::int32_t initialValue)
-    : size_(size), palette_(kInitialPaletteCapacity, 0), paletteSize_(1) {
+PalettedContainer::PalettedContainer(std::size_t size, std::int32_t initialValue, int minBits)
+    : size_(size), minBits_(minBits), palette_(kInitialPaletteCapacity, 0), paletteSize_(1) {
     palette_[0] = initialValue;
 }
 
@@ -229,6 +227,15 @@ void PalettedContainer::setAll(std::span<const std::int32_t> values) {
     }
 }
 
+void PalettedContainer::fill(std::int32_t value) {
+    const std::unique_lock<std::shared_mutex> guard{lock_};
+    bits_ = 0;
+    words_ = {};
+    palette_.assign(kInitialPaletteCapacity, 0);
+    palette_[0] = value;
+    paletteSize_ = 1;
+}
+
 void PalettedContainer::exportPacked(std::vector<std::int32_t>& palette, int& bits,
                                      std::vector<std::uint64_t>& words) const {
     const std::shared_lock<std::shared_mutex> guard{lock_};
@@ -315,7 +322,7 @@ std::size_t PalettedContainer::indexOfOrAdd(std::int32_t value) {
     if (needed <= bits_) {
         return paletteSize_ - 1;
     }
-    const int widened = std::max(needed, kMinBitsPerEntry);
+    const int widened = std::max(needed, minBits_);
     std::vector<std::uint64_t> words((size_ * static_cast<std::size_t>(widened) + 63) / 64, 0);
     // Palette slots are unchanged, so re-packing the indices at the wider width moves no values.
     if (!words_.empty()) {

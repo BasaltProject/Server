@@ -57,6 +57,7 @@ struct SolidStates {
     std::int32_t basalt = namedState("basalt");
     std::int32_t soulSoil = namedState("soul_soil");
     std::int32_t blueIce = namedState("blue_ice");
+    std::int32_t brittleIce = namedState("brittle_ice");
     std::int32_t stone = namedState("stone");
     std::int32_t bedrock = namedState("bedrock");
 };
@@ -167,7 +168,7 @@ public:
                 const std::int32_t delay = spreadDelay(*kind, state, settled, x, y, z);
                 state = settled;
                 set(x, y, z, settled);
-                context_.world.scheduleFluidTick(x, y, z, fluidId(*kind, isSource(settled)), delay);
+                context_.world.scheduleFluidTick(x, y, z, fluidId(*kind), delay);
             }
         }
         spread(x, y, z, state, *kind);
@@ -213,7 +214,7 @@ private:
         if (!kind.has_value() || solidify(x, y, z, state, *kind)) {
             return;
         }
-        context_.world.scheduleFluidTick(x, y, z, fluidId(*kind, isSource(state)), tickDelay(*kind));
+        context_.world.scheduleFluidTick(x, y, z, fluidId(*kind), tickDelay(*kind));
     }
 
     /// parity: `WaterFluid.getTickDelay`.
@@ -254,8 +255,8 @@ private:
 
     /// parity: `LiquidBlock.shouldSpreadLiquid`.
     bool solidify(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t state, FluidKind kind) {
-        if (kind != FluidKind::Lava) {
-            return false;
+        if (kind == FluidKind::Water) {
+            return freeze(x, y, z, state);
         }
         const bool overSoulSoil = at(x, y - 1, z) == solidStates().soulSoil;
         for (const std::size_t index : {kUp, std::size_t{2}, std::size_t{3}, std::size_t{4}, std::size_t{5}}) {
@@ -267,6 +268,20 @@ private:
             }
             if (overSoulSoil && neighbour == solidStates().blueIce) {
                 set(x, y, z, solidStates().basalt);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool freeze(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t state) {
+        if (fluidFlow::liquidBlockKindOf(state) != FluidKind::Water) {
+            return false;
+        }
+        for (std::size_t index = kFirstHorizontal; index <= kLastHorizontal; ++index) {
+            const std::array<std::int32_t, 3>& offset = kOffsets[index];
+            if (at(x + offset[0], y + offset[1], z + offset[2]) == solidStates().blueIce) {
+                set(x, y, z, solidStates().brittleIce);
                 return true;
             }
         }
@@ -480,16 +495,10 @@ private:
 
 bool isSourceFluid(const std::int32_t stateId) { return isSource(stateId); }
 
-const wire::common::Identifier& fluidId(const FluidKind kind, const bool source) {
+const wire::common::Identifier& fluidId(const FluidKind kind) {
     static const wire::common::Identifier water = wire::common::Identifier::vanilla("water");
     static const wire::common::Identifier lava = wire::common::Identifier::vanilla("lava");
-    static const wire::common::Identifier flowingWater = wire::common::Identifier::vanilla("flowing_water");
-    static const wire::common::Identifier flowingLava = wire::common::Identifier::vanilla("flowing_lava");
-    // parity: `LiquidBlock` books with `state.getFluidState().getType()`.
-    if (kind == FluidKind::Water) {
-        return source ? water : flowingWater;
-    }
-    return source ? lava : flowingLava;
+    return kind == FluidKind::Water ? water : lava;
 }
 
 std::int32_t baseStateId(FluidKind kind) {

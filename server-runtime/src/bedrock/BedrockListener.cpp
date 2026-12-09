@@ -1040,7 +1040,7 @@ void BedrockListener::onReady(Session& session) {
     info.playerGameType = spawn.gamemode;
     // The client is told where its eyes are, the same offset it reports back on every movement.
     info.y += wire::bedrock::kPlayerEyeHeight;
-    info.vanillaVersion = gameVersion_;
+    info.vanillaVersion = "*";
     info.serverId = "basalt";
     info.worldId = "basalt";
 

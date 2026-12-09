@@ -6,7 +6,8 @@
 
 namespace basalt::server::registry {
 namespace {
-constexpr std::array<std::pair<std::int32_t, std::string_view>, 67> kBiomeIdsTable = {{
+
+constexpr std::array<std::pair<std::int32_t, std::string_view>, 68> kBiomeIdsTable = {{
     {0, "plains"},
     {1, "sunflower_plains"},
     {2, "snowy_plains"},
@@ -63,17 +64,18 @@ constexpr std::array<std::pair<std::int32_t, std::string_view>, 67> kBiomeIdsTab
     {53, "lush_caves"},
     {54, "deep_dark"},
     {55, "sulfur_caves"},
-    {56, "the_void"},
-    {57, "nether_wastes"},
-    {58, "warped_forest"},
-    {59, "crimson_forest"},
-    {60, "soul_sand_valley"},
-    {61, "basalt_deltas"},
-    {62, "the_end"},
-    {63, "end_highlands"},
-    {64, "end_midlands"},
-    {65, "small_end_islands"},
-    {66, "end_barrens"},
+    {56, "ice_caves"},
+    {57, "the_void"},
+    {58, "nether_wastes"},
+    {59, "warped_forest"},
+    {60, "crimson_forest"},
+    {61, "soul_sand_valley"},
+    {62, "basalt_deltas"},
+    {63, "the_end"},
+    {64, "end_highlands"},
+    {65, "end_midlands"},
+    {66, "small_end_islands"},
+    {67, "end_barrens"},
 }};
 
 constexpr std::array<std::string_view, 78> kCustomStatsTable = {{
@@ -225,7 +227,6 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 46> kPoiBloc
     {"bee_nest", "bee_nest"},
     {"nether_portal", "nether_portal"},
     {"lodestone", "lodestone"},
-    {"test_instance", "test_instance_block"},
     {"lightning_rod", "lightning_rod"},
     {"lightning_rod", "exposed_lightning_rod"},
     {"lightning_rod", "weathered_lightning_rod"},
@@ -234,7 +235,9 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 46> kPoiBloc
     {"lightning_rod", "waxed_exposed_lightning_rod"},
     {"lightning_rod", "waxed_weathered_lightning_rod"},
     {"lightning_rod", "waxed_oxidized_lightning_rod"},
+    {"test_instance", "test_instance_block"},
 }};
+
 } // namespace
 
 std::span<const std::pair<std::int32_t, std::string_view>> biomeIdsTable() { return kBiomeIdsTable; }
@@ -244,4 +247,5 @@ std::span<const std::string_view> customStatsTable() { return kCustomStatsTable;
 std::span<const InstrumentEntry> instrumentsTable() { return kInstrumentsTable; }
 
 std::span<const std::pair<std::string_view, std::string_view>> poiBlocksTable() { return kPoiBlocksTable; }
+
 } // namespace basalt::server::registry

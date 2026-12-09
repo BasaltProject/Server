@@ -92,7 +92,8 @@ bool CombatHandler::shearEquipment(PlayerSession& session, ServerEntity& mob, st
     world::LoadedWorld* world = owner_->currentWorld();
     const std::optional<storage::StoredItemStack> shears = session.inventory.at(handSlot);
     if (world == nullptr || !shears.has_value() || shears->id != "minecraft:shears" || session.sneaking ||
-        !mob.livingType() || mob.type().path() == "armor_stand") {
+        !mob.livingType() || mob.type().path() == "armor_stand" || mob.type().path() == "villager" ||
+        mob.type().path() == "wandering_trader") {
         return false;
     }
     // parity: `canShearEquipment`, nobody riding it, and a wolf only for its owner.
@@ -103,7 +104,8 @@ bool CombatHandler::shearEquipment(PlayerSession& session, ServerEntity& mob, st
     for (const Slot slot : kSlots) {
         const std::optional<server::world::loot::ItemStack> worn = entity::mobEquipment::get(mob, slot);
         const std::optional<std::string_view> sound = worn.has_value() ? shearingSound(worn->item) : std::nullopt;
-        if (!sound.has_value()) {
+        // parity: `canBeSheared` only in the slot the piece is equippable in.
+        if (!sound.has_value() || slot != (worn->item.path() == "saddle" ? Slot::Saddle : Slot::Body)) {
             continue;
         }
         // parity: `PREVENT_ARMOR_CHANGE`, binding, keeps it on for anyone but a creative player.

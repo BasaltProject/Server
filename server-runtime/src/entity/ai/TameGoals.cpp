@@ -96,7 +96,7 @@ void teleportBeside(MobContext& mob, const PlayerView& owner) {
     }
 }
 
-/// parity: `TamableAnimal.shouldTryTeleportToOwner`, twelve blocks off.
+/// parity: `TamableAnimal.shouldTryTeleportToOwner`, twelve blocks off in the same dimension.
 [[nodiscard]] bool farFrom(const MobContext& mob, const PlayerView& owner) {
     constexpr double kTeleportSquared = 144.0;
     return mob.distanceSquaredTo(owner.x, owner.y, owner.z) >= kTeleportSquared;

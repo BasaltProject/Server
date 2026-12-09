@@ -270,8 +270,10 @@ Result hurt(ServerEntity& entity, float amount, std::optional<double> sourceX, s
     if (entity.dragon != nullptr) {
         const enderDragon::Part part = entity.dragon->hitPart.value_or(enderDragon::Part::Body);
         entity.dragon->hitPart.reset();
-        const std::optional<float> onBody =
-            enderDragon::damageFor(*entity.dragon, part, amount, cause == "projectile" || cause == "wind_charge");
+        const std::optional<float> onBody = enderDragon::damageFor(*entity.dragon, part, amount,
+                                                                   // parity: `cannot_hurt_perching_ender_dragon`.
+                                                                   cause == "projectile" || cause == "wind_charge" ||
+                                                                       cause == "thrown" || cause == "trident");
         if (!onBody.has_value()) {
             return {};
         }

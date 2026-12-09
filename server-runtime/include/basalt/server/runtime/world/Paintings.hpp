@@ -16,12 +16,13 @@ class ServerEntity;
 namespace basalt::server::runtime::world {
 
 /// parity: `Painting.create`.
+class WorldBorder;
+
 namespace paintings {
 
-[[nodiscard]] std::optional<registry::vanillaRegistryData::Painting> fitting(const WorldState& world, std::int32_t x,
-                                                                             std::int32_t y, std::int32_t z,
-                                                                             server::registry::BlockFace facing,
-                                                                             random::RandomSource& random);
+[[nodiscard]] std::optional<registry::vanillaRegistryData::Painting>
+fitting(const WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, server::registry::BlockFace facing,
+        random::RandomSource& random, const WorldBorder* border = nullptr);
 
 /// parity: `HangingEntity.survives`.
 [[nodiscard]] bool survives(const WorldState& world, const entity::ServerEntity& painting);

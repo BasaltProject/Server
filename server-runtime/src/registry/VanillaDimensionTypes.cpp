@@ -82,6 +82,7 @@ using wire::nbt::NbtTag;
     value.putFloat("minecraft:visual/cloud_height", 192.33F);
     value.putString("minecraft:visual/fog_color", "#c0d8ff");
     value.putString("minecraft:visual/sky_color", "#78a7ff");
+    value.putBoolean("minecraft:visual/has_sky_occluder", true);
     return value;
 }
 

@@ -17,6 +17,8 @@ struct StructureLocator {
     std::function<std::optional<std::pair<std::int32_t, std::int32_t>>(
         std::int64_t seed, std::int32_t chunkX, std::int32_t chunkZ, std::int32_t maxCells, const ClaimedStart& skip)>
         locate;
+    std::int32_t locateOffsetX = 0;
+    std::int32_t locateOffsetZ = 0;
 };
 
 } // namespace basalt::server::runtime::world

@@ -45,8 +45,8 @@ constexpr std::string_view kZombieRandomSpawnBonus = "minecraft:zombie_random_sp
 constexpr std::string_view kLeaderZombieBonus = "minecraft:leader_zombie_bonus";
 
 [[nodiscard]] bool isZombieType(std::string_view type) {
-    static constexpr std::array<std::string_view, 5> kTypes{"zombie", "zombie_villager", "husk", "drowned",
-                                                            "zombified_piglin"};
+    static constexpr std::array<std::string_view, 6> kTypes{"zombie",  "zombie_villager", "husk",
+                                                            "drowned", "frostbite",       "zombified_piglin"};
     return std::ranges::find(kTypes, type) != kTypes.end();
 }
 
@@ -171,11 +171,12 @@ void writeAttributes(NbtCompound& data, std::string_view type, float specialMult
     }
     const double reinforcementBonus = random.nextDouble() * kLeaderReinforcementRange + kLeaderReinforcementMin;
     const double healthBonus = random.nextDouble() * kLeaderHealthRange + kLeaderHealthMin;
+    const double maxHealthBase = type == "frostbite" ? 24.0 : static_cast<double>(kMaxHealthBase);
     spawnAttributeNbt::addModifier(data, kReinforcements, reinforcementBase, kLeaderZombieBonus, reinforcementBonus,
                                    AttributeOperation::AddValue);
-    spawnAttributeNbt::addModifier(data, kMaxHealth, kMaxHealthBase, kLeaderZombieBonus, healthBonus,
+    spawnAttributeNbt::addModifier(data, kMaxHealth, maxHealthBase, kLeaderZombieBonus, healthBonus,
                                    AttributeOperation::AddMultipliedTotal);
-    data.set("Health", NbtTag::ofFloat(static_cast<float>(kMaxHealthBase * (1.0 + healthBonus))));
+    data.set("Health", NbtTag::ofFloat(static_cast<float>(maxHealthBase * (1.0 + healthBonus))));
     data.putBoolean("CanBreakDoors", true);
 }
 

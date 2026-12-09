@@ -125,7 +125,7 @@ void MobActionSystem::tickHorse(world::LoadedWorld& world, ServerEntity& horse, 
     // parity: `AbstractHorse.tickRidden` forgets the gallop once the rider stops pushing forward.
     bool pushing = false;
     for (const PlayerSession* rider : watchersOf(world)) {
-        pushing = pushing || (rider->vehicleId == horse.entityId() && rider->inputForward);
+        pushing = pushing || (rider->vehicleId == horse.entityId() && rider->inputForward && !rider->inputBack);
     }
     if (!pushing) {
         state.gallopSoundCounter = 0;

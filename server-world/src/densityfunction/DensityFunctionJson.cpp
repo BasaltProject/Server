@@ -2,6 +2,8 @@
 #include <basalt/server/world/noise/NormalNoise.hpp>
 #include <basalt/wire/common/json/Json.hpp>
 
+#include <algorithm>
+#include <array>
 #include <utility>
 
 namespace basalt::server::world::densityfunction {
@@ -33,6 +35,22 @@ using wire::common::JsonValue;
         return std::unexpected("missing number '" + std::string{field} + "'");
     }
     return *value;
+}
+
+[[nodiscard]] std::expected<UpscaleAxis, std::string> parseUpscaleAxis(const JsonObject& object,
+                                                                       std::string_view field) {
+    static constexpr std::array<std::string_view, 5> kModes{
+        "nearest_neighbor", "interpolate_linear", "interpolate_cosine", "interpolate_cubic", "b_spline_cubic"};
+    const JsonValue* value = object.find(field);
+    const auto* axis = value == nullptr ? nullptr : value->get<JsonObject>();
+    const JsonValue* mode = axis == nullptr ? nullptr : axis->find("mode");
+    const auto* name = mode == nullptr ? nullptr : mode->get<std::string>();
+    const auto found = name == nullptr ? kModes.end() : std::ranges::find(kModes, std::string_view{*name});
+    const std::optional<double> size = axis == nullptr ? std::nullopt : number(axis->find("cell_size"));
+    if (found == kModes.end() || !size || *size < 1 || *size > 64) {
+        return std::unexpected("upscale: invalid axis '" + std::string{field} + "'");
+    }
+    return UpscaleAxis{static_cast<UpscaleMode>(found - kModes.begin()), static_cast<std::int32_t>(*size)};
 }
 
 [[nodiscard]] std::optional<Axis> axisNamed(std::string_view name) {
@@ -441,11 +459,24 @@ std::expected<Function, std::string> DensityFunctionLoader::parseObject(const Js
         BASALT_TRY(input, child("input"));
         return functions::blendDensity(*input);
     }
-    if (type == "interpolated") {
+    if (type == "upscale") {
         BASALT_TRY(input, child("input"));
-        BASALT_TRY(cellXz, required(*object, "cell_size_xz"));
-        BASALT_TRY(cellY, required(*object, "cell_size_y"));
-        return functions::interpolated(*input, static_cast<std::int32_t>(*cellXz), static_cast<std::int32_t>(*cellY));
+        BASALT_TRY(x, parseUpscaleAxis(*object, "x"));
+        BASALT_TRY(y, parseUpscaleAxis(*object, "y"));
+        BASALT_TRY(z, parseUpscaleAxis(*object, "z"));
+        return functions::upscale(*input, *x, *y, *z);
+    }
+    if (type == "domain_warp") {
+        BASALT_TRY(input, child("input"));
+        std::array<Function, 3> offsets{functions::zero(), functions::zero(), functions::zero()};
+        for (std::size_t axis = 0; axis < offsets.size(); ++axis) {
+            static constexpr std::array<std::string_view, 3> kKeys{"offset_x", "offset_y", "offset_z"};
+            if (object->find(kKeys[axis]) != nullptr) {
+                BASALT_TRY(offset, child(kKeys[axis]));
+                offsets[axis] = *offset;
+            }
+        }
+        return functions::domainWarp(*input, offsets[0], offsets[1], offsets[2]);
     }
     if (type == "slice") {
         const JsonValue* axisField = object->find("axis");

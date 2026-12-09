@@ -41,14 +41,13 @@ bool oreBlockRules::canReplaceDeferred(GeneratedBlockWritePolicy policy, std::in
     switch (policy) {
     case GeneratedBlockWritePolicy::OreBaseStone:
         return contains(baseStone(), path);
-    // parity: the 26.3 ore targets, which take tuff by height instead of by tag.
+    // parity: stone ores take tuff only from y 4 up, deepslate ores take it anywhere.
     case GeneratedBlockWritePolicy::OreStone:
-        return contains(stoneBlockTags::heightSpecificOreReplaceables(), path) ? y >= 0 && y <= 2031
+        return contains(stoneBlockTags::heightSpecificOreReplaceables(), path) ? y >= 4 && y <= 2031
                                                                                : contains(stoneReplaceables(), path);
     case GeneratedBlockWritePolicy::OreDeepslate:
-        return contains(stoneBlockTags::heightSpecificOreReplaceables(), path)
-                   ? y >= -2032 && y <= 8
-                   : contains(deepslateReplaceables(), path);
+        return contains(stoneBlockTags::heightSpecificOreReplaceables(), path) ||
+               contains(deepslateReplaceables(), path);
     case GeneratedBlockWritePolicy::Geode:
         return !contains(geodeCannotReplace(), path);
     case GeneratedBlockWritePolicy::Exact:

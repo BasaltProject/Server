@@ -28,9 +28,11 @@ using wire::nbt::NbtType;
 constexpr int kBlockMinIndirectBits = 4;
 constexpr int kBlockMaxIndirectBits = 8;
 constexpr int kBiomeMinIndirectBits = 1;
-constexpr int kBiomeMaxIndirectBits = 3;
+/// parity: the NBT palette is always indirect, at `ceillog2` of its size.
+constexpr int kBiomeMaxIndirectBits = 31;
 constexpr std::size_t kSectionBlockCount = 16 * 16 * 16;
-constexpr std::size_t kSectionBiomeCount = 4 * 4 * 4;
+constexpr std::size_t kSectionBiomeCount = ChunkSection::kBiomes;
+constexpr std::size_t kSectionNoiseBiomeCount = 4 * 4 * 4;
 
 constexpr std::array<std::string_view, 5> kBlockEntityMetadata = {"id", "x", "y", "z", "keepPacked"};
 
@@ -204,6 +206,30 @@ namespace {
     return std::nullopt;
 }
 
+[[nodiscard]] std::string_view resumedStatus(const NbtCompound& retrogen) {
+    constexpr std::array<std::string_view, 8> kOrder = {"minecraft:structure_references",
+                                                        "minecraft:noise_biomes",
+                                                        "minecraft:biomes",
+                                                        "minecraft:terrain",
+                                                        "minecraft:features",
+                                                        "minecraft:initialize_light",
+                                                        "minecraft:light",
+                                                        "minecraft:spawn"};
+    if (const NbtList* rerun = retrogen.getList("statuses_to_rerun"); rerun != nullptr) {
+        for (const NbtTag& entry : *rerun) {
+            const auto* name = entry.get<std::string>();
+            if (name == nullptr || *name == "minecraft:biomes") {
+                continue;
+            }
+            const auto at = std::ranges::find(kOrder, std::string_view{*name});
+            if (at != kOrder.begin() && at != kOrder.end()) {
+                return *(at - 1);
+            }
+        }
+    }
+    return retrogen.getString("target_status");
+}
+
 } // namespace
 
 namespace {
@@ -311,7 +337,7 @@ NbtCompound write(const Chunk& chunk) {
     tag.putInt("zPos", chunk.chunkZ());
     tag.putLong("LastUpdate", 0);
     tag.putLong("InhabitedTime", chunk.inhabitedTime());
-    tag.putString("Status", std::string{statusName(chunk.stage())});
+    tag.putString("status", std::string{statusName(chunk.stage())});
     appendBlending(tag, chunk);
 
     PaletteScratch scratch;
@@ -398,7 +424,8 @@ namespace {
                          kBlockMaxIndirectBits, blockDirectBits());
 }
 
-[[nodiscard]] std::expected<std::vector<std::int32_t>, ChunkNbtError> decodeBiomes(const NbtCompound& tag) {
+[[nodiscard]] std::expected<std::vector<std::int32_t>, ChunkNbtError> decodeBiomes(const NbtCompound& tag,
+                                                                                   std::size_t count) {
     const NbtList* paletteList = tag.getList("palette");
     if (paletteList == nullptr) {
         return std::unexpected(ChunkNbtError{"missing biomes palette"});
@@ -423,8 +450,14 @@ namespace {
     if (paletteIds.empty()) {
         return std::unexpected(ChunkNbtError{"empty biomes palette"});
     }
-    return decodePalette(paletteIds, tag.getLongArray("data"), kSectionBiomeCount, kBiomeMinIndirectBits,
-                         kBiomeMaxIndirectBits, biomeDirectBits());
+    if (paletteIds.size() > 1) {
+        const auto perWord = static_cast<std::size_t>(64 / bitsFor(paletteIds.size()));
+        if (tag.getLongArray("data").size() != (count + perWord - 1) / perWord) {
+            return std::unexpected(ChunkNbtError{"biomes data has the wrong length"});
+        }
+    }
+    return decodePalette(paletteIds, tag.getLongArray("data"), count, kBiomeMinIndirectBits, kBiomeMaxIndirectBits,
+                         biomeDirectBits());
 }
 
 } // namespace
@@ -458,13 +491,24 @@ std::expected<void, ChunkNbtError> fillSectionsFromNbt(const NbtCompound& tag, C
             }
             chunk.section(static_cast<std::size_t>(index)).setBlockStateIds(*ids);
         }
-        const NbtCompound* biomes = sectionTag->getCompound("biomes");
-        if (biomes != nullptr) {
-            const std::expected<std::vector<std::int32_t>, ChunkNbtError> ids = decodeBiomes(*biomes);
+        if (const NbtCompound* biomes = sectionTag->getCompound("biomes"); biomes != nullptr) {
+            const std::expected<std::vector<std::int32_t>, ChunkNbtError> ids =
+                decodeBiomes(*biomes, kSectionBiomeCount);
             if (!ids.has_value()) {
                 return std::unexpected(ids.error());
             }
             chunk.section(static_cast<std::size_t>(index)).setBiomeIds(*ids);
+        } else if (const NbtCompound* noise = sectionTag->getCompound("noise_biomes"); noise != nullptr) {
+            const std::expected<std::vector<std::int32_t>, ChunkNbtError> ids =
+                decodeBiomes(*noise, kSectionNoiseBiomeCount);
+            if (!ids.has_value()) {
+                return std::unexpected(ids.error());
+            }
+            for (std::int32_t cell = 0; cell < static_cast<std::int32_t>(kSectionNoiseBiomeCount); ++cell) {
+                chunk.section(static_cast<std::size_t>(index))
+                    .setCellBiomeId(cell & 3, cell >> 4, (cell >> 2) & 3, (*ids)[static_cast<std::size_t>(cell)]);
+            }
+            chunk.setNeedsBiomeUpscale(true);
         }
     }
     return {};
@@ -490,12 +534,16 @@ std::expected<Chunk, ChunkNbtError> read(const NbtCompound& tag, ChunkHeight bou
 }
 
 std::expected<Chunk, ChunkNbtError> readCurrent(const NbtCompound& tag, ChunkHeight bounds, const SectionFill& fill) {
-    // parity: `ChunkHeightAndBiomeFix` saves an old full chunk as empty with `below_zero_retrogen`.
-    // generates only the layers under zero; the terrain above is the old one.
-    const bool retrogen =
-        tag.getString("Status") == "minecraft:empty" && tag.getCompound("below_zero_retrogen") != nullptr;
-    const std::optional<ChunkStage> stage =
-        retrogen ? std::optional{ChunkStage::Full} : stageOf(tag.getString("Status"));
+    // parity: `RetroGen`, an old chunk saved as empty that only lacks the layers under zero.
+    const NbtCompound* pending = tag.getCompound("retrogen");
+    const bool belowZero = pending != nullptr && pending->getBoolean("has_below_zero_retrogen");
+    std::string_view status = tag.getString("status");
+    // parity: `RetroGen.getNextStatus`, a converted chunk waiting for its biomes resumes before what else it reruns.
+    if (pending != nullptr && status == "minecraft:noise_biomes") {
+        status = resumedStatus(*pending);
+    }
+    const bool retrogen = belowZero && !status.empty() && !stageOf(status).has_value();
+    const std::optional<ChunkStage> stage = retrogen ? std::optional{ChunkStage::Full} : stageOf(status);
     if (!stage.has_value()) {
         return std::unexpected(ChunkNbtError{"saved before it had terrain", false});
     }

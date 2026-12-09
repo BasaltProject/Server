@@ -20,6 +20,10 @@ namespace basalt::server::world {
 class Chunk;
 }
 
+namespace basalt::server::world::terrain {
+struct NoiseColumn;
+}
+
 namespace basalt::server::world::densityfunction {
 class RandomState;
 class SamplerContext;
@@ -155,20 +159,17 @@ private:
 /// parity: `MaterialSystem`.
 class MaterialSystem {
 public:
-    MaterialSystem(densityfunction::RandomState& state, std::int32_t defaultBlock, std::int32_t seaLevel,
+    MaterialSystem(densityfunction::RandomState& state, std::int32_t seaLevel,
                    densityfunction::Function chunkSurfaceLevel);
 
-    /// parity: `MaterialSystem.buildSurface`. `biomes` reads the zoomed biome at a block.
-    void buildSurface(Chunk& chunk, densityfunction::SamplerContext& samplers,
-                      const densityfunction::DensityVolume& volume, const MaterialRule& rule, const BiomeGetter& biomes,
-                      std::int32_t minGenY, std::int32_t genDepth);
+    using ColumnReader = std::function<std::int32_t(std::int32_t y)>;
+    using ColumnWriter = std::function<void(std::int32_t y, std::int32_t state)>;
 
-    /// parity: `MaterialSystem.topMaterial`, what a carver puts back on exposed dirt.
-    [[nodiscard]] std::optional<std::int32_t> topMaterial(const MaterialRule& rule, const Chunk& chunk,
-                                                          densityfunction::SamplerContext& samplers,
-                                                          const BiomeGetter& biomes, std::int32_t x, std::int32_t y,
-                                                          std::int32_t z, bool underFluid, std::int32_t minGenY,
-                                                          std::int32_t genDepth);
+    /// parity: `SurfaceExtensions`.
+    void extendErodedBadlands(NoiseColumn& column, std::int32_t blockX, std::int32_t blockZ) const;
+    void extendFrozenOcean(std::int32_t minSurfaceLevel, const std::string& biome, std::int32_t blockX,
+                           std::int32_t blockZ, std::int32_t height, const ColumnReader& block,
+                           const ColumnWriter& place) const;
 
     [[nodiscard]] std::int32_t surfaceDepth(std::int32_t x, std::int32_t z) const;
     [[nodiscard]] double surfaceSecondary(std::int32_t x, std::int32_t z) const;
@@ -181,13 +182,7 @@ public:
     [[nodiscard]] densityfunction::RandomState& state() const noexcept { return *state_; }
 
 private:
-    void erodedBadlandsExtension(Chunk& chunk, std::int32_t localX, std::int32_t localZ, std::int32_t blockX,
-                                 std::int32_t blockZ, std::int32_t height) const;
-    void frozenOceanExtension(Chunk& chunk, std::int32_t minSurfaceLevel, const std::string& biome, std::int32_t localX,
-                              std::int32_t localZ, std::int32_t blockX, std::int32_t blockZ, std::int32_t height) const;
-
     densityfunction::RandomState* state_;
-    std::int32_t defaultBlock_;
     std::int32_t seaLevel_;
     densityfunction::Function chunkSurfaceLevel_;
     std::array<std::int32_t, 192> clayBands_{};

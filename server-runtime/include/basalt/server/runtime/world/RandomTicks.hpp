@@ -53,6 +53,7 @@ struct Context {
     bool spawnsPortalPiglins = false;
 
     std::function<std::int32_t()> allocateEntityId;
+    std::function<void(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId)> dropBlock;
     std::function<void(const scheduledBlocks::Hatchling&)> spawnHatchling;
     /// Unset, every change goes through, as on a server with no plugins.
     MayChange mayChange;

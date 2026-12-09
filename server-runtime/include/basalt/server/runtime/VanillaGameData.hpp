@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/server/runtime/world/BlockTransformers.hpp>
+#include <basalt/server/runtime/world/DispenseBehaviors.hpp>
 #include <basalt/server/runtime/world/Jukeboxes.hpp>
 #include <basalt/server/runtime/world/LootRegistries.hpp>
 #include <basalt/server/runtime/world/PlayerProgress.hpp>
@@ -68,6 +69,7 @@ public:
     world::RealBiomeSpawns biomeSpawns;
     world::RealVillagerTrades villagerTrades;
     world::RealBlockTransformers blockTransformers;
+    world::RealDispenseBehaviors dispenseBehaviors;
     world::jukeboxes::SongOutputs jukeboxSongs;
     world::RealRecipes recipes;
     world::realPotionTags::TagMembers potionTags;

@@ -20,7 +20,7 @@ struct Entry {
 };
 
 /// parity: `Potions`.
-constexpr std::array<Entry, 45> kPotions{{
+constexpr std::array<Entry, 47> kPotions{{
     {"night_vision", "night_vision", 3600, 0},
     {"long_night_vision", "night_vision", 9600, 0},
     {"invisibility", "invisibility", 3600, 0},
@@ -66,6 +66,8 @@ constexpr std::array<Entry, 45> kPotions{{
     {"weaving", "weaving", 3600, 0},
     {"oozing", "oozing", 3600, 0},
     {"infested", "infested", 3600, 0},
+    {"freezing", "freezing", 900, 0},
+    {"long_freezing", "freezing", 1800, 0},
 }};
 
 /// parity: `MobEffectInstance.withScaledDuration`; an infinite one stays infinite.

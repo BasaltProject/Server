@@ -2,6 +2,8 @@
 
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/runtime/world/BlockChange.hpp>
+#include <basalt/server/runtime/world/BlockTransformers.hpp>
+#include <basalt/server/runtime/world/DispenseBehaviors.hpp>
 #include <basalt/server/runtime/world/FluidFlow.hpp>
 #include <basalt/server/runtime/world/GolemPatterns.hpp>
 #include <basalt/server/runtime/world/WitherPatterns.hpp>
@@ -68,6 +70,11 @@ struct Hooks {
     std::function<bool(entity::ServerEntity& armadillo)> brushArmadillo;
     /// parity: `SpawnEggItemBehavior`, the mob finalized with `EntitySpawnReason.DISPENSER`. Unset, it spawns bare.
     std::function<void(const wire::common::Identifier& type, double x, double y, double z)> spawnEgg;
+    /// parity: `SulfurCube.mobInteract` from a dispenser, lighting it or filling its empty body.
+    std::function<bool(entity::ServerEntity& cube, const server::world::loot::ItemStack& stack)> sulfurCube;
+    RealDispenseBehaviors* behaviors = nullptr;
+    /// Unset, `transform_block` never succeeds.
+    RealBlockTransformers* transformers = nullptr;
 };
 
 struct Result {

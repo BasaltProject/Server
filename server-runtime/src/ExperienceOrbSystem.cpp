@@ -11,6 +11,7 @@
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/player/PlayerSounds.hpp>
 #include <basalt/server/runtime/plugins/HookEvents.hpp>
+#include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 
 #include <algorithm>
@@ -302,6 +303,21 @@ void ExperienceOrbSystem::tick(world::LoadedWorld& world, const std::vector<Play
             orb.velocityY += dy / length * pull;
             orb.velocityZ += dz / length * pull;
         }
+    }
+    // parity: `ExperienceOrb.tick` hops out of lava, seeded as the client seeds its own.
+    const std::int32_t surrounding =
+        world.state()
+            .blockState(static_cast<std::int32_t>(std::floor(orb.x)), static_cast<std::int32_t>(std::floor(orb.y)),
+                        static_cast<std::int32_t>(std::floor(orb.z)))
+            .value_or(0);
+    if (world::fluids::of(surrounding) == world::Submersion::Lava) {
+        random::RandomSource seeded = random::RandomSource::legacy(static_cast<std::int64_t>(orb.uuid().low()) ^
+                                                                   static_cast<std::int64_t>(world.gameTime()));
+        const float first = seeded.nextFloat();
+        orb.velocityX = static_cast<double>((first - seeded.nextFloat()) * 0.2F);
+        orb.velocityY = static_cast<double>(0.2F);
+        const float third = seeded.nextFloat();
+        orb.velocityZ = static_cast<double>((third - seeded.nextFloat()) * 0.2F);
     }
     const double fallSpeed = orb.velocityY;
     const std::int32_t below = world.state()

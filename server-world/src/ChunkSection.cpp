@@ -15,13 +15,6 @@ namespace {
     return static_cast<std::size_t>((y << 8) | (z << 4) | x);
 }
 
-[[nodiscard]] std::size_t biomeIndex(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) {
-    if (quartX < 0 || quartX > 3 || quartY < 0 || quartY > 3 || quartZ < 0 || quartZ > 3) {
-        throw std::out_of_range{"quart coordinates out of section bounds"};
-    }
-    return static_cast<std::size_t>((quartY << 4) | (quartZ << 2) | quartX);
-}
-
 std::atomic<std::uint64_t> gNextVersion{1};
 
 } // namespace
@@ -37,7 +30,7 @@ std::uint64_t ContentVersion::get() const noexcept {
     return current;
 }
 
-ChunkSection::ChunkSection() : blockStateIds_(kBlocks, registry::blocks::air().stateId), biomeIds_(kBiomes, 0) {}
+ChunkSection::ChunkSection() : blockStateIds_(kBlocks, registry::blocks::air().stateId), biomeIds_(kBiomes, 0, 1) {}
 
 bool ChunkSection::mayContainRandomTicking(bool (*ticksRandomly)(std::int32_t)) const {
     const std::uint64_t version = version_.get();
@@ -80,12 +73,28 @@ bool ChunkSection::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t 
     return true;
 }
 
-std::int32_t ChunkSection::biomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) const {
-    return biomeIds_.get(biomeIndex(quartX, quartY, quartZ));
+std::int32_t ChunkSection::biomeId(std::int32_t x, std::int32_t y, std::int32_t z) const {
+    return biomeIds_.get(index(x, y, z));
 }
 
-void ChunkSection::setBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId) {
-    biomeIds_.set(biomeIndex(quartX, quartY, quartZ), biomeId);
+void ChunkSection::setBiomeId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t biomeId) {
+    if (biomeIds_.set(index(x, y, z), biomeId)) {
+        version_.clear();
+    }
+}
+
+void ChunkSection::setCellBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId) {
+    for (std::int32_t y = quartY * 4; y < quartY * 4 + 4; ++y) {
+        for (std::int32_t z = quartZ * 4; z < quartZ * 4 + 4; ++z) {
+            for (std::int32_t x = quartX * 4; x < quartX * 4 + 4; ++x) {
+                setBiomeId(x, y, z, biomeId);
+            }
+        }
+    }
+}
+
+void ChunkSection::fillBiome(std::int32_t biomeId) {
+    biomeIds_.fill(biomeId);
     version_.clear();
 }
 

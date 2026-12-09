@@ -17,6 +17,7 @@ constexpr std::int32_t kDrownedCountdown = 300;
 /// parity: `Skeleton.tick`'s seven seconds in powder snow, then fifteen of shaking.
 constexpr std::int32_t kInPowderSnowTicks = 140;
 constexpr std::int32_t kStrayCountdown = 300;
+constexpr std::int32_t kFrostbiteCountdown = 300;
 /// parity: the fifteen seconds a piglin or a hoglin lasts outside the Nether.
 constexpr std::int32_t kZombifyTicks = 300;
 
@@ -24,6 +25,9 @@ constexpr std::int32_t kZombifyTicks = 300;
 constexpr std::int32_t kDrownedEvent = 1040;
 constexpr std::int32_t kHuskEvent = 1041;
 constexpr std::int32_t kStrayEvent = 1048;
+constexpr std::int32_t kFrostbiteEvent = 1056;
+constexpr std::int32_t kThawedEvent = 1057;
+constexpr std::int32_t kDrownedThawedEvent = 1058;
 constexpr std::int32_t kCuredEvent = 1027;
 
 /// parity: what `convertCommon` copies whatever the two mobs are.
@@ -44,7 +48,30 @@ constexpr std::array kCommonKeys{"AbsorptionAmount"sv,
 constexpr std::array kPlaceKeys{"Pos"sv,      "Motion"sv,   "Rotation"sv,  "fall_distance"sv,
                                 "OnGround"sv, "HurtTime"sv, "FallFlying"sv};
 
-[[nodiscard]] bool convertsInWater(std::string_view path) { return path == "zombie" || path == "husk"; }
+[[nodiscard]] bool convertsInWater(std::string_view path) {
+    return path == "zombie" || path == "husk" || path == "frostbite";
+}
+
+[[nodiscard]] bool convertsWhenFreezing(std::string_view path) {
+    return path == "zombie" || path == "husk" || path == "drowned";
+}
+
+/// parity: `ConversionTracker.tick`.
+[[nodiscard]] bool track(std::int32_t& clock, std::int32_t& countdown, bool afflicted, std::int32_t clockTotal,
+                         std::int32_t countdownTotal) {
+    if (!afflicted) {
+        clock = -1;
+        countdown = -1;
+        return false;
+    }
+    if (countdown >= 0) {
+        return --countdown < 0;
+    }
+    if (++clock >= clockTotal) {
+        countdown = countdownTotal;
+    }
+    return false;
+}
 
 [[nodiscard]] bool zombifies(std::string_view path) {
     return path == "piglin" || path == "piglin_brute" || path == "hoglin";
@@ -54,12 +81,12 @@ constexpr std::array kPlaceKeys{"Pos"sv,      "Motion"sv,   "Rotation"sv,  "fall
 
 std::optional<std::uint8_t> shakingIndexOf(std::string_view typePath) {
     // parity: `Zombie.DATA_DROWNED_CONVERSION_ID` and `Skeleton.DATA_STRAY_CONVERSION_ID`.
-    if (typePath == "zombie" || typePath == "husk") {
+    if (convertsInWater(typePath)) {
         return 18;
     }
-    // parity: `ZombieVillager.DATA_CONVERTING_ID`, right after `Zombie`'s three.
+    // parity: `ZombieVillager.DATA_CONVERTING_ID`, right after `Zombie`'s four.
     if (typePath == "zombie_villager") {
-        return 19;
+        return 20;
     }
     return typePath == "skeleton" ? std::optional<std::uint8_t>{16} : std::nullopt;
 }
@@ -68,24 +95,33 @@ bool isShaking(const ServerEntity& mob) {
     return shakingIndexOf(mob.type().path()).has_value() && mob.conversionCountdown >= 0;
 }
 
+std::optional<std::uint8_t> freezeShakingIndexOf(std::string_view typePath) {
+    return convertsWhenFreezing(typePath) ? std::optional<std::uint8_t>{19} : std::nullopt;
+}
+
 std::optional<Conversion> tick(ServerEntity& mob, const Around& around) {
     const std::string_view path = mob.type().path();
     const bool alive = !mob.dying && mob.health > 0.0 && !mob.removed;
-    if (convertsInWater(path)) {
+    const bool freezing = around.inPowderSnow && !around.wearsFreezeImmune;
+    if (convertsInWater(path) || convertsWhenFreezing(path)) {
         if (!alive || mob.noAi) {
             return std::nullopt;
         }
-        if (mob.conversionCountdown >= 0) {
-            if (--mob.conversionCountdown < 0) {
-                return path == "husk" ? Conversion{.into = Identifier::vanilla("zombie"), .levelEvent = kHuskEvent}
-                                      : Conversion{.into = Identifier::vanilla("drowned"), .levelEvent = kDrownedEvent};
+        if (convertsInWater(path) &&
+            track(mob.conversionClock, mob.conversionCountdown, around.eyeInWater, kInWaterTicks, kDrownedCountdown)) {
+            if (path == "zombie") {
+                return Conversion{.into = Identifier::vanilla("drowned"), .levelEvent = kDrownedEvent};
             }
-        } else if (around.eyeInWater) {
-            if (++mob.conversionClock >= kInWaterTicks) {
-                mob.conversionCountdown = kDrownedCountdown;
+            return Conversion{.into = Identifier::vanilla("zombie"),
+                              .levelEvent = path == "husk" ? kHuskEvent : kThawedEvent};
+        }
+        if (convertsWhenFreezing(path) &&
+            track(mob.freezeClock, mob.freezeCountdown, freezing, kInPowderSnowTicks, kFrostbiteCountdown)) {
+            if (path == "zombie") {
+                return Conversion{.into = Identifier::vanilla("frostbite"), .levelEvent = kFrostbiteEvent};
             }
-        } else {
-            mob.conversionClock = -1;
+            return Conversion{.into = Identifier::vanilla("zombie"),
+                              .levelEvent = path == "husk" ? kHuskEvent : kDrownedThawedEvent};
         }
         return std::nullopt;
     }
@@ -105,18 +141,9 @@ std::optional<Conversion> tick(ServerEntity& mob, const Around& around) {
         return std::nullopt;
     }
     if (path == "skeleton") {
-        if (!alive || mob.noAi) {
-            return std::nullopt;
-        }
-        if (!around.inPowderSnow) {
-            mob.conversionClock = -1;
-            mob.conversionCountdown = -1;
-        } else if (mob.conversionCountdown >= 0) {
-            if (--mob.conversionCountdown < 0) {
-                return Conversion{.into = Identifier::vanilla("stray"), .levelEvent = kStrayEvent};
-            }
-        } else if (++mob.conversionClock >= kInPowderSnowTicks) {
-            mob.conversionCountdown = kStrayCountdown;
+        if (alive && !mob.noAi &&
+            track(mob.conversionClock, mob.conversionCountdown, freezing, kInPowderSnowTicks, kStrayCountdown)) {
+            return Conversion{.into = Identifier::vanilla("stray"), .levelEvent = kStrayEvent};
         }
         return std::nullopt;
     }

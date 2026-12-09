@@ -343,6 +343,7 @@ void noticeShapeChanges(world::WorldState& world, ServerEntity& creaking, creaki
 bool moveTo(world::WorldState& world, ServerEntity& creaking, double x, double y, double z, std::int32_t reachRange,
             double speedModifier) {
     creakings::CreakingState& state = creakings::stateOf(creaking);
+    const auto before = creaking.path;
     if (!drawPath(world, creaking, state, Block{floorOf(x), floorOf(y), floorOf(z)}, reachRange, false)) {
         clearPath(creaking, state);
         return false;
@@ -356,8 +357,10 @@ bool moveTo(world::WorldState& world, ServerEntity& creaking, double x, double y
     }
     creaking.moveSpeed = speedModifier;
     creaking.walkTarget = Vec{x, y, z};
-    creaking.navigationWatch.lastStuckCheck = creaking.navigationWatch.tick;
-    creaking.navigationWatch.lastStuckCheckPos = tempPosition(world, creaking);
+    if (creaking.path != before) {
+        creaking.navigationWatch.lastStuckCheck = creaking.navigationWatch.tick;
+        creaking.navigationWatch.lastStuckCheckPos = tempPosition(world, creaking);
+    }
     return true;
 }
 

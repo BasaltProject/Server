@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -19,11 +20,10 @@ using BlockSet = std::set<std::string, std::less<>>;
 struct Target {
     const BlockSet* replaceable;
     std::int32_t stateId;
-    /// parity: 26.3's `height_match` on `#height_specific_ore_replaceables`.
-    std::optional<std::pair<std::int32_t, std::int32_t>> heightSpecific;
+    std::int32_t minY = std::numeric_limits<std::int32_t>::min();
+    std::int32_t maxY = std::numeric_limits<std::int32_t>::max();
 };
 
-/// parity: the 26.3 ore target rule: a height specific block by its y range, anything else by tag.
 [[nodiscard]] bool targetMatches(const Target& target, std::string_view blockPath, std::int32_t y);
 
 struct ConfiguredOre {
@@ -41,15 +41,17 @@ struct PlacedOre {
     Height height;
     const BlockSet* biomes = nullptr;
     ConfiguredOre feature;
+    /// parity: the first vein of an ice cave `sequence`; the ore follows only if it placed something.
+    std::optional<ConfiguredOre> prelude{};
 };
 
 /// parity: the global feature index of `ore_infested` in `UNDERGROUND_DECORATION`.
-inline constexpr std::int32_t kInfestedGlobalIndex = 6;
+inline constexpr std::int32_t kInfestedGlobalIndex = 10;
 
 [[nodiscard]] const BlockSet& allBiomes();
 [[nodiscard]] const BlockSet& defaultDiskBiomes();
 
-/// parity: the `FeatureSorter` global indexes for the 55 Overworld biome feature lists in 26.2.
+/// parity: the `FeatureSorter` global indexes for the Overworld biome feature lists in 26.4.
 [[nodiscard]] const std::map<std::int32_t, PlacedOre>& oreFeaturesByIndex();
 [[nodiscard]] const PlacedOre& infestedOre();
 

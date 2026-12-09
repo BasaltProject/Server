@@ -213,7 +213,7 @@ std::expected<Chunk, ChunkNbtError> read(std::span<const std::uint8_t> bytes, Ch
     tag.putInt("xPos", view->header.xPos);
     tag.putInt("zPos", view->header.zPos);
     tag.putLong("InhabitedTime", view->header.inhabitedTime);
-    tag.putString("Status", std::string{view->header.status});
+    tag.putString("status", std::string{view->header.status});
     Caches& cache = caches();
     return chunkNbt::readCurrent(tag, bounds, [&](Chunk& chunk) -> std::expected<void, ChunkNbtError> {
         std::vector<std::int32_t> blockOf(view->names.size(), kNotResolved);
@@ -245,7 +245,7 @@ std::expected<Chunk, ChunkNbtError> read(std::span<const std::uint8_t> bytes, Ch
                 continue;
             }
             blob::SectionPayload payload;
-            if (!blob::parseSection(entry.payload, payload)) {
+            if (!blob::parseSection(entry.payload, view->header.dataVersion, payload)) {
                 return std::unexpected(ChunkNbtError{"chunk blob has a damaged section"});
             }
             if (const auto blocks = resolve(payload.blocks, blockOf, true, ids); !blocks.has_value()) {

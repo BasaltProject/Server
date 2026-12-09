@@ -1,4 +1,5 @@
 #include <basalt/server/random/WorldgenSeeds.hpp>
+#include <basalt/server/registry/World.hpp>
 #include <basalt/server/runtime/world/BiomeTagLoader.hpp>
 #include <basalt/server/runtime/world/BiomeZoomSeed.hpp>
 #include <basalt/server/runtime/world/GameRules.hpp>
@@ -117,6 +118,11 @@ using wire::common::Identifier;
 
 [[nodiscard]] const terrain::JigsawStructureSettings& trialChamberSettings() {
     return terrain::jigsawStructures::trialChamber();
+}
+
+[[nodiscard]] std::int32_t biomeIdOf(std::string_view name) {
+    const std::expected<Identifier, wire::common::IdentifierError> id = Identifier::parse(name);
+    return id.has_value() ? server::registry::biomes::registry().idOf(*id).value_or(0) : 0;
 }
 
 } // namespace
@@ -462,12 +468,15 @@ VanillaWorldGeneratorFactory::Generators VanillaWorldGeneratorFactory::overworld
                                               return monuments->startsAt(seed, x, z);
                                           })});
     const terrain::BuriedTreasureStructureGenerator* treasures = built->buriedTreasures.get();
+    // parity: `buried_treasures` sets `locate_offset` to [9, 0, 9].
     answer.locators.push_back(
         StructureLocator{.id = Identifier::vanilla(std::string{terrain::BuriedTreasureStructureGenerator::kName}),
                          .locate = onGrid(terrain::BuriedTreasureStructureGenerator::grid(),
                                           [treasures](std::int64_t seed, std::int32_t x, std::int32_t z) {
                                               return treasures->startsAt(seed, x, z);
-                                          })});
+                                          }),
+                         .locateOffsetX = 9,
+                         .locateOffsetZ = 9});
     const terrain::OceanRuinStructureGenerator* ruins = built->oceanRuins.get();
     for (const auto& [name, warm] : {std::pair{"ocean_ruin_cold", false}, std::pair{"ocean_ruin_warm", true}}) {
         answer.locators.push_back(
@@ -578,6 +587,10 @@ VanillaWorldGeneratorFactory::Generators VanillaWorldGeneratorFactory::overworld
                 {.gameTime = gameTime, .difficulty = difficulty, .equipment = world.equipment.get()}));
         }
     };
+    answer.noiseBiome = [&world](std::int32_t x, std::int32_t y, std::int32_t z) {
+        return biomeIdOf(world.overworldSurface->noiseBiomeAt(x, y, z));
+    };
+    answer.router = built->overworldRouter.get();
     answer.spawnChunk = [&world] {
         const terrain::NoiseRouter& router = *world.overworldRouter;
         const auto [blockX, blockZ] = server::world::climate::spawnFinder::findSpawnPosition(
@@ -707,6 +720,9 @@ VanillaWorldGeneratorFactory::Generators VanillaWorldGeneratorFactory::nether(st
         const server::world::Chunk::RegionScope scope{generated.chunk(), region};
         terrain::dimensionTerrainGenerator::decorateNether(generated.chunk(), *world.netherBiomes, world.seed, &region);
     };
+    answer.noiseBiome = [&world](std::int32_t x, std::int32_t y, std::int32_t z) {
+        return biomeIdOf(world.netherBiomes->biomeAtQuart(x, y, z));
+    };
     answer.spawnMobs = [&world](server::world::Chunk& chunk, std::int64_t gameTime, const std::string& difficulty) {
         if (!world.spawnMobs) {
             return;
@@ -789,6 +805,9 @@ VanillaWorldGeneratorFactory::Generators VanillaWorldGeneratorFactory::end(std::
     answer.placers.push_back(makePlacer(Identifier::vanilla("end_city"), built->endCities.get(),
                                         &terrain::EndCityStructureGenerator::placeBoundsAt,
                                         &terrain::EndCityStructureGenerator::placeAt));
+    answer.noiseBiome = [&world](std::int32_t x, std::int32_t y, std::int32_t z) {
+        return biomeIdOf(world.endBiomes->biomeAtQuart(x, y, z));
+    };
     answer.lifetime = built;
     std::erase_if(built_, [](const auto& held) { return held.expired(); });
     built_.push_back(built);

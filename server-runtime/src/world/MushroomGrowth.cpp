@@ -1,18 +1,31 @@
+#include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/runtime/world/GrowthSupport.hpp>
 #include <basalt/server/runtime/world/MushroomGrowth.hpp>
+#include <basalt/server/runtime/world/WorldLight.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 
 namespace basalt::server::runtime::world::mushroomGrowth {
 namespace {
+
+constexpr std::int32_t kSpreadLight = 13;
+constexpr std::array<std::string_view, 4> kAnyLightSoils{"mycelium", "podzol", "crimson_nylium", "warped_nylium"};
 
 [[nodiscard]] bool fits(WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId,
                         const blockSurvival::ScaffoldingHasFallen& scaffoldingHasFallen, bool hasSkylight) {
     if (world.blockState(x, y, z) != registry::blocks::air().stateId) {
         return false;
     }
-    return blockSurvival::isSupported(world, x, y, z, stateId, scaffoldingHasFallen, hasSkylight);
+    // parity: `MushroomBlock.canSpreadTo`.
+    const std::optional<std::int32_t> below = world.blockState(x, y - 1, z);
+    const wire::common::Identifier* soil =
+        below.has_value() ? registry::blockStateDefinitions::blockOf(*below) : nullptr;
+    const bool anyLight = soil != nullptr && std::ranges::find(kAnyLightSoils, soil->path()) != kAnyLightSoils.end();
+    return (anyLight || worldLight::rawBrightness(world, x, y, z, hasSkylight) < kSpreadLight) &&
+           blockSurvival::isSupported(world, x, y, z, stateId, scaffoldingHasFallen, hasSkylight);
 }
 
 } // namespace

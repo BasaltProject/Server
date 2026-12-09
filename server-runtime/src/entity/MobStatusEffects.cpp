@@ -1,3 +1,4 @@
+#include <basalt/server/runtime/entity/MobFreezing.hpp>
 #include <basalt/server/runtime/entity/MobStatusEffects.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/WitherBoss.hpp>
@@ -5,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <span>
 #include <string>
 
@@ -139,7 +141,45 @@ void encodeDetails(NbtCompound& entry, const world::ActiveEffect& active, std::s
                                .showIcon = entry.getBoolean("show_icon", true)};
 }
 
+std::atomic<const world::realEntityTypeTags::TagMembers*> boundTags{nullptr};
+
+[[nodiscard]] bool vanillaMember(std::string_view type, std::string_view tag) {
+    if (tag == "freeze_hurts_extra_types") {
+        return type == "blaze" || type == "magma_cube" || type == "strider";
+    }
+    if (tag == "immune_to_infested") {
+        return type == "silverfish";
+    }
+    if (tag == "immune_to_oozing") {
+        return type == "slime";
+    }
+    if (tag == "immune_to_weakness") {
+        return type == "parched";
+    }
+    if (tag == "immune_to_wither") {
+        return type == "wither" || type == "wither_skeleton";
+    }
+    const bool undead = type == "frostbite" || witherBoss::isFriend(type);
+    if (tag == "immune_to_regeneration") {
+        return undead;
+    }
+    if (tag == "immune_to_poison") {
+        return undead || type == "nautilus" || type == "zombie_nautilus" || type == "spider" || type == "cave_spider";
+    }
+    return tag == "immune_to_freezing" && (undead || type == "polar_bear" || type == "snow_golem");
+}
+
 } // namespace
+
+void bindEntityTags(const world::realEntityTypeTags::TagMembers* tags) { boundTags.store(tags); }
+
+bool isInTypeTag(const Identifier& type, std::string_view tag) {
+    const world::realEntityTypeTags::TagMembers* tags = boundTags.load();
+    if (tags == nullptr || tags->empty()) {
+        return vanillaMember(type.path(), tag);
+    }
+    return world::realEntityTypeTags::membersOf(*tags, Identifier::vanilla(std::string{tag})).contains(type);
+}
 
 bool canBeAffected(const ServerEntity& mob, const Identifier& effect) {
     const std::string_view path = mob.type().path();
@@ -147,24 +187,13 @@ bool canBeAffected(const ServerEntity& mob, const Identifier& effect) {
     if (path == "ender_dragon" || path == "wither") {
         return false;
     }
-    if (path == "silverfish") {
-        return effect.path() != "infested";
+    for (const std::string_view guarded :
+         {"infested", "freezing", "oozing", "regeneration", "poison", "wither", "weakness"}) {
+        if (effect.path() == guarded) {
+            return !isInTypeTag(mob.type(), "immune_to_" + std::string{guarded});
+        }
     }
-    if (path == "slime") {
-        return effect.path() != "oozing";
-    }
-    // parity: `#minecraft:ignores_poison_and_regen`, which is `#minecraft:undead`.
-    if (witherBoss::isFriend(path) && (effect == effects::regeneration() || effect == effects::poison())) {
-        return false;
-    }
-    if ((path == "spider" || path == "cave_spider" || path == "nautilus" || path == "zombie_nautilus") &&
-        effect == effects::poison()) {
-        return false;
-    }
-    if (path == "wither_skeleton" && effect == effects::wither()) {
-        return false;
-    }
-    return !(path == "parched" && effect.path() == "weakness");
+    return true;
 }
 
 bool invertsHealAndHarm(const ServerEntity& mob) { return witherBoss::isFriend(mob.type().path()); }
@@ -262,6 +291,8 @@ std::vector<TickEffect> tick(ServerEntity& mob, std::vector<Identifier>& expired
             if (onInterval(ticks, kWitherInterval, active.amplifier)) {
                 owed.push_back({.damage = 1.0F, .cause = "wither"});
             }
+        } else if (active.effect.path() == "freezing" && mobFreezing::canFreeze(mob)) {
+            mob.ticksFrozen = std::min(mobFreezing::kTicksRequired, mob.ticksFrozen + 1);
         }
         if (!active.infinite()) {
             active.remainingTicks--;

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <basalt/server/runtime/world/BlockInventory.hpp>
+#include <basalt/server/runtime/world/BlockTransformers.hpp>
 #include <basalt/server/runtime/world/CommandBlocks.hpp>
+#include <basalt/server/runtime/world/DispenseBehaviors.hpp>
 #include <basalt/server/runtime/world/Hoppers.hpp>
 #include <basalt/server/runtime/world/Jukeboxes.hpp>
 #include <basalt/server/runtime/world/RandomTicks.hpp>
@@ -98,6 +100,9 @@ public:
         std::function<void(world::LoadedWorld& world, player::PlayerSession& player, std::int32_t x, std::int32_t y,
                            std::int32_t z)>
             steppedOn;
+        std::function<bool(const player::PlayerSession& player, const world::LoadedWorld& world, std::int32_t x,
+                           std::int32_t z)>
+            spawnProtected;
         std::function<void(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
                            std::int32_t x, std::int32_t y, std::int32_t z)>
             foreignTick;
@@ -140,6 +145,10 @@ public:
                            std::int32_t dispenserX, std::int32_t dispenserY, std::int32_t dispenserZ,
                            const std::string& tool)>
             shearEntityAt;
+        std::function<bool(entity::ServerEntity& cube, const server::world::loot::ItemStack& stack)>
+            sulfurCubeDispensed;
+        world::RealDispenseBehaviors* dispenseBehaviors = nullptr;
+        world::RealBlockTransformers* blockTransformers = nullptr;
         MobSpawnerSystem* mobSpawners = nullptr;
         TrialSpawnerSystem* trialSpawners = nullptr;
         VaultSystem* vaults = nullptr;
@@ -172,6 +181,8 @@ public:
                           double half, double height);
 
     void tickFootsteps(world::LoadedWorld& world);
+    void crackBrittleIce(world::LoadedWorld& world, const std::vector<player::PlayerSession*>& watchers,
+                         std::vector<world::BlockChange>& changes);
 
     void tickTripwires(world::LoadedWorld& world, const sched::Region& region);
 

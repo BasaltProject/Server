@@ -5,6 +5,7 @@
 #include <basalt/server/runtime/world/RegionStore.hpp>
 #include <basalt/server/world/region/ChunkBlob.hpp>
 #include <basalt/server/world/region/ChunkNbt.hpp>
+#include <basalt/server/world/terrain/BiomeUpscaler.hpp>
 #include <basalt/wire/io/FileIO.hpp>
 #include <basalt/wire/nbt/NbtIO.hpp>
 
@@ -255,11 +256,12 @@ RegionStore::Age RegionStore::classify(std::span<const std::uint8_t> blob) {
     }
     // parity: `IOWorker.isOldChunk`, a chunk saved before the blending marker or carrying one.
     constexpr std::string_view kMarker = "blending_data";
+    constexpr std::int32_t kBlendingVersion = 5122;
     const auto text = std::string_view{reinterpret_cast<const char*>(blob.data()), blob.size()};
     if (text.find(kMarker) != std::string_view::npos) {
         return Age::MaybeOld;
     }
-    return peekDataVersion(blob) < metamorph::datafix::kCurrentVersion ? Age::MaybeOld : Age::Current;
+    return peekDataVersion(blob) < kBlendingVersion ? Age::MaybeOld : Age::Current;
 }
 
 bool RegionStore::readBsw(std::int32_t chunkX, std::int32_t chunkZ, std::vector<std::uint8_t>& out) {
@@ -409,10 +411,60 @@ std::vector<std::int32_t> RegionStore::storedChunks(std::int32_t regionX, std::i
     return found;
 }
 
+std::optional<Chunk> RegionStore::loadStored(std::int32_t chunkX, std::int32_t chunkZ) {
+    return readChunk(chunkX, chunkZ);
+}
+
+void RegionStore::upscaleBiomes(Chunk& chunk) {
+    const std::int32_t minQuartY = chunk.verticalBounds().minY() >> 2;
+    const std::int32_t lastCellY = chunk.verticalBounds().height() / 4 - 1;
+    // The cells are read off before the chunk is rewritten section by section.
+    std::vector<std::int32_t> own;
+    own.reserve(static_cast<std::size_t>((lastCellY + 1) * 16));
+    for (std::int32_t cell = 0; cell < (lastCellY + 1) * 16; ++cell) {
+        own.push_back(chunk.cellBiomeId(cell & 3, cell >> 4, (cell >> 2) & 3));
+    }
+    std::map<std::pair<std::int32_t, std::int32_t>, std::optional<Chunk>> neighbours;
+    const server::world::terrain::biomeUpscaler::NoiseBiome cell = [&](std::int32_t quartX, std::int32_t quartY,
+                                                                       std::int32_t quartZ) {
+        const std::int32_t chunkX = quartX >> 2;
+        const std::int32_t chunkZ = quartZ >> 2;
+        const std::int32_t cellY = std::clamp(quartY - minQuartY, 0, lastCellY);
+        const auto ownCell = [&](std::int32_t x, std::int32_t z) {
+            return own[static_cast<std::size_t>((((cellY * 4) + z) * 4) + x)];
+        };
+        if (chunkX == chunk.chunkX() && chunkZ == chunk.chunkZ()) {
+            return ownCell(quartX & 3, quartZ & 3);
+        }
+        const auto [found, fresh] = neighbours.try_emplace({chunkX, chunkZ});
+        if (fresh) {
+            found->second = loadStored(chunkX, chunkZ);
+        }
+        if (const std::optional<Chunk>& other = found->second; other.has_value()) {
+            // parity: a finished neighbour answers with the block at the cell's corner.
+            return other->needsBiomeUpscale() ? other->cellBiomeId(quartX & 3, cellY, quartZ & 3)
+                                              : other->biomeAt((quartX & 3) * 4, quartY * 4, (quartZ & 3) * 4);
+        }
+        if (noiseBiome_) {
+            return noiseBiome_(quartX, quartY, quartZ);
+        }
+        return ownCell(std::clamp(quartX - (chunk.chunkX() * 4), 0, 3),
+                       std::clamp(quartZ - (chunk.chunkZ() * 4), 0, 3));
+    };
+    server::world::terrain::biomeUpscaler::upscale(
+        chunk, biomeZoomSeed_, [&cell](std::int32_t, std::int32_t, std::int32_t, std::int32_t) { return cell; });
+    chunk.setNeedsBiomeUpscale(false);
+    chunk.markDirty();
+}
+
 std::optional<Chunk> RegionStore::loadChunk(std::int32_t chunkX, std::int32_t chunkZ) {
     const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
     std::optional<Chunk> loaded = readChunk(chunkX, chunkZ);
     if (loaded.has_value()) {
+        // A chunk still missing the layers under zero is upscaled once those exist.
+        if (loaded->needsBiomeUpscale() && !loaded->needsRetrogen()) {
+            upscaleBiomes(*loaded);
+        }
         loadCount_.fetch_add(1, std::memory_order_relaxed);
         loadMicros_.fetch_add(
             std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count(),

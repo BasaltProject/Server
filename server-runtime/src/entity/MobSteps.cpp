@@ -15,16 +15,45 @@ namespace {
 using namespace std::string_view_literals;
 
 /// parity: `Monster.getSwimSound` and `getFallSounds`, whose classes these are.
-constexpr std::array kMonsters{
-    "blaze"sv,    "bogged"sv,         "breeze"sv,          "cave_spider"sv,     "creaking"sv, "creeper"sv,
-    "drowned"sv,  "elder_guardian"sv, "enderman"sv,        "endermite"sv,       "evoker"sv,   "giant"sv,
-    "guardian"sv, "husk"sv,           "illusioner"sv,      "parched"sv,         "piglin"sv,   "piglin_brute"sv,
-    "pillager"sv, "ravager"sv,        "silverfish"sv,      "skeleton"sv,        "stray"sv,    "spider"sv,
-    "vex"sv,      "vindicator"sv,     "warden"sv,          "witch"sv,           "wither"sv,   "wither_skeleton"sv,
-    "zoglin"sv,   "zombie"sv,         "zombie_villager"sv, "zombified_piglin"sv};
+constexpr std::array kMonsters{"blaze"sv,
+                               "bogged"sv,
+                               "breeze"sv,
+                               "cave_spider"sv,
+                               "creaking"sv,
+                               "creeper"sv,
+                               "drowned"sv,
+                               "elder_guardian"sv,
+                               "enderman"sv,
+                               "endermite"sv,
+                               "evoker"sv,
+                               "frostbite"sv,
+                               "giant"sv,
+                               "guardian"sv,
+                               "husk"sv,
+                               "illusioner"sv,
+                               "parched"sv,
+                               "piglin"sv,
+                               "piglin_brute"sv,
+                               "pillager"sv,
+                               "ravager"sv,
+                               "silverfish"sv,
+                               "skeleton"sv,
+                               "stray"sv,
+                               "spider"sv,
+                               "vex"sv,
+                               "vindicator"sv,
+                               "warden"sv,
+                               "witch"sv,
+                               "wither"sv,
+                               "wither_skeleton"sv,
+                               "zoglin"sv,
+                               "zombie"sv,
+                               "zombie_villager"sv,
+                               "zombified_piglin"sv};
 
 /// parity: the plain `playSound(STEP, 0.15, 1)` overrides.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 26> kOwnSteps{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 27> kOwnSteps{{
+    {"frostbite", "entity.frostbite.step"},
     {"endermite", "entity.endermite.step"},
     {"creaking", "entity.creaking.step"},
     {"ravager", "entity.ravager.step"},

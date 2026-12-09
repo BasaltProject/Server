@@ -6,6 +6,8 @@
 #include <basalt/server/runtime/world/Containers.hpp>
 #include <basalt/server/runtime/world/Furnaces.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
+#include <basalt/wire/multiversion/ProtocolVersions.hpp>
+#include <basalt/wire/protocol/play/InventoryPackets.hpp>
 #include <basalt/wire/text/ComponentNbt.hpp>
 
 #include <algorithm>
@@ -29,27 +31,28 @@ struct WindowKind {
 };
 
 // Menu type ids are the registry order of `minecraft:menu`.
-constexpr std::array<WindowKind, 21> kKinds{{{"dispenser", 6, 9},
+constexpr std::array<WindowKind, 22> kKinds{{{"dispenser", 6, 9},
                                              {"dropper", 6, 9},
                                              {"crafter", 7, 9},
-                                             {"anvil", 8, 3},
-                                             {"beacon", 9, 1},
-                                             {"blast_furnace", 10, 3},
-                                             {"brewing_stand", 11, 5},
-                                             {"crafting", 12, 10},
-                                             {"enchanting", 13, 2},
-                                             {"furnace", 14, 3},
-                                             {"grindstone", 15, 3},
-                                             {"hopper", 16, 5},
-                                             {"lectern", 17, 1},
-                                             {"loom", 18, 4},
-                                             {"merchant", 19, 3},
-                                             {"shulker_box", 20, 27},
-                                             {"smithing", 21, 4},
-                                             {"smoker", 22, 3},
-                                             {"cartography_table", 23, 3},
-                                             {"stonecutter", 24, 2},
-                                             {"barrel", 2, 27}}};
+                                             {"anvil", 9, 3},
+                                             {"beacon", 10, 1},
+                                             {"blast_furnace", 11, 3},
+                                             {"brewing_stand", 12, 5},
+                                             {"crafting", 13, 10},
+                                             {"enchanting", 14, 2},
+                                             {"furnace", 15, 3},
+                                             {"grindstone", 16, 3},
+                                             {"hopper", 17, 5},
+                                             {"lectern", 18, 1},
+                                             {"loom", 19, 4},
+                                             {"merchant", 20, 3},
+                                             {"shulker_box", 21, 27},
+                                             {"smithing", 22, 4},
+                                             {"smoker", 23, 3},
+                                             {"cartography_table", 24, 3},
+                                             {"stonecutter", 25, 2},
+                                             {"barrel", 2, 27},
+                                             {"jukebox", 8, 27}}};
 
 } // namespace
 
@@ -71,6 +74,9 @@ std::int32_t ContainerMenuController::openWindow(const PluginWindowSpec& spec) {
         }
         menuType = found->menuType;
         size = found->size;
+        if (spec.kind == "jukebox" && session->protocolVersion() < wire::multiversion::protocolVersions::kNative) {
+            menuType = wire::protocol::play::menuType::kGeneric9x3;
+        }
     }
     if (openMenu.containerId() != 0) {
         closeOpenMenu(*session, "open_new");
@@ -244,6 +250,9 @@ std::string ContainerMenuController::windowKind() const {
     }
     if (openMenu.gridWidth() == 3) {
         return "crafting";
+    }
+    if (jukeboxMenuOpen()) {
+        return "jukebox";
     }
     if (openBlock.has_value()) {
         world::LoadedWorld* world = owner_->currentWorld();

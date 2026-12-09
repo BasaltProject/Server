@@ -21,6 +21,7 @@
 #include <basalt/server/runtime/world/BlockEntityTicks.hpp>
 #include <basalt/server/runtime/world/BlockInteractions.hpp>
 #include <basalt/server/runtime/world/BlockSurvival.hpp>
+#include <basalt/server/runtime/world/BrittleIce.hpp>
 #include <basalt/server/runtime/world/Dripleaves.hpp>
 #include <basalt/server/runtime/world/EndGateways.hpp>
 #include <basalt/server/runtime/world/FallingBlocks.hpp>
@@ -322,10 +323,8 @@ void RedstoneTickSystem::pressArrowButton(world::LoadedWorld& world, const std::
 
 void RedstoneTickSystem::tickFootsteps(world::LoadedWorld& world) {
     const std::vector<PlayerSession*> watchers = watchersOf(world);
-    if (watchers.empty()) {
-        return;
-    }
     std::vector<world::BlockChange> changes;
+    crackBrittleIce(world, watchers, changes);
     for (PlayerSession* player : watchers) {
         if (player->gamemode == Gamemode::Spectator || !player->onGround) {
             continue;
@@ -399,6 +398,39 @@ void RedstoneTickSystem::tickFootsteps(world::LoadedWorld& world) {
     }
     for (const world::BlockChange& change : changes) {
         broadcaster_->announceRedstone(world, watchers, change);
+        if (change.stateId == server::registry::blocks::air().stateId) {
+            broadcaster_->notifyAround(world, watchers, change.x, change.y, change.z, std::nullopt);
+        }
+    }
+}
+
+// parity: `BrittleIceBlock.stepOn` fires on every tick spent standing, for the living it can hold.
+void RedstoneTickSystem::crackBrittleIce(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers,
+                                         std::vector<world::BlockChange>& changes) {
+    const auto step = [&world, &changes](const double x, const double y, const double z) {
+        world::brittleIce::stepOn(world.state(), static_cast<std::int32_t>(std::floor(x)),
+                                  static_cast<std::int32_t>(std::floor(y - kOnPosDepth)),
+                                  static_cast<std::int32_t>(std::floor(z)), changes);
+    };
+    for (const PlayerSession* player : watchers) {
+        if (player->gamemode == Gamemode::Spectator || !player->onGround) {
+            continue;
+        }
+        if (options_.spawnProtected &&
+            options_.spawnProtected(*player, world, static_cast<std::int32_t>(std::floor(player->x)),
+                                    static_cast<std::int32_t>(std::floor(player->z)))) {
+            continue;
+        }
+        step(player->x, player->y, player->z);
+    }
+    if (!world.gameRules().get(world::gameRules::kMobGriefing)) {
+        return;
+    }
+    for (const entity::ServerEntity* walker : world.state().entities()) {
+        const std::string_view type = walker->type().path();
+        if (!walker->removed && walker->onGround && walker->livingType() && type != "stray" && type != "frostbite") {
+            step(walker->x, walker->y, walker->z);
+        }
     }
 }
 

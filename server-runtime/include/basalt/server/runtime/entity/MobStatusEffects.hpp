@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/server/runtime/world/MobEffects.hpp>
+#include <basalt/server/runtime/world/RealEntityTypeTags.hpp>
 #include <basalt/wire/nbt/NbtTag.hpp>
 
 #include <cstdint>
@@ -14,6 +15,11 @@ namespace basalt::server::runtime::entity {
 class ServerEntity;
 
 namespace mobStatusEffects {
+
+/// The jar's entity type tags, read by the immunities; null falls back to the vanilla members.
+void bindEntityTags(const world::realEntityTypeTags::TagMembers* tags);
+
+[[nodiscard]] bool isInTypeTag(const wire::common::Identifier& type, std::string_view tag);
 
 [[nodiscard]] bool canBeAffected(const ServerEntity& mob, const wire::common::Identifier& effect);
 

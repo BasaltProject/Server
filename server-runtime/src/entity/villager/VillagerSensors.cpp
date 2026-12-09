@@ -48,7 +48,8 @@ constexpr std::array<std::int32_t, kSensorCount> kScanRate{20, 20, 20, 20, 20, 2
 
 /// parity: `VillagerHostilesSensor.ACCEPTABLE_DISTANCE_FROM_HOSTILES`.
 [[nodiscard]] std::optional<float> hostileDistance(std::string_view type) {
-    static constexpr std::array<std::pair<std::string_view, float>, 11> kHostiles{{{"drowned", 8.0F},
+    static constexpr std::array<std::pair<std::string_view, float>, 12> kHostiles{{{"drowned", 8.0F},
+                                                                                   {"frostbite", 8.0F},
                                                                                    {"evoker", 12.0F},
                                                                                    {"husk", 8.0F},
                                                                                    {"illusioner", 12.0F},

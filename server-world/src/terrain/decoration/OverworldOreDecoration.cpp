@@ -22,12 +22,12 @@ namespace {
 
 constexpr std::int32_t kUndergroundOresStep = 6;
 constexpr std::int32_t kUndergroundDecorationStep = 7;
-constexpr std::int32_t kUnderwaterMagmaIndex = 26;
-constexpr std::int32_t kDiskGrassIndex = 29;
-constexpr std::int32_t kDiskSandIndex = 30;
-constexpr std::int32_t kDiskClayIndex = 31;
-constexpr std::int32_t kDiskGravelIndex = 32;
-constexpr std::int32_t kLastGlobalIndex = 33;
+constexpr std::int32_t kUnderwaterMagmaIndex = 47;
+constexpr std::int32_t kDiskGrassIndex = 50;
+constexpr std::int32_t kDiskSandIndex = 51;
+constexpr std::int32_t kDiskClayIndex = 52;
+constexpr std::int32_t kDiskGravelIndex = 53;
+constexpr std::int32_t kLastGlobalIndex = 54;
 constexpr float kPiFloat = 3.1415927F;
 
 constexpr std::array<std::array<std::int32_t, 3>, 6> kDirections = {
@@ -203,6 +203,14 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
     return placed > 0;
 }
 
+bool placeOre(const PlacedOre& ore, PlacementRegion& region, random::RandomSource& random, std::int32_t x,
+              std::int32_t y, std::int32_t z) {
+    if (ore.prelude.has_value() && !placeVein(region, random, x, y, z, *ore.prelude)) {
+        return false;
+    }
+    return placeVein(region, random, x, y, z, ore.feature);
+}
+
 void placePlacedOre(const PlacedOre& ore, PlacementRegion& region, random::RandomSource& random,
                     const surface::SurfaceRuleEnvironment& environment) {
     const Chunk& chunk = region.chunk();
@@ -214,7 +222,7 @@ void placePlacedOre(const PlacedOre& ore, PlacementRegion& region, random::Rando
         if (ore.biomes->find(biomePath(environment.biomeAt(x, y, z))) == ore.biomes->end()) {
             continue;
         }
-        placeVein(region, random, x, y, z, ore.feature);
+        placeOre(ore, region, random, x, y, z);
     }
 }
 
@@ -254,6 +262,8 @@ void placePlacedOre(const PlacedOre& ore, PlacementRegion& region, random::Rando
            hasFullMagmaCover(region.blockStateId(x, y, z - 1), registry::BlockFace::South);
 }
 
+[[nodiscard]] bool magmaBiome(std::string_view path) { return path != "ice_caves" && allBiomes().contains(path); }
+
 void placeUnderwaterMagma(PlacementRegion& region, random::RandomSource& random,
                           const surface::SurfaceRuleEnvironment& environment) {
     const std::int32_t attempts = 44 + random.nextInt(9);
@@ -266,7 +276,7 @@ void placeUnderwaterMagma(PlacementRegion& region, random::RandomSource& random,
         if (!oceanFloor.has_value()) {
             continue;
         }
-        if (y > *oceanFloor - 2 || allBiomes().find(biomePath(environment.biomeAt(x, y, z))) == allBiomes().end()) {
+        if (y > *oceanFloor - 2 || !magmaBiome(biomePath(environment.biomeAt(x, y, z)))) {
             continue;
         }
         placeUnderwaterMagmaBody(region, random, x, y, z);
@@ -310,7 +320,7 @@ void placeWaterDisk(PlacementRegion& region, random::RandomSource& random,
             continue;
         }
         const std::optional<std::int32_t> stateId = region.blockStateId(x, *y, z);
-        if (!stateId.has_value() || !registry::blockFluids::hasWaterFluid(*stateId)) {
+        if (!stateId.has_value() || !isSourceWaterFluid(*stateId)) {
             continue;
         }
         if (biomes.find(biomePath(environment.biomeAt(x, *y, z))) == biomes.end()) {
@@ -472,22 +482,57 @@ void overworldOreDecoration::decorateInfested(Chunk& chunk, std::int64_t seed,
 }
 
 const std::map<std::string, std::int32_t, std::less<>>& overworldOreDecoration::placedOreIds() {
-    static const std::map<std::string, std::int32_t, std::less<>> ids = {
-        {"ore_dirt", 0},           {"ore_gravel", 1},
-        {"ore_granite_upper", 2},  {"ore_granite_lower", 3},
-        {"ore_diorite_upper", 4},  {"ore_diorite_lower", 5},
-        {"ore_andesite_upper", 6}, {"ore_andesite_lower", 7},
-        {"ore_tuff", 8},           {"ore_coal_upper", 9},
-        {"ore_coal_lower", 10},    {"ore_iron_upper", 11},
-        {"ore_iron_middle", 12},   {"ore_iron_small", 13},
-        {"ore_gold", 14},          {"ore_gold_lower", 15},
-        {"ore_redstone", 16},      {"ore_redstone_lower", 17},
-        {"ore_diamond", 18},       {"ore_diamond_medium", 19},
-        {"ore_diamond_large", 20}, {"ore_diamond_buried", 21},
-        {"ore_lapis", 22},         {"ore_lapis_buried", 23},
-        {"ore_copper_large", 24},  {"ore_copper", 25},
-        {"ore_clay", 27},          {"ore_gold_extra", 28},
-        {"ore_emerald", 33},       {"ore_infested", kInfestedGlobalIndex}};
+    static const std::map<std::string, std::int32_t, std::less<>> ids = {{"ore_dirt", 0},
+                                                                         {"ore_gravel", 1},
+                                                                         {"ore_granite_upper", 2},
+                                                                         {"ore_granite_lower", 3},
+                                                                         {"ore_diorite_upper", 4},
+                                                                         {"ore_diorite_lower", 5},
+                                                                         {"ore_andesite_upper", 6},
+                                                                         {"ore_andesite_lower", 7},
+                                                                         {"ore_tuff", 8},
+                                                                         {"ice_cave_ore_coal_upper", 9},
+                                                                         {"ice_cave_ore_coal_lower", 10},
+                                                                         {"ice_cave_ore_iron_upper", 11},
+                                                                         {"ice_cave_ore_iron_middle", 12},
+                                                                         {"ice_cave_ore_iron_small", 13},
+                                                                         {"ice_cave_ore_gold", 14},
+                                                                         {"ice_cave_ore_gold_lower", 15},
+                                                                         {"ice_cave_ore_redstone", 16},
+                                                                         {"ice_cave_ore_redstone_lower", 17},
+                                                                         {"ice_cave_ore_diamond", 18},
+                                                                         {"ice_cave_ore_diamond_medium", 19},
+                                                                         {"ice_cave_ore_diamond_large", 20},
+                                                                         {"ice_cave_ore_diamond_buried", 21},
+                                                                         {"ice_cave_ore_lapis", 22},
+                                                                         {"ice_cave_ore_lapis_buried", 23},
+                                                                         {"ice_cave_ore_copper", 24},
+                                                                         {"ice_cave_ore_gravel", 25},
+                                                                         {"ice_cave_ore_diorite_upper", 26},
+                                                                         {"ice_cave_ore_diorite_lower", 27},
+                                                                         {"ice_cave_ore_andesite_upper", 28},
+                                                                         {"ice_cave_ore_andesite_lower", 29},
+                                                                         {"ore_coal_upper", 30},
+                                                                         {"ore_coal_lower", 31},
+                                                                         {"ore_iron_upper", 32},
+                                                                         {"ore_iron_middle", 33},
+                                                                         {"ore_iron_small", 34},
+                                                                         {"ore_gold", 35},
+                                                                         {"ore_gold_lower", 36},
+                                                                         {"ore_redstone", 37},
+                                                                         {"ore_redstone_lower", 38},
+                                                                         {"ore_diamond", 39},
+                                                                         {"ore_diamond_medium", 40},
+                                                                         {"ore_diamond_large", 41},
+                                                                         {"ore_diamond_buried", 42},
+                                                                         {"ore_lapis", 43},
+                                                                         {"ore_lapis_buried", 44},
+                                                                         {"ore_copper_large", 45},
+                                                                         {"ore_copper", 46},
+                                                                         {"ore_clay", 48},
+                                                                         {"ore_gold_extra", 49},
+                                                                         {"ore_emerald", 54},
+                                                                         {"ore_infested", kInfestedGlobalIndex}};
     return ids;
 }
 
@@ -503,14 +548,14 @@ bool overworldOreDecoration::placeAt(Chunk& chunk, random::RandomSource& random,
         return false;
     }
     PlacementRegion region{chunk, nullptr, nullptr};
-    if (named->second == kInfestedGlobalIndex) {
+    if (placedFeature == "ore_infested") {
         return placeVein(region, random, x, y, z, infestedOre().feature);
     }
     const auto found = oreFeaturesByIndex().find(named->second);
     if (found == oreFeaturesByIndex().end()) {
         return false;
     }
-    return placeVein(region, random, x, y, z, found->second.feature);
+    return placeOre(found->second, region, random, x, y, z);
 }
 
 bool overworldOreDecoration::placeDiskAt(Chunk& chunk, random::RandomSource& random, std::int32_t x, std::int32_t y,

@@ -100,8 +100,8 @@ bool ageableMobs::isAgeable(const Identifier& type) { return isAgeable(type.path
 
 bool ageableMobs::usesBooleanBabyFlag(std::string_view typePath) {
     // parity: the zombie family, whose baby state is a flag rather than an age.
-    static constexpr std::array<std::string_view, 6> kBooleanBabies{
-        "drowned", "husk", "piglin", "zombie", "zombie_villager", "zombified_piglin"};
+    static constexpr std::array<std::string_view, 7> kBooleanBabies{
+        "drowned", "frostbite", "husk", "piglin", "zombie", "zombie_villager", "zombified_piglin"};
     return holds(kBooleanBabies, typePath);
 }
 
@@ -222,8 +222,8 @@ bool mobPersistence::requiresCustomPersistence(const ServerEntity& entity) {
 
 bool sunBurn::burns(const Identifier& type) {
     // parity: the mobs whose `isSunSensitive` answers true.
-    static constexpr std::array<std::string_view, 9> kBurns{
-        "zombie", "zombie_villager", "husk", "drowned", "skeleton", "stray", "bogged", "phantom", "giant"};
+    static constexpr std::array<std::string_view, 10> kBurns{
+        "zombie", "zombie_villager", "husk", "drowned", "skeleton", "stray", "bogged", "phantom", "giant", "frostbite"};
     return holds(kBurns, type.path());
 }
 

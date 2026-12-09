@@ -70,7 +70,7 @@ CommandsPacket CommandDispatcher::treeFor(const CommandSource& source) const {
                                         .redirect = redirect,
                                         .name = node->name(),
                                         .parser = node->type()->wire(),
-                                        .suggestionId = node->suggestionId()});
+                                        .suggestion = node->clientProvider()});
     }
     return CommandsPacket{.nodes = std::move(nodes), .rootIndex = 0};
 }

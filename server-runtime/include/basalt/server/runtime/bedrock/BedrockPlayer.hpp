@@ -116,7 +116,8 @@ public:
         ui::PluginSurfaces pluginSurfaces;
         const wire::common::placeholder::PlaceholderRegistry* placeholders = nullptr;
 
-        std::function<void(const player::PlayerSession&, std::function<void(std::vector<Seen>)>)> lookAround;
+        std::function<void(const player::PlayerSession&, int protocol, std::function<void(std::vector<Seen>)>)>
+            lookAround;
         std::function<void(player::PlayerSession&, std::int32_t entityId, bool falling)> attackEntity;
 
         std::function<void(player::PlayerSession&, std::int32_t entityId)> useEntity;

@@ -100,7 +100,7 @@ bool LoadedWorldRef::scheduleTick(std::int32_t x, std::int32_t y, std::int32_t z
     if (!kind.has_value()) {
         return false;
     }
-    world_->state().scheduleFluidTick(x, y, z, world::fluidId(*kind, world::isSourceFluid(*here)), delay);
+    world_->state().scheduleFluidTick(x, y, z, world::fluidId(*kind), delay);
     return true;
 }
 

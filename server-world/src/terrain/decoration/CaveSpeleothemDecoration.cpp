@@ -1,4 +1,5 @@
 #include "DecorationSupport.hpp"
+#include "IceCaveDecoration.hpp"
 
 #include <basalt/server/random/WorldgenSeeds.hpp>
 #include <basalt/server/registry/BlockFluids.hpp>
@@ -26,10 +27,13 @@ namespace basalt::server::world::terrain::decoration {
 namespace {
 
 constexpr std::int32_t kUndergroundDecorationStep = 7;
-constexpr std::int32_t kSulfurClusterIndex = 2;
-constexpr std::int32_t kSulfurSpikeIndex = 3;
-constexpr std::int32_t kDripstoneClusterIndex = 4;
-constexpr std::int32_t kPointedDripstoneIndex = 5;
+constexpr std::int32_t kSnowLayersIndex = 2;
+constexpr std::int32_t kIceCrystalsIndex = 3;
+constexpr std::int32_t kIcicleClusterIndex = 4;
+constexpr std::int32_t kSulfurClusterIndex = 6;
+constexpr std::int32_t kSulfurSpikeIndex = 7;
+constexpr std::int32_t kDripstoneClusterIndex = 8;
+constexpr std::int32_t kPointedDripstoneIndex = 9;
 constexpr std::int32_t kDown = -1;
 constexpr std::int32_t kUp = 1;
 
@@ -62,6 +66,15 @@ struct ClusterConfig {
     float wetnessDeviation;
     float minWetness;
     float maxWetness;
+    std::int32_t searchRange = 12;
+    std::int32_t minRadius = 2;
+    std::int32_t maxRadius = 8;
+    std::int32_t minThickness = 2;
+    std::int32_t maxThickness = 4;
+    std::int32_t minCount = 48;
+    std::int32_t maxCount = 96;
+    /// parity: `PlacementOptions` of a cluster that only hangs from ceilings, in air, with attached bases.
+    bool hanging = false;
 };
 
 struct CaveColumn {
@@ -143,6 +156,11 @@ public:
     [[nodiscard]] std::string blockPath(const DecorationPos& position) const {
         const std::optional<std::int32_t> stateId = get(position);
         return stateId.has_value() ? pathOf(*stateId) : std::string{};
+    }
+
+    [[nodiscard]] bool isAir(const DecorationPos& position) const {
+        const std::optional<std::int32_t> stateId = get(position);
+        return stateId.has_value() && registry::blocks::isAir(*stateId);
     }
 
     [[nodiscard]] bool isEmptyOrWater(const DecorationPos& position) const {
@@ -240,15 +258,20 @@ void setSpeleothemBlock(SpeleothemRegion& region, const DecorationPos& position,
 }
 
 void growSpeleothem(SpeleothemRegion& region, const DecorationPos& origin, std::int32_t tipDirection,
-                    std::int32_t height, const SpeleothemConfig& config, bool mergedTip = false) {
+                    std::int32_t height, const SpeleothemConfig& config, bool mergedTip = false,
+                    bool attachBase = false) {
     if (!region.isBase(offset(origin, 0, -tipDirection, 0), config)) {
         return;
     }
     DecorationPos position = origin;
     const auto place = [&](std::string_view thickness) {
-        setSpeleothemBlock(region, position,
-                           pointedStateId(config.pointPath, thickness, tipDirection, region.hasWater(position)),
-                           config);
+        std::int32_t state = pointedStateId(config.pointPath, thickness, tipDirection, region.hasWater(position));
+        if (attachBase) {
+            const auto path = wire::common::Identifier::vanilla(std::string{config.pointPath});
+            state = registry::blockStateDefinitions::stateIdOf(path, {{"attached", "true"}}, state).value_or(state);
+            attachBase = false;
+        }
+        setSpeleothemBlock(region, position, state, config);
         position = offset(position, 0, tipDirection, 0);
     };
     if (height >= 3) {
@@ -317,14 +340,17 @@ bool placeSpeleothem(SpeleothemRegion& region, random::RandomSource& random, con
 }
 
 [[nodiscard]] std::optional<CaveColumn> scanColumn(const SpeleothemRegion& region, const DecorationPos& origin,
-                                                   std::int32_t searchRange) {
-    if (!region.isEmptyOrWater(origin)) {
+                                                   std::int32_t searchRange, bool allowWater) {
+    const auto open = [&](const DecorationPos& position) {
+        return allowWater ? region.isEmptyOrWater(position) : region.isAir(position);
+    };
+    if (!open(origin)) {
         return std::nullopt;
     }
     const auto scan = [&](std::int32_t direction) -> std::optional<std::int32_t> {
         DecorationPos position = origin;
         for (std::int32_t step = 1; step < searchRange; ++step) {
-            if (!region.isEmptyOrWater(position)) {
+            if (!open(position)) {
                 break;
             }
             position = offset(position, 0, direction, 0);
@@ -390,10 +416,17 @@ void replaceWithBase(SpeleothemRegion& region, const DecorationPos& first, std::
 void placeColumn(SpeleothemRegion& region, random::RandomSource& random, const DecorationPos& origin, std::int32_t dx,
                  std::int32_t dz, float wetness, double chance, std::int32_t clusterHeight, float density,
                  const ClusterConfig& config) {
-    const std::optional<CaveColumn> baseColumn = scanColumn(region, origin, 12);
-    if (!baseColumn.has_value() || (!baseColumn->ceiling.has_value() && !baseColumn->floor.has_value())) {
+    const std::optional<CaveColumn> scanned = scanColumn(region, origin, config.searchRange, !config.hanging);
+    if (!scanned.has_value() || (!scanned->ceiling.has_value() && !scanned->floor.has_value())) {
         return;
     }
+    CaveColumn placement = *scanned;
+    if (config.hanging) {
+        placement.floor.reset();
+    }
+    const CaveColumn* baseColumn = &placement;
+    const std::int32_t modeHeight =
+        config.hanging && scanned->height().has_value() ? std::min(clusterHeight, *scanned->height()) : clusterHeight;
     const std::optional<std::int32_t> ceiling = baseColumn->ceiling;
     const bool wantPool = random.nextFloat() < wetness;
     CaveColumn column = *baseColumn;
@@ -406,19 +439,21 @@ void placeColumn(SpeleothemRegion& region, random::RandomSource& random, const D
     const bool wantStalactite = random.nextDouble() < chance;
     std::int32_t stalactiteHeight = 0;
     if (ceiling.has_value() && wantStalactite && !region.isLava(withY(origin, *ceiling))) {
-        const std::int32_t thickness = 2 + random.nextInt(3);
+        const std::int32_t thickness =
+            config.minThickness + random.nextInt(config.maxThickness - config.minThickness + 1);
         replaceWithBase(region, withY(origin, *ceiling), thickness, kUp, *config.speleothem);
-        const std::int32_t maxHeight = floor.has_value() ? std::min(clusterHeight, *ceiling - *floor) : clusterHeight;
+        const std::int32_t maxHeight = floor.has_value() ? std::min(clusterHeight, *ceiling - *floor) : modeHeight;
         stalactiteHeight = speleothemHeight(random, dx, dz, density, maxHeight);
     }
 
     const bool wantStalagmite = random.nextDouble() < chance;
     std::int32_t stalagmiteHeight = 0;
     if (floor.has_value() && wantStalagmite && !region.isLava(withY(origin, *floor))) {
-        const std::int32_t thickness = 2 + random.nextInt(3);
+        const std::int32_t thickness =
+            config.minThickness + random.nextInt(config.maxThickness - config.minThickness + 1);
         replaceWithBase(region, withY(origin, *floor), thickness, kDown, *config.speleothem);
         stalagmiteHeight = ceiling.has_value() ? std::max(0, stalactiteHeight + random.nextInt(3) - 1)
-                                               : speleothemHeight(random, dx, dz, density, clusterHeight);
+                                               : speleothemHeight(random, dx, dz, density, modeHeight);
     }
 
     std::int32_t actualStalactiteHeight = stalactiteHeight;
@@ -435,9 +470,24 @@ void placeColumn(SpeleothemRegion& region, random::RandomSource& random, const D
     const bool mergeTips = random.nextBoolean() && actualStalactiteHeight > 0 && actualStalagmiteHeight > 0 &&
                            column.height().has_value() &&
                            actualStalactiteHeight + actualStalagmiteHeight == *column.height();
+    const auto available = [&](std::int32_t startY, std::int32_t direction, std::int32_t desired) {
+        std::int32_t count = 0;
+        DecorationPos position = withY(origin, startY);
+        while (count < desired && (config.hanging ? region.isAir(position) : region.isEmptyOrWater(position))) {
+            ++count;
+            position = offset(position, 0, direction, 0);
+        }
+        return count;
+    };
+    if (ceiling.has_value()) {
+        actualStalactiteHeight = available(*ceiling - 1, kDown, actualStalactiteHeight);
+    }
+    if (floor.has_value()) {
+        actualStalagmiteHeight = available(*floor + 1, kUp, actualStalagmiteHeight);
+    }
     if (ceiling.has_value()) {
         growSpeleothem(region, withY(origin, *ceiling - 1), kDown, actualStalactiteHeight, *config.speleothem,
-                       mergeTips);
+                       mergeTips, config.hanging);
     }
     if (floor.has_value()) {
         growSpeleothem(region, withY(origin, *floor + 1), kUp, actualStalagmiteHeight, *config.speleothem, mergeTips);
@@ -456,8 +506,13 @@ bool placeCluster(SpeleothemRegion& region, random::RandomSource& random, const 
                                                    config.minWetness, config.maxWetness);
     // parity: `Mth.randomBetween` is `nextFloat() * (max - min) + min`.
     const float density = random.nextFloat() * (0.7F - 0.3F) + 0.3F;
-    const std::int32_t xRadius = 2 + random.nextInt(7);
-    const std::int32_t zRadius = 2 + random.nextInt(7);
+    const auto radius = [&] {
+        return config.minRadius == config.maxRadius
+                   ? config.minRadius
+                   : config.minRadius + random.nextInt(config.maxRadius - config.minRadius + 1);
+    };
+    const std::int32_t xRadius = radius();
+    const std::int32_t zRadius = radius();
     for (std::int32_t dx = -xRadius; dx <= xRadius; ++dx) {
         for (std::int32_t dz = -zRadius; dz <= zRadius; ++dz) {
             const double chance = chanceOfSpeleothem(xRadius, zRadius, dx, dz);
@@ -504,6 +559,36 @@ const SpeleothemConfig& pointedDripstone() {
                                          .baseStateId = stateIdOf("dripstone_block"),
                                          .pointPath = "pointed_dripstone",
                                          .replaceable = &baseStoneOverworld()};
+    return config;
+}
+
+const SpeleothemConfig& icicle() {
+    static const PathSet none;
+    static const SpeleothemConfig config{.globalIndex = kIcicleClusterIndex,
+                                         .biome = "ice_caves",
+                                         .baseStateId = stateIdOf("packed_ice"),
+                                         .pointPath = "icicle",
+                                         .replaceable = &none};
+    return config;
+}
+
+const ClusterConfig& icicleCluster() {
+    static const ClusterConfig config{.globalIndex = kIcicleClusterIndex,
+                                      .speleothem = &icicle(),
+                                      .minHeight = 3,
+                                      .maxHeight = 5,
+                                      .wetnessMean = 0.0F,
+                                      .wetnessDeviation = 0.0F,
+                                      .minWetness = 0.0F,
+                                      .maxWetness = 0.0F,
+                                      .searchRange = 32,
+                                      .minRadius = 6,
+                                      .maxRadius = 6,
+                                      .minThickness = 2,
+                                      .maxThickness = 3,
+                                      .minCount = 24,
+                                      .maxCount = 64,
+                                      .hanging = true};
     return config;
 }
 
@@ -562,7 +647,7 @@ void placePointedFeature(SpeleothemRegion& region, random::RandomSource& random,
 void placeClusters(SpeleothemRegion& region, random::RandomSource& random,
                    const surface::SurfaceRuleEnvironment& environment, const ClusterConfig& config) {
     const ChunkHeight bounds = region.chunk().verticalBounds();
-    const std::int32_t count = 48 + random.nextInt(49);
+    const std::int32_t count = config.minCount + random.nextInt(config.maxCount - config.minCount + 1);
     for (std::int32_t attempt = 0; attempt < count; ++attempt) {
         const std::int32_t x = region.chunk().chunkX() * 16 + random.nextInt(16);
         const std::int32_t z = region.chunk().chunkZ() * 16 + random.nextInt(16);
@@ -578,7 +663,7 @@ void placeClusters(SpeleothemRegion& region, random::RandomSource& random,
 
 const std::set<std::string, std::less<>>& caveSpeleothemDecoration::placedIds() {
     static const std::set<std::string, std::less<>> ids = {"pointed_dripstone", "dripstone_cluster", "sulfur_spike",
-                                                           "sulfur_spike_cluster"};
+                                                           "sulfur_spike_cluster", "icicle_cluster"};
     return ids;
 }
 
@@ -613,19 +698,30 @@ void caveSpeleothemDecoration::decorateFeatures(Chunk& chunk, const std::int64_t
                                                 const std::int32_t firstIndex, const std::int32_t lastIndex,
                                                 ExternalStateReader externalBlockState,
                                                 ExternalBiomeReader externalBiome) {
+    PlacementRegion iceRegion{chunk, nullptr, externalBlockState};
     SpeleothemRegion region{chunk, std::move(externalBlockState)};
     random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::xoroshiro(seed));
     const std::int64_t decorationSeed =
         random::setDecorationSeed(random, seed, chunk.chunkX() * 16, chunk.chunkZ() * 16);
     const bool anySulfur = biomeInRange(environment, chunk, sulfurSpike().biome, externalBiome);
     const bool anyDripstone = biomeInRange(environment, chunk, pointedDripstone().biome, externalBiome);
+    const bool anyIce = biomeInRange(environment, chunk, icicle().biome, externalBiome);
     for (std::int32_t globalIndex = firstIndex; globalIndex <= lastIndex; ++globalIndex) {
         const bool sulfur = globalIndex == kSulfurClusterIndex || globalIndex == kSulfurSpikeIndex;
-        if (sulfur ? !anySulfur : !anyDripstone) {
+        const bool ice = globalIndex < kSulfurClusterIndex;
+        if (ice ? !anyIce : (sulfur ? !anySulfur : !anyDripstone)) {
             continue;
         }
         random::setFeatureSeed(random, decorationSeed, globalIndex, kUndergroundDecorationStep);
-        if (globalIndex == kSulfurClusterIndex) {
+        if (ice && globalIndex != kIcicleClusterIndex) {
+            using iceCaveDecoration::Feature;
+            const Feature feature = globalIndex == kSnowLayersIndex    ? Feature::SnowLayers
+                                    : globalIndex == kIceCrystalsIndex ? Feature::IceCrystals
+                                                                       : Feature::Crevasses;
+            iceCaveDecoration::place(iceRegion, random, environment, feature);
+        } else if (globalIndex == kIcicleClusterIndex) {
+            placeClusters(region, random, environment, icicleCluster());
+        } else if (globalIndex == kSulfurClusterIndex) {
             placeClusters(region, random, environment, sulfurCluster());
         } else if (globalIndex == kDripstoneClusterIndex) {
             placeClusters(region, random, environment, dripstoneCluster());
@@ -640,8 +736,8 @@ void caveSpeleothemDecoration::decorateFeatures(Chunk& chunk, const std::int64_t
 void caveSpeleothemDecoration::decorate(Chunk& chunk, const std::int64_t seed,
                                         const surface::SurfaceRuleEnvironment& environment,
                                         ExternalStateReader externalBlockState, ExternalBiomeReader externalBiome) {
-    decorateFeatures(chunk, seed, environment, kSulfurClusterIndex, kPointedDripstoneIndex,
-                     std::move(externalBlockState), std::move(externalBiome));
+    decorateFeatures(chunk, seed, environment, kSnowLayersIndex, kPointedDripstoneIndex, std::move(externalBlockState),
+                     std::move(externalBiome));
 }
 
 bool caveSpeleothemDecoration::placeAt(Chunk& chunk, random::RandomSource& random, const DecorationPos& origin,
@@ -652,6 +748,9 @@ bool caveSpeleothemDecoration::placeAt(Chunk& chunk, random::RandomSource& rando
     }
     if (placedFeature == "sulfur_spike") {
         return placeSpeleothem(region, random, origin, sulfurSpike());
+    }
+    if (placedFeature == "icicle_cluster") {
+        return placeCluster(region, random, origin, icicleCluster());
     }
     if (placedFeature == "dripstone_cluster") {
         return placeCluster(region, random, origin, dripstoneCluster());

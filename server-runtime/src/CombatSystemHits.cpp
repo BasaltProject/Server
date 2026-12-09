@@ -298,7 +298,9 @@ void CombatSystem::hurtByExplosion(world::LoadedWorld& world, const std::vector<
                     : 0.0;
             const std::array<double, 3> push = world::explosions::knockbackOf(x, y, z, entity->x, eyeY, entity->z,
                                                                               distance / reach, exposure, resistance);
-            if (living) {
+            // parity: `isPushedByExplosions`.
+            const bool pushed = !entity->vehicleId.has_value();
+            if (pushed && living) {
                 const ServerEntity* source = sourceEntityId == 0 ? nullptr : world.state().entity(sourceEntityId);
                 const double before = std::sqrt((push[0] * push[0]) + (push[1] * push[1]) + (push[2] * push[2]));
                 entity::entityCombat::push(*entity,
@@ -311,7 +313,7 @@ void CombatSystem::hurtByExplosion(world::LoadedWorld& world, const std::vector<
                                             .towardsZ = -push[2],
                                             .delta = push},
                                            &hooks_);
-            } else {
+            } else if (pushed) {
                 entity->velocityX += push[0];
                 entity->velocityY += push[1];
                 entity->velocityZ += push[2];
@@ -427,6 +429,12 @@ Component CombatSystem::shooterName(const std::vector<PlayerSession*>& watchers,
     return entity::entityCombat::displayName(projectile);
 }
 
+bool CombatSystem::knocksBackAtZero(std::string_view projectileItem) const {
+    return options_.itemTags != nullptr &&
+           world::realItemTags::contains(*options_.itemTags, "minecraft:knocks_back_players_even_with_zero_damage",
+                                         Identifier::vanilla(std::string{projectileItem}));
+}
+
 void CombatSystem::announceEntityHit(const std::vector<PlayerSession*>& watchers, ServerEntity& entity,
                                      const Identifier& damageType, std::int32_t causeEntityId, bool died) {
     const std::vector<registry::vanillaRegistryData::Entry>& types = registry::vanillaRegistryData::damageTypes();
@@ -445,13 +453,18 @@ void CombatSystem::announceEntityHit(const std::vector<PlayerSession*>& watchers
     if (!died) {
         entity.ambientSoundTime = -entity::mobSounds::ambientInterval(entity);
     }
+    const bool hushed =
+        !died && options_.damageTypeTags != nullptr &&
+        world::realDamageTypeTags::isIn(*options_.damageTypeTags, Identifier::vanilla("no_hurt_sound"), damageType);
     for (PlayerSession* watcher : watchers) {
         // A client on the other edition is told the flash and the hit; knockback comes from entity sync metadata.
         if (watcher->connection().playSound) {
             if (!died && watcher->connection().showDamage) {
                 watcher->connection().showDamage(entity.entityId(), registryId, causeEntityId);
             }
-            watcher->connection().playSound(sound, entity.x, entity.y, entity.z, volume, pitch);
+            if (!hushed) {
+                watcher->connection().playSound(sound, entity.x, entity.y, entity.z, volume, pitch);
+            }
             continue;
         }
         if (!watcher->connection().sendPlayPacket) {
@@ -475,17 +488,20 @@ void CombatSystem::announceEntityHit(const std::vector<PlayerSession*>& watchers
                                                             .velocityZ = entity.velocityZ}
                     .write(buffer);
             });
-        watcher->connection().sendPlayPacket(wire::protocol::play::SoundPacket::kId, [&](wire::io::ByteBuffer& buffer) {
-            wire::protocol::play::SoundPacket{.sound = sound,
-                                              .source = entity::mobSounds::source(entity),
-                                              .x = entity.x,
-                                              .y = entity.y,
-                                              .z = entity.z,
-                                              .volume = volume,
-                                              .pitch = pitch,
-                                              .seed = options_.nextSeed ? options_.nextSeed() : 0}
-                .write(buffer);
-        });
+        if (!hushed) {
+            watcher->connection().sendPlayPacket(
+                wire::protocol::play::SoundPacket::kId, [&](wire::io::ByteBuffer& buffer) {
+                    wire::protocol::play::SoundPacket{.sound = sound,
+                                                      .source = entity::mobSounds::source(entity),
+                                                      .x = entity.x,
+                                                      .y = entity.y,
+                                                      .z = entity.z,
+                                                      .volume = volume,
+                                                      .pitch = pitch,
+                                                      .seed = options_.nextSeed ? options_.nextSeed() : 0}
+                        .write(buffer);
+                });
+        }
         if (died) {
             watcher->connection().sendPlayPacket(
                 wire::protocol::play::EntityEventPacket::kId, [&](wire::io::ByteBuffer& buffer) {

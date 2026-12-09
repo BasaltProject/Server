@@ -5,7 +5,7 @@
 
 namespace basalt::server::registry {
 namespace {
-constexpr std::array<std::string_view, 475> kBuildingBlocks = {
+constexpr std::array<std::string_view, 500> kBuildingBlocks = {
     "oak_log",
     "oak_wood",
     "stripped_oak_log",
@@ -317,6 +317,31 @@ constexpr std::array<std::string_view, 475> kBuildingBlocks = {
     "sulfur_brick_stairs",
     "sulfur_brick_slab",
     "sulfur_brick_wall",
+    "packed_ice",
+    "packed_ice_bricks",
+    "packed_ice_brick_stairs",
+    "packed_ice_brick_slab",
+    "packed_ice_brick_wall",
+    "chiseled_packed_ice",
+    "snow",
+    "snow_block",
+    "snow_bricks",
+    "snow_brick_stairs",
+    "snow_brick_slab",
+    "snow_brick_wall",
+    "calcite",
+    "calcite_pillar",
+    "calcite_stairs",
+    "calcite_slab",
+    "calcite_wall",
+    "polished_calcite",
+    "polished_calcite_stairs",
+    "polished_calcite_slab",
+    "polished_calcite_wall",
+    "polished_calcite_bricks",
+    "polished_calcite_brick_stairs",
+    "polished_calcite_brick_slab",
+    "polished_calcite_brick_wall",
     "sea_lantern",
     "prismarine",
     "prismarine_stairs",
@@ -762,7 +787,7 @@ constexpr std::array<std::string_view, 278> kColoredBlocks = {
     "magenta_banner",
     "pink_banner",
 };
-constexpr std::array<std::string_view, 254> kNaturalBlocks = {
+constexpr std::array<std::string_view, 257> kNaturalBlocks = {
     "grass_block",
     "podzol",
     "mycelium",
@@ -781,6 +806,9 @@ constexpr std::array<std::string_view, 254> kNaturalBlocks = {
     "ice",
     "packed_ice",
     "blue_ice",
+    "brittle_ice",
+    "icicle",
+    "ice_crystal",
     "snow_block",
     "snow",
     "moss_block",
@@ -1328,7 +1356,7 @@ constexpr std::array<std::string_view, 70> kRedstoneBlocks = {
     "armor_stand",
     "redstone_ore",
 };
-constexpr std::array<std::string_view, 147> kToolsAndUtilities = {
+constexpr std::array<std::string_view, 148> kToolsAndUtilities = {
     "wooden_shovel",
     "wooden_pickaxe",
     "wooden_axe",
@@ -1476,8 +1504,9 @@ constexpr std::array<std::string_view, 147> kToolsAndUtilities = {
     "music_disc_tears",
     "music_disc_lava_chicken",
     "music_disc_bounce",
+    "music_disc_flurry",
 };
-constexpr std::array<std::string_view, 77> kCombat = {
+constexpr std::array<std::string_view, 78> kCombat = {
     "wooden_sword",
     "stone_sword",
     "copper_sword",
@@ -1547,6 +1576,7 @@ constexpr std::array<std::string_view, 77> kCombat = {
     "tnt",
     "end_crystal",
     "snowball",
+    "ice_ball",
     "egg",
     "brown_egg",
     "blue_egg",
@@ -1600,7 +1630,7 @@ constexpr std::array<std::string_view, 42> kFoodAndDrinks = {
     "milk_bucket",
     "honey_bottle",
 };
-constexpr std::array<std::string_view, 151> kIngredients = {
+constexpr std::array<std::string_view, 152> kIngredients = {
     "coal",
     "charcoal",
     "emerald",
@@ -1628,6 +1658,7 @@ constexpr std::array<std::string_view, 151> kIngredients = {
     "string",
     "feather",
     "snowball",
+    "ice_ball",
     "egg",
     "brown_egg",
     "blue_egg",
@@ -1753,7 +1784,7 @@ constexpr std::array<std::string_view, 151> kIngredients = {
     "trial_key",
     "ominous_trial_key",
 };
-constexpr std::array<std::string_view, 89> kSpawnEggs = {
+constexpr std::array<std::string_view, 90> kSpawnEggs = {
     "spawner",
     "trial_spawner",
     "creaking_heart",
@@ -1803,6 +1834,7 @@ constexpr std::array<std::string_view, 89> kSpawnEggs = {
     "bogged_spawn_egg",
     "camel_husk_spawn_egg",
     "drowned_spawn_egg",
+    "frostbite_spawn_egg",
     "husk_spawn_egg",
     "parched_spawn_egg",
     "skeleton_spawn_egg",

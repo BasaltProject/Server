@@ -288,10 +288,10 @@ void paintingFrom(const entity::ServerEntity& painting, Seen& line) {
 
 } // namespace
 
-Seen seenOf(const entity::ServerEntity& entity) {
+Seen seenOf(const entity::ServerEntity& entity, const int protocol) {
     // Fourteen names differ between editions and nothing about a name says which, hence a table.
     Seen line{.entityId = entity.entityId(),
-              .type = std::string{wire::bedrock::bedrockEntityName(entity.type().toString())},
+              .type = std::string{wire::bedrock::bedrockEntityName(entity.type().toString(), protocol)},
               .x = entity.x,
               .y = entity.y,
               .z = entity.z,

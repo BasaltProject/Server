@@ -92,7 +92,7 @@ TEST_CASE("a statistic's id is its position, which is protocol") {
 TEST_CASE("the biome registry follows vanilla's bootstrap order") {
     CHECK(biomes::registry().idOf(Identifier::vanilla("plains")) == 0);
     CHECK(biomes::plains().id == Identifier::vanilla("plains"));
-    CHECK(biomes::registry().size() == 67);
+    CHECK(biomes::registry().size() == 68);
 }
 
 TEST_CASE("a tag that refers to another tag is flattened through it") {

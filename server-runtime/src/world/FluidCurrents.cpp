@@ -181,11 +181,14 @@ Contact touch(const BlockAt& blockAt, const entity::Aabb& bounds, bool pushed,
     return contact;
 }
 
-void push(std::array<double, 3>& movement, const Current& current, bool player, double scale) {
+namespace {
+
+/// parity: `CurrentAccumulator.getImpulse`.
+[[nodiscard]] std::array<double, 3> impulseOf(const Current& current, bool player, double scale) {
     const double lengthSquared =
         (current.sum[0] * current.sum[0]) + (current.sum[1] * current.sum[1]) + (current.sum[2] * current.sum[2]);
     if (current.count == 0 || lengthSquared < static_cast<double>(1.0E-5F)) {
-        return;
+        return {};
     }
     std::array<double, 3> impulse = current.sum;
     if (player) {
@@ -198,8 +201,16 @@ void push(std::array<double, 3>& movement, const Current& current, bool player, 
     for (double& axis : impulse) {
         axis *= scale;
     }
+    return impulse;
+}
+
+/// parity: `EntityFluidInteraction.applyCurrentsTo`, the floor is on every fluid's push together.
+void apply(std::array<double, 3>& movement, std::array<double, 3> impulse) {
     const double length = std::sqrt((impulse[0] * impulse[0]) + (impulse[1] * impulse[1]) + (impulse[2] * impulse[2]));
-    if (std::abs(movement[0]) < kStillSpeed && std::abs(movement[2]) < kStillSpeed && length < kMinimumPush) {
+    const double driftX = movement[0] + impulse[0];
+    const double driftZ = movement[2] + impulse[2];
+    if ((driftX * driftX) + (driftZ * driftZ) < kStillSpeed * kStillSpeed && length > static_cast<double>(1.0E-5F) &&
+        length < kMinimumPush) {
         impulse = normalized(impulse);
         for (double& axis : impulse) {
             axis *= kMinimumPush;
@@ -210,13 +221,26 @@ void push(std::array<double, 3>& movement, const Current& current, bool player, 
     }
 }
 
+} // namespace
+
+void push(std::array<double, 3>& movement, const Current& current, bool player, double scale) {
+    apply(movement, impulseOf(current, player, scale));
+}
+
 void pushAll(std::array<double, 3>& movement, const Contact& contact, bool player, bool fastLava) {
+    std::array<double, 3> total{};
+    const auto add = [&total](const std::array<double, 3>& impulse) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            total[axis] += impulse[axis];
+        }
+    };
     if (contact.inWater()) {
-        push(movement, contact.water, player, kWaterScale);
+        add(impulseOf(contact.water, player, kWaterScale));
     }
     if (contact.inLava()) {
-        push(movement, contact.lava, player, fastLava ? kFastLavaScale : kLavaScale);
+        add(impulseOf(contact.lava, player, fastLava ? kFastLavaScale : kLavaScale));
     }
+    apply(movement, total);
 }
 
 namespace {

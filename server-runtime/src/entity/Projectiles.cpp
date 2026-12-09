@@ -120,12 +120,13 @@ const Kind& snowball() {
 }
 
 std::span<const Kind> all() {
-    static const std::array<Kind, 16> kinds{
+    static const std::array<Kind, 17> kinds{
         arrow(), make("spectral_arrow", 0.05, 0.99, true),
         // parity: `ThrownTrident` is an arrow whose water inertia is its air drag.
         make("trident", 0.05, 0.99, true), snowball(), make("egg", 0.03, 0.99, false),
-        make("ender_pearl", 0.03, 0.99, false), make("experience_bottle", 0.07, 0.99, false),
-        make("splash_potion", 0.05, 0.99, false), make("lingering_potion", 0.05, 0.99, false), fireball(),
+        make("ice_ball", 0.03, 0.99, false), make("ender_pearl", 0.03, 0.99, false),
+        make("experience_bottle", 0.07, 0.99, false), make("splash_potion", 0.05, 0.99, false),
+        make("lingering_potion", 0.05, 0.99, false), fireball(),
         make("small_fireball", 0.0, 0.95, false, kAcceleration),
         // parity: `AbstractWindCharge` has inertia one and acceleration zeroed in its constructor.
         make("wind_charge", 0.0, 1.0, false), make("breeze_wind_charge", 0.0, 1.0, false),
@@ -158,7 +159,7 @@ std::optional<DispenseShot> dispensed(const wire::common::Identifier& item) {
     /// parity: `FireChargeItem` and `WindChargeItem`'s `overrideDispenseEvent`.
     constexpr std::int32_t kFireChargeEvent = 1018;
     constexpr std::int32_t kWindChargeEvent = 1051;
-    static const std::array<Entry, 13> table{
+    static const std::array<Entry, 14> table{
         // parity: `TridentItem.asProjectile`, the default dispense config.
         Entry{.item = "trident", .kind = "trident"},
         Entry{.item = "arrow", .kind = "arrow", .carries = false},
@@ -168,6 +169,7 @@ std::optional<DispenseShot> dispensed(const wire::common::Identifier& item) {
         Entry{.item = "blue_egg", .kind = "egg"},
         Entry{.item = "brown_egg", .kind = "egg"},
         Entry{.item = "snowball", .kind = "snowball"},
+        Entry{.item = "ice_ball", .kind = "ice_ball"},
         Entry{.item = "experience_bottle", .kind = "experience_bottle"},
         Entry{
             .item = "splash_potion", .kind = "splash_potion", .power = kPotionPower, .uncertainty = kPotionUncertainty},

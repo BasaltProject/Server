@@ -1218,7 +1218,7 @@ void BedrockPlayer::tick() {
     tickCamera();
     if (session_ != nullptr && context_.lookAround) {
         // Lands on the world's thread where the player may be gone, so it carries the shared slot only.
-        context_.lookAround(*session_, [into = surroundings_](std::vector<Seen> seen) {
+        context_.lookAround(*session_, protocol_, [into = surroundings_](std::vector<Seen> seen) {
             const std::lock_guard<std::mutex> guard{into->lock};
             into->latest = std::move(seen);
             into->fresh = true;

@@ -34,7 +34,9 @@ namespace {
                  .temperature = 0.5F,
                  .downfall = 0.5F,
                  .hasPrecipitation = false,
-                 .waterColor = "#3f76e4"};
+                 .waterColor = "#3f76e4",
+                 .attributes = {{"minecraft:visual/fog_color", BiomeAttribute::color("#181318")},
+                                {"minecraft:visual/sky_color", BiomeAttribute::color("#000000")}}};
 }
 
 } // namespace

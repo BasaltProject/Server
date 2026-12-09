@@ -32,7 +32,7 @@ private:
 class ChunkSection {
 public:
     static constexpr std::size_t kBlocks = 16 * 16 * 16;
-    static constexpr std::size_t kBiomes = 4 * 4 * 4;
+    static constexpr std::size_t kBiomes = kBlocks;
 
     ChunkSection();
 
@@ -41,9 +41,18 @@ public:
 
     bool setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId);
 
-    [[nodiscard]] std::int32_t biomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) const;
+    [[nodiscard]] std::int32_t biomeId(std::int32_t x, std::int32_t y, std::int32_t z) const;
 
-    void setBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId);
+    void setBiomeId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t biomeId);
+
+    /// The biome that stands for a 4x4x4 cell, taken at its centre.
+    [[nodiscard]] std::int32_t cellBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) const {
+        return biomeId(quartX * 4 + 2, quartY * 4 + 2, quartZ * 4 + 2);
+    }
+
+    void setCellBiomeId(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, std::int32_t biomeId);
+
+    void fillBiome(std::int32_t biomeId);
 
     void setBiomeIds(std::span<const std::int32_t> ids);
 

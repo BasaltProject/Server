@@ -19,7 +19,7 @@ using wire::protocol::play::OpenScreenPacket;
 using wire::protocol::play::SoundSource;
 
 /// parity: `MenuType.CARTOGRAPHY_TABLE`'s registry id.
-constexpr std::int32_t kCartographyMenu = 23;
+constexpr std::int32_t kCartographyMenu = 24;
 
 } // namespace
 

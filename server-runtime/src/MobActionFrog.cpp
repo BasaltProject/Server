@@ -6,6 +6,7 @@
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/entity/ai/Controls.hpp>
 #include <basalt/server/runtime/entity/ai/MobContext.hpp>
+#include <basalt/server/runtime/world/FluidFlow.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/Vibrations.hpp>
@@ -40,6 +41,11 @@ constexpr std::array<std::array<std::int32_t, 2>, 4> kHorizontal{{{0, -1}, {1, 0
 
 [[nodiscard]] bool waterAt(const world::WorldState& world, const kit::Block& at) {
     return fluidAt(world, at) == world::Submersion::Water;
+}
+
+[[nodiscard]] bool sourceWaterAt(const world::WorldState& world, const kit::Block& at) {
+    const std::optional<std::int32_t> state = world.blockState(at[0], at[1], at[2]);
+    return waterAt(world, at) && state.has_value() && world::isSourceFluid(*state);
 }
 
 [[nodiscard]] bool noCollision(const world::WorldState& world, const kit::Block& at) {
@@ -461,7 +467,7 @@ void MobActionSystem::frogLaysSpawn(world::LoadedWorld& world, entity::ai::MobCo
     const std::int64_t now = context.gameTime;
     const kit::Block own = blockOf(frog);
     // parity: `TryFindLandNearLiquid(8, 1.0)`.
-    if (!waterAt(context.world, own) && !frog.targetId.has_value() && !state.motion.walk.has_value()) {
+    if (!sourceWaterAt(context.world, own) && !frog.targetId.has_value() && !state.motion.walk.has_value()) {
         const bool due = now >= state.landNearLiquidSearch;
         state.landNearLiquidSearch = now + 40;
         if (due) {
@@ -473,7 +479,7 @@ void MobActionSystem::frogLaysSpawn(world::LoadedWorld& world, entity::ai::MobCo
                     }
                     return std::ranges::any_of(kHorizontal, [&](const std::array<std::int32_t, 2>& side) {
                         return airAt(context.world, {at[0] + side[0], at[1], at[2] + side[1]}) &&
-                               waterAt(context.world, {at[0] + side[0], at[1] - 1, at[2] + side[1]});
+                               sourceWaterAt(context.world, {at[0] + side[0], at[1] - 1, at[2] + side[1]});
                     });
                 });
             if (land.has_value()) {

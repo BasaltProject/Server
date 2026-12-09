@@ -120,13 +120,14 @@ class CoordinatesArgument final : public ArgumentType {
 public:
     enum class Shape : std::uint8_t { Vec3, Vec2, BlockPos, ColumnPos };
 
-    explicit CoordinatesArgument(Shape shape) : shape_(shape) {}
+    explicit CoordinatesArgument(Shape shape, bool centerCorrect = true)
+        : shape_(shape), centerCorrect_(centerCorrect) {}
 
     [[nodiscard]] Parsed<ArgumentValue> parse(StringReader& reader, const CommandSource&,
                                               const CommandEnvironment&) const override {
         const std::int32_t start = reader.cursor();
         const bool threeDimensional = shape_ == Shape::Vec3 || shape_ == Shape::BlockPos;
-        const bool centre = shape_ == Shape::Vec3;
+        const bool centre = centerCorrect_ && (shape_ == Shape::Vec3 || shape_ == Shape::Vec2);
         if (threeDimensional && reader.canRead() && reader.peek() == '^') {
             const Parsed<std::array<WorldCoordinate, 3>> local = parseLocal(reader);
             if (!local.has_value()) {
@@ -178,19 +179,20 @@ public:
     [[nodiscard]] ArgumentParser wire() const override {
         switch (shape_) {
         case Shape::Vec2:
-            return ArgumentParser{parserId::kVec2};
+            return ArgumentParser{parserId::kVec2, ArgumentParser::VectorProperties{.centerCorrect = centerCorrect_}};
         case Shape::BlockPos:
             return ArgumentParser{parserId::kBlockPos};
         case Shape::ColumnPos:
             return ArgumentParser{parserId::kColumnPos};
         case Shape::Vec3:
         default:
-            return ArgumentParser{parserId::kVec3};
+            return ArgumentParser{parserId::kVec3, ArgumentParser::VectorProperties{.centerCorrect = centerCorrect_}};
         }
     }
 
 private:
     Shape shape_;
+    bool centerCorrect_;
 };
 
 } // namespace
@@ -255,9 +257,10 @@ std::array<std::int32_t, 2> ColumnCoordinates::resolve(const std::array<double, 
             static_cast<std::int32_t>(std::floor(z.resolve(base[2])))};
 }
 
-std::shared_ptr<const ArgumentType> vec3Argument() {
-    static const auto type = std::make_shared<const CoordinatesArgument>(CoordinatesArgument::Shape::Vec3);
-    return type;
+std::shared_ptr<const ArgumentType> vec3Argument(bool centerCorrect) {
+    static const auto centred = std::make_shared<const CoordinatesArgument>(CoordinatesArgument::Shape::Vec3);
+    static const auto corner = std::make_shared<const CoordinatesArgument>(CoordinatesArgument::Shape::Vec3, false);
+    return centerCorrect ? centred : corner;
 }
 
 std::shared_ptr<const ArgumentType> vec2Argument() {

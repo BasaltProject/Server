@@ -148,8 +148,16 @@ bool VehicleSystem::board(world::LoadedWorld& world, ServerEntity& vehicle, Serv
     // parity: `Entity.startRiding`.
     const std::int32_t room = entity::boats::isBoat(vehicle.type()) ? entity::boats::maxPassengers(vehicle.type()) : 1;
     if (mob.vehicleId == vehicle.entityId() || static_cast<std::int32_t>(vehicle.passengerIds.size()) >= room ||
-        mob.boardingCooldown > 0 || vehicle.vehicleId == mob.entityId()) {
+        mob.boardingCooldown > 0) {
         return false;
+    }
+    // parity: `Entity.startRiding` refuses anything already riding on the rider.
+    const ServerEntity* below = &vehicle;
+    for (std::int32_t depth = 0; below != nullptr && depth < 64; ++depth) {
+        if (below->entityId() == mob.entityId()) {
+            return false;
+        }
+        below = below->vehicleId.has_value() ? world.state().entity(*below->vehicleId) : nullptr;
     }
     if (mob.vehicleId.has_value()) {
         if (ServerEntity* old = world.state().entity(*mob.vehicleId); old != nullptr) {
@@ -267,7 +275,7 @@ void VehicleSystem::destroy(world::LoadedWorld& world, ServerEntity& vehicle, co
     const std::string_view path = vehicle.type().path();
     const bool container =
         entity::boats::hasChest(vehicle.type()) || path == "chest_minecart" || path == "hopper_minecart";
-    if (container && vehicle.sourceNbt.has_value()) {
+    if (container && vehicle.sourceNbt.has_value() && world.gameRules().get(world::gameRules::kEntityDrops)) {
         // parity: `Containers.dropContents` reads each slot through `getItem`, which unpacks the loot table first.
         if (options_.lootTables != nullptr) {
             static_cast<void>(world::containerLoot::unpackEntity(world, *options_.lootTables, vehicle, std::nullopt));

@@ -172,12 +172,8 @@ Chunk& WorldState::installLocked(Chunk chunk) {
             }
             const std::int32_t stateId = installed.blockStateId(mark.x & 15, mark.y, mark.z & 15);
             if (const std::optional<FluidKind> kind = fluidFlow::kindOf(stateId); kind.has_value()) {
-                installed.scheduleFluidTick(
-                    server::world::ChunkScheduledTick{.type = fluidId(*kind, isSourceFluid(stateId)),
-                                                      .localX = mark.x & 15,
-                                                      .y = mark.y,
-                                                      .localZ = mark.z & 15,
-                                                      .delay = 0});
+                installed.scheduleFluidTick(server::world::ChunkScheduledTick{
+                    .type = fluidId(*kind), .localX = mark.x & 15, .y = mark.y, .localZ = mark.z & 15, .delay = 0});
             } else if (fallingBlocks::falls(stateId)) {
                 // parity: `FallingBlock.updateShape`, booked whether or not there is room below.
                 if (const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);

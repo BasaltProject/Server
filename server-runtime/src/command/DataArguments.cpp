@@ -12,6 +12,7 @@ namespace basalt::server::runtime::command {
 namespace {
 
 namespace parserId = wire::protocol::play::argumentType;
+namespace contextKeys = wire::protocol::play::contextKeySet;
 
 using wire::common::Identifier;
 using wire::common::JsonObject;
@@ -25,7 +26,8 @@ using wire::protocol::play::ArgumentParser;
 
 class ResourceOrInlineArgument final : public ArgumentType {
 public:
-    explicit ResourceOrInlineArgument(std::int32_t parser) : parser_(parser) {}
+    ResourceOrInlineArgument(std::int32_t parser, std::int32_t contextKeySet)
+        : parser_(parser), contextKeySet_(contextKeySet) {}
 
     [[nodiscard]] Parsed<ArgumentValue> parse(StringReader& reader, const CommandSource&,
                                               const CommandEnvironment&) const override {
@@ -52,10 +54,13 @@ public:
         return ArgumentValue::of(ResourceOrInline{.inlineValue = jsonOf(value->tag)});
     }
 
-    [[nodiscard]] ArgumentParser wire() const override { return ArgumentParser{parser_}; }
+    [[nodiscard]] ArgumentParser wire() const override {
+        return ArgumentParser{parser_, ArgumentParser::ContextProperties{contextKeySet_}};
+    }
 
 private:
     std::int32_t parser_;
+    std::int32_t contextKeySet_;
 };
 
 class SlotSourceArgumentType final : public ArgumentType {
@@ -79,7 +84,10 @@ public:
         return ArgumentValue::of(*found);
     }
 
-    [[nodiscard]] ArgumentParser wire() const override { return ArgumentParser{parserId::kSlotSource}; }
+    [[nodiscard]] ArgumentParser wire() const override {
+        return ArgumentParser{parserId::kSlotSource,
+                              ArgumentParser::ContextProperties{contextKeys::kCommandSlotSource}};
+    }
 };
 
 class SwingAnimationArgumentType final : public ArgumentType {
@@ -112,23 +120,23 @@ void addRange(std::vector<SlotSourceValue>& into, const std::string& prefix, std
 } // namespace
 
 std::shared_ptr<const ArgumentType> lootModifierOrInlineArgument() {
-    static const auto type = std::make_shared<const ResourceOrInlineArgument>(parserId::kLootModifier);
+    static const auto type =
+        std::make_shared<const ResourceOrInlineArgument>(parserId::kLootModifier, contextKeys::kCommandModifier);
     return type;
 }
 
 std::shared_ptr<const ArgumentType> lootPredicateOrInlineArgument() {
-    static const auto type = std::make_shared<const ResourceOrInlineArgument>(parserId::kLootPredicate);
+    static const auto type =
+        std::make_shared<const ResourceOrInlineArgument>(parserId::kLootPredicate, contextKeys::kCommandPredicate);
     return type;
 }
 
-std::shared_ptr<const ArgumentType> contextIntProviderArgument() {
-    static const auto type = std::make_shared<const ResourceOrInlineArgument>(parserId::kContextIntProvider);
-    return type;
+std::shared_ptr<const ArgumentType> contextIntProviderArgument(const std::int32_t contextKeySet) {
+    return std::make_shared<const ResourceOrInlineArgument>(parserId::kContextIntProvider, contextKeySet);
 }
 
-std::shared_ptr<const ArgumentType> contextFloatProviderArgument() {
-    static const auto type = std::make_shared<const ResourceOrInlineArgument>(parserId::kContextFloatProvider);
-    return type;
+std::shared_ptr<const ArgumentType> contextFloatProviderArgument(const std::int32_t contextKeySet) {
+    return std::make_shared<const ResourceOrInlineArgument>(parserId::kContextFloatProvider, contextKeySet);
 }
 
 std::shared_ptr<const ArgumentType> slotSourceArgument() {

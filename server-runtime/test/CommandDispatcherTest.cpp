@@ -44,8 +44,7 @@ public:
     }
 
     [[nodiscard]] basalt::wire::protocol::play::ArgumentParser wire() const override {
-        return basalt::wire::protocol::play::ArgumentParser{
-            basalt::wire::protocol::play::argumentType::kBrigadierInteger};
+        return basalt::wire::protocol::play::ArgumentParser{basalt::wire::protocol::play::argumentType::kInteger};
     }
 };
 
@@ -61,10 +60,7 @@ public:
     }
 
     [[nodiscard]] basalt::wire::protocol::play::ArgumentParser wire() const override {
-        return basalt::wire::protocol::play::ArgumentParser{
-            basalt::wire::protocol::play::argumentType::kBrigadierString,
-            basalt::wire::protocol::play::ArgumentParser::StringProperties{
-                .kind = basalt::wire::protocol::play::ArgumentParser::StringKind::SingleWord}};
+        return basalt::wire::protocol::play::ArgumentParser{basalt::wire::protocol::play::argumentType::kWord};
     }
 };
 
@@ -314,8 +310,8 @@ TEST_CASE("an argument node travels with its parser and its provider name") {
     const CommandNodeData& argument = packet.nodes[2];
     CHECK(argument.kind == CommandNodeData::Kind::Argument);
     REQUIRE(argument.parser.has_value());
-    REQUIRE(argument.suggestionId.has_value());
-    CHECK(*argument.suggestionId == suggestionProviders::kAskServer);
+    REQUIRE(argument.suggestion.has_value());
+    CHECK(argument.suggestion->type == basalt::wire::protocol::play::suggestionType::kAskServer);
 }
 
 TEST_CASE("completions are offered for the word being typed") {

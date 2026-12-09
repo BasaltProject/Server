@@ -1,6 +1,7 @@
 #include "DecorationSupport.hpp"
 
 #include <basalt/server/random/WorldgenSeeds.hpp>
+#include <basalt/server/registry/BlockFluids.hpp>
 #include <basalt/server/registry/BlockShapes.hpp>
 #include <basalt/server/registry/Blocks.hpp>
 #include <basalt/server/world/light/Light.hpp>
@@ -47,6 +48,17 @@ constexpr std::array<DecorationPos, 6> kAround = {DecorationPos{1, 0, 0}, Decora
 
 [[nodiscard]] DecorationPos step(const DecorationPos& at, const DecorationPos& by) {
     return DecorationPos{at.x + by.x, at.y + by.y, at.z + by.z};
+}
+
+/// parity: `below_heightmap` MOTION_BLOCKING for an air block: something that blocks motion is above it.
+[[nodiscard]] bool belowMotionBlocking(const PatchRegion& region, const DecorationPos& target, ChunkHeight bounds) {
+    for (std::int32_t y = target.y + 1; y <= bounds.maxY(); ++y) {
+        const std::int32_t state = region.get(DecorationPos{target.x, y, target.z});
+        if (registry::blockShapes::blocksMotion(state) || registry::blockFluids::hasFluid(state)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// parity: `MushroomBlock.canSurvive` asks `getRawBrightness < 13`.
@@ -179,6 +191,9 @@ void placeCandidate(PatchRegion& region, random::RandomSource& random, const Dec
         return;
     }
     const std::int32_t below = region.get(DecorationPos{target.x, target.y - 1, target.z});
+    if (!overridesLightRequirement(below) && !belowMotionBlocking(region, target, bounds)) {
+        return;
+    }
     if (!registry::blockShapes::isSolidRender(below)) {
         return;
     }

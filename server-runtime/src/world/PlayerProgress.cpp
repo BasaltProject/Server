@@ -181,7 +181,7 @@ bool PlayerProgress::revokeCriterion(std::string_view uuid, const Identifier& ad
         return false;
     }
     const auto name = entry->second.find(criterion);
-    if (name == entry->second.end()) {
+    if (name == entry->second.end() || (revokeAllowed_ && !revokeAllowed_(uuid, advancementId, criterion))) {
         return false;
     }
     entry->second.erase(name);
@@ -226,22 +226,11 @@ std::vector<Identifier> PlayerProgress::started(std::string_view uuid) const {
 }
 
 bool PlayerProgress::revokeAll(std::string_view uuid, const Identifier& advancementId) {
-    const auto player = advancements_.find(uuid);
-    if (player == advancements_.end()) {
-        return false;
+    bool revoked = false;
+    for (const std::string& criterion : grantedCriteria(uuid, advancementId)) {
+        revoked = revokeCriterion(uuid, advancementId, criterion) || revoked;
     }
-    const auto entry = player->second.find(advancementId);
-    if (entry == player->second.end()) {
-        return false;
-    }
-    player->second.erase(entry);
-    if (repository_ != nullptr) {
-        repository_->revokeAdvancement(uuid, advancementId.toString());
-    }
-    if (changed_) {
-        changed_(uuid, advancementId);
-    }
-    return true;
+    return revoked;
 }
 
 std::set<Identifier> PlayerProgress::knownRecipes(std::string_view uuid) const {

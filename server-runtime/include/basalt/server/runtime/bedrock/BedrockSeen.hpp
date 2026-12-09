@@ -8,6 +8,6 @@ class ServerEntity;
 
 namespace basalt::server::runtime::bedrock {
 
-[[nodiscard]] Seen seenOf(const entity::ServerEntity& entity);
+[[nodiscard]] Seen seenOf(const entity::ServerEntity& entity, int protocol);
 
 } // namespace basalt::server::runtime::bedrock

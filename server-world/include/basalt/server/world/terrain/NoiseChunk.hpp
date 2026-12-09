@@ -81,6 +81,17 @@ private:
 };
 
 /// parity: `NoiseChunk`.
+/// parity: `NoiseColumn.SOLID`, left for the material rules to fill.
+inline constexpr std::int32_t kSolidBlock = -1;
+
+/// parity: `NoiseColumn`, one column of aquifer substances before the material rules.
+struct NoiseColumn {
+    std::int32_t minBlockY = 0;
+    std::vector<std::int32_t> blocks;
+    std::vector<bool> fluidUpdates;
+    std::int32_t top = -1;
+};
+
 class NoiseChunk {
 public:
     NoiseChunk(const NoiseRouter& router, densityfunction::Sampler beardifier,
@@ -102,6 +113,5 @@ private:
 };
 
 /// parity: `NoiseBasedChunkGenerator.doFill`.
-void fillNoise(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& router);
 
 } // namespace basalt::server::world::terrain

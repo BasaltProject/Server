@@ -25,6 +25,7 @@
 #include <basalt/server/runtime/entity/villager/VillagerBrain.hpp>
 #include <basalt/server/runtime/item/ItemDamageEffects.hpp>
 #include <basalt/server/runtime/item/ItemWear.hpp>
+#include <basalt/server/runtime/net/SocketOptions.hpp>
 #include <basalt/server/runtime/player/Combat.hpp>
 #include <basalt/server/runtime/player/PlayerAnvil.hpp>
 #include <basalt/server/runtime/player/PlayerArrowPickup.hpp>
@@ -121,6 +122,7 @@ constexpr std::int64_t kShutdownDrainTimeoutMillis = 5000;
 
 // Generous on purpose: cutting a large world's save short is far worse than waiting for it.
 constexpr std::int64_t kShutdownWaitTimeoutMillis = 120000;
+constexpr std::int64_t kGoodbyeTimeoutMillis = 2000;
 
 /// parity: `Player.drop`.
 constexpr double kThrowEyeHeight = 1.5;
@@ -253,16 +255,23 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
             break;
         }
         auto finished = std::make_shared<std::atomic<bool>>(false);
-        connections_.push_back(
-            ConnectionThread{finished, std::jthread{[this, finished, connection = std::move(*accepted)]() mutable {
-                                 wire::common::nameCurrentThread("Connection");
-                                 serveConnection(std::move(connection));
-                                 finished->store(true);
-                             }}});
+        const std::int64_t socket = accepted->nativeHandle();
+        connections_.push_back(ConnectionThread{
+            finished, socket, std::jthread{[this, finished, connection = std::move(*accepted)]() mutable {
+                wire::common::nameCurrentThread("Connection");
+                serveConnection(std::move(connection));
+                finished->store(true);
+            }}});
         std::erase_if(connections_, [](const ConnectionThread& entry) { return entry.finished->load(); });
     }
 
     awaitShutdown();
+    closeLingeringConnections();
+    // Closed only once no session can still be saving into it; a stop that never finished keeps it for them.
+    if (shutdownComplete_.load()) {
+        connections_.clear();
+        playerStore_.reset();
+    }
 }
 
 void BasaltServer::wireWorld(const std::string& name, world::LoadedWorld& worldRef) {
@@ -408,7 +417,6 @@ void BasaltServer::shutdown() {
     saveStopwatches();
     // Queued work is cancelled rather than run against worlds that are already written.
     worldRegistry_->scheduler().close();
-    playerStore_.reset();
     logger_.info([this] { return shouldRestart() ? "Restarting the server." : "Stopping the server."; });
     shutdownComplete_.store(true);
 }
@@ -419,11 +427,34 @@ void BasaltServer::requestRestart() {
 }
 
 void BasaltServer::shutdownIfSignalled() {
+    if (stopRequested_.load()) {
+        shutdown();
+        return;
+    }
     if (!wire::io::shutdownSignal::isRequested()) {
         return;
     }
     logger_.info([] { return "Termination signal received, shutting down."; });
     shutdown();
+}
+
+void BasaltServer::closeLingeringConnections() {
+    if (!shuttingDown_.load()) {
+        return;
+    }
+    const auto open = [this] {
+        return std::ranges::any_of(connections_, [](const ConnectionThread& entry) { return !entry.finished->load(); });
+    };
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{kGoodbyeTimeoutMillis};
+    while (open() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    }
+    // A client still logging in, or one that never hangs up, would otherwise hold the process open.
+    for (const ConnectionThread& entry : connections_) {
+        if (!entry.finished->load()) {
+            net::shutdownSocket(entry.socket);
+        }
+    }
 }
 
 void BasaltServer::awaitShutdown() {
@@ -892,10 +923,10 @@ void BasaltServer::startBedrockListener() {
             });
         };
 
-        context.lookAround = [this](const player::PlayerSession& player,
+        context.lookAround = [this](const player::PlayerSession& player, const int protocol,
                                     std::function<void(std::vector<bedrock::Seen>)> answer) {
             const wire::common::Uuid uuid = player.uuid();
-            worldRegistry_->scheduler().global().submit([this, uuid, answer = std::move(answer)] {
+            worldRegistry_->scheduler().global().submit([this, uuid, protocol, answer = std::move(answer)] {
                 player::PlayerSession* session = playerRegistry_.get(uuid);
                 if (session == nullptr) {
                     return;
@@ -916,7 +947,7 @@ void BasaltServer::startBedrockListener() {
                 std::vector<bedrock::Seen> seen;
                 for (const entity::ServerEntity* alive : found->second->state().entities()) {
                     if (alive != nullptr && !alive->removed && near(alive->x, alive->y, alive->z)) {
-                        seen.push_back(bedrock::seenOf(*alive));
+                        seen.push_back(bedrock::seenOf(*alive, protocol));
                     }
                 }
                 for (const world::DroppedItem& dropped : found->second->state().items()) {
@@ -1872,7 +1903,8 @@ void BasaltServer::startBedrockListener() {
                         (*item == wire::common::Identifier::vanilla("bone_meal") &&
                          player::useBoneMealFor(blocks, *session, *found->second, hit.x, hit.y, hit.z, slot, *held)) ||
                         (*item == wire::common::Identifier::vanilla("honeycomb") &&
-                         player::useHoneycombFor(blocks, *session, *found->second, hit.x, hit.y, hit.z, slot, *held)) ||
+                         player::useHoneycombFor(blocks, *session, *found->second, &vanillaData_.blockTransformers,
+                                                 hit.x, hit.y, hit.z, slot, *held)) ||
                         (item->path().ends_with("_axe") &&
                          player::useAxeFor(blocks, *session, *found->second, hit.x, hit.y, hit.z, slot, *held));
                     if (answered) {

@@ -32,7 +32,7 @@ constexpr std::string_view kDefaultKick =
 [[nodiscard]] config::ServerListProfile builtInProfile() {
     config::ServerListProfile profile;
     profile.motd = std::vector<std::string>{
-        "              <bold><gray>BASALT SERVER</gray></bold> <dark_gray>[1.8-26.3]</dark_gray>",
+        "              <bold><gray>BASALT SERVER</gray></bold> <dark_gray>[1.8-26.4]</dark_gray>",
         "         <red>The server is loading, please wait</red>",
     };
     profile.hidePlayerCount = true;

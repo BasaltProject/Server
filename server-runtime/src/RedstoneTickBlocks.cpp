@@ -123,6 +123,15 @@ void RedstoneTickSystem::tickFallingBlocks(world::LoadedWorld& world, const sche
                                        std::nullopt);
         } else if (landed.shattered.has_value()) {
             broadcaster_->dropFallenBlock(world, wasX, wasY, wasZ, *landed.shattered);
+            // parity: `SpeleothemBlock.onBrokenAfterFall`.
+            if (const auto* broken = server::registry::blockStateDefinitions::blockOf(*landed.shattered);
+                broken != nullptr && (broken->path() == "icicle" || broken->path() == "pointed_dripstone" ||
+                                      broken->path() == "sulfur_spike")) {
+                broadcaster_->sendEffects(
+                    watchers, wire::common::mth::floor(wasX), wire::common::mth::floor(wasY),
+                    wire::common::mth::floor(wasZ), *landed.shattered,
+                    {world::blockEffect::Effect{.type = broken->path() == "icicle" ? 1055 : 1045, .data = 0}});
+            }
         }
     }
 }
@@ -143,6 +152,9 @@ world::randomTicks::Context RedstoneTickSystem::randomContext(world::LoadedWorld
         .evaporates = !facts.hasSkylight,
         .spawnsPortalPiglins = facts.spawnsPortalPiglins,
         .allocateEntityId = [this] { return players_->allocateEntityId(); },
+        .dropBlock = [this,
+                      &world](const std::int32_t x, const std::int32_t y, const std::int32_t z,
+                              const std::int32_t stateId) { broadcaster_->dropBrokenBlock(world, x, y, z, stateId); },
         .spawnHatchling =
             [this, &world](const world::scheduledBlocks::Hatchling& hatched) {
                 if (options_.spawnHatchling) {

@@ -19,7 +19,7 @@ namespace basalt::server::world::terrain::decoration {
 namespace {
 
 const std::set<std::string, std::less<>>& cannotSupportSnowLayer() {
-    static const std::set<std::string, std::less<>> paths = {"ice", "packed_ice", "barrier"};
+    static const std::set<std::string, std::less<>> paths = {"ice", "barrier"};
     return paths;
 }
 

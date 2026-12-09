@@ -60,6 +60,7 @@ constexpr std::array kEyes{Eye{"allay", 0.36F},
                            Eye{"guardian", 0.425F},
                            Eye{"horse", 1.52F},
                            Eye{"husk", 1.74F},
+                           Eye{"frostbite", 1.74F},
                            Eye{"llama", 1.7765F},
                            Eye{"magma_cube", 0.325F},
                            Eye{"mannequin", 1.62F},
@@ -102,17 +103,17 @@ constexpr std::array kEyes{Eye{"allay", 0.36F},
                            Eye{"zombified_piglin", 1.79F}};
 
 /// parity: the `BABY_DIMENSIONS` that name their own eye rather than scaling the grown one.
-constexpr std::array kBabyEyes{
-    Eye{"villager", 0.63F},       Eye{"strider", 0.4375F},     Eye{"zombie_villager", 0.67F},
-    Eye{"hoglin", 0.625F},        Eye{"zoglin", 0.625F},       Eye{"zombified_piglin", 0.78F},
-    Eye{"piglin", 0.78F},         Eye{"drowned", 0.775F},      Eye{"zombie", 0.775F},
-    Eye{"husk", 0.825F},          Eye{"polar_bear", 0.34375F}, Eye{"armadillo", 0.21875F},
-    Eye{"dolphin", 0.09375F},     Eye{"panda", 0.28125F},      Eye{"cow", 0.69F},
-    Eye{"mooshroom", 0.69F},      Eye{"ocelot", 0.34375F},     Eye{"goat", 0.59375F},
-    Eye{"axolotl", 0.09375F},     Eye{"fox", 0.34375F},        Eye{"squid", 0.37F},
-    Eye{"glow_squid", 0.37F},     Eye{"pig", 0.40625F},        Eye{"wolf", 0.34375F},
-    Eye{"happy_ghast", 0.46875F}, Eye{"rabbit", 0.39F},        Eye{"sheep", 0.65625F},
-    Eye{"chicken", 0.28125F},     Eye{"cat", 0.34375F},        Eye{"armor_stand", 0.9875F}};
+constexpr std::array kBabyEyes{Eye{"villager", 0.63F},     Eye{"strider", 0.4375F},      Eye{"zombie_villager", 0.67F},
+                               Eye{"hoglin", 0.625F},      Eye{"zoglin", 0.625F},        Eye{"zombified_piglin", 0.78F},
+                               Eye{"piglin", 0.78F},       Eye{"drowned", 0.775F},       Eye{"zombie", 0.775F},
+                               Eye{"husk", 0.825F},        Eye{"frostbite", 0.775F},     Eye{"polar_bear", 0.34375F},
+                               Eye{"armadillo", 0.21875F}, Eye{"dolphin", 0.09375F},     Eye{"panda", 0.28125F},
+                               Eye{"cow", 0.69F},          Eye{"mooshroom", 0.69F},      Eye{"ocelot", 0.34375F},
+                               Eye{"goat", 0.59375F},      Eye{"axolotl", 0.09375F},     Eye{"fox", 0.34375F},
+                               Eye{"squid", 0.37F},        Eye{"glow_squid", 0.37F},     Eye{"pig", 0.40625F},
+                               Eye{"wolf", 0.34375F},      Eye{"happy_ghast", 0.46875F}, Eye{"rabbit", 0.39F},
+                               Eye{"sheep", 0.65625F},     Eye{"chicken", 0.28125F},     Eye{"cat", 0.34375F},
+                               Eye{"armor_stand", 0.9875F}};
 
 /// parity: the grown eye scaled by the baby's own `BABY_DIMENSIONS` or `getAgeScale`.
 [[nodiscard]] float babyScaleOf(std::string_view path) {
@@ -137,7 +138,7 @@ constexpr std::array kBreathers{
     "drowned"sv,      "husk"sv,       "zombie_nautilus"sv, "wither"sv,          "phantom"sv,          "axolotl"sv,
     "frog"sv,         "guardian"sv,   "elder_guardian"sv,  "turtle"sv,          "glow_squid"sv,       "cod"sv,
     "pufferfish"sv,   "salmon"sv,     "squid"sv,           "tropical_fish"sv,   "tadpole"sv,          "armor_stand"sv,
-    "copper_golem"sv, "nautilus"sv};
+    "copper_golem"sv, "nautilus"sv,   "frostbite"sv};
 
 /// parity: `WaterAnimal` and `AgeableWaterCreature`, the two that choke on land.
 constexpr std::array kWaterAnimals{"cod"sv,     "salmon"sv, "tropical_fish"sv, "pufferfish"sv,

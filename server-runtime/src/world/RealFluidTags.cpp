@@ -17,9 +17,9 @@ using wire::common::Identifier;
 
 const std::map<Identifier, std::int32_t>& protocolIds() {
     static const std::map<Identifier, std::int32_t> ids{
-        {Identifier::vanilla("empty"), 0}, {Identifier::vanilla("flowing_water"), 1},
-        {Identifier::vanilla("water"), 2}, {Identifier::vanilla("flowing_lava"), 3},
-        {Identifier::vanilla("lava"), 4},
+        {Identifier::vanilla("empty"), 0},
+        {Identifier::vanilla("water"), 1},
+        {Identifier::vanilla("lava"), 2},
     };
     return ids;
 }

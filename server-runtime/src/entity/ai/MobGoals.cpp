@@ -443,6 +443,21 @@ bool buildUndead(GoalSelector& selector, std::string_view path) {
         add<HatchlingTargetGoal>(selector, 5, true);
         return true;
     }
+    if (path == "frostbite") {
+        // parity: `Zombie.registerGoals` with `Frostbite.addBehaviourGoals`.
+        add<TrampleTurtleEggGoal>(selector, 4);
+        add<RangedAttackGoal>(selector, 1, 1.0, 20, 40, 16.0, "ice_ball");
+        add<MeleeAttackGoal>(selector, 2, 1.0);
+        add<RandomStrollGoal>(selector, 3, 1.0);
+        add<LookAtPlayerGoal>(selector, 8, kLookFar);
+        add<RandomLookAroundGoal>(selector, 8);
+        add<HurtByTargetGoal>(selector, 1, Names{}, true, Names{"zombified_piglin"});
+        add<NearestAttackablePlayerGoal>(selector, 2);
+        add<NearestAttackableEntityGoal>(selector, 3, Names{"villager", "wandering_trader"}, false);
+        add<NearestAttackableEntityGoal>(selector, 3, Names{"iron_golem"});
+        add<HatchlingTargetGoal>(selector, 5, true);
+        return true;
+    }
     static const Names kZombies{"zombie", "husk", "zombie_villager"};
     if (kZombies.contains(path)) {
         // parity: `Zombie.registerGoals`, the attack goal included.

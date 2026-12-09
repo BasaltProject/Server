@@ -19,8 +19,7 @@ namespace {
 
 using registry::BlockFace;
 
-/// parity: `SpeleothemBlock`'s two blocks in 26.2.
-constexpr std::array<std::string_view, 2> kSpeleothems{"pointed_dripstone", "sulfur_spike"};
+constexpr std::array<std::string_view, 3> kSpeleothems{"pointed_dripstone", "sulfur_spike", "icicle"};
 
 constexpr std::array<std::string_view, 6> kLightHungryCrops{"wheat",     "carrots",          "potatoes",
                                                             "beetroots", "torchflower_crop", "pitcher_crop"};
@@ -136,9 +135,9 @@ constexpr std::array<std::string_view, 6> kLightHungryCrops{"wheat",     "carrot
     const auto only = [](BlockFace face) { return static_cast<std::uint8_t>(1U << static_cast<std::uint8_t>(face)); };
     const std::string path = pathOf(stateId);
     // parity: `TripWireHookBlock`.
-    static constexpr std::array<std::string_view, 8> kBehindTheFace{"tripwire_hook",     "wall_torch",  "wall_sign",
-                                                                    "wall_hanging_sign", "wall_banner", "wall_fan",
-                                                                    "amethyst_cluster",  "amethyst_bud"};
+    static constexpr std::array<std::string_view, 9> kBehindTheFace{"tripwire_hook",     "wall_torch",   "wall_sign",
+                                                                    "wall_hanging_sign", "wall_banner",  "wall_fan",
+                                                                    "amethyst_cluster",  "amethyst_bud", "ice_crystal"};
     if (path == "ladder" ||
         std::ranges::any_of(kBehindTheFace, [&path](std::string_view suffix) { return path.ends_with(suffix); })) {
         const std::optional<BlockFace> facing = faceNamed(valueOf(stateId, "facing"));

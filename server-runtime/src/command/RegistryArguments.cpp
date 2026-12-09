@@ -234,7 +234,7 @@ std::shared_ptr<const ArgumentType> resourceArgument(std::string registry) {
 }
 
 std::shared_ptr<const ArgumentType> resourceKeyArgument(std::string registry) {
-    return std::make_shared<const RegistryArgument>(parserId::kResourceKey, std::move(registry));
+    return std::make_shared<const RegistryArgument>(parserId::kResource, std::move(registry));
 }
 
 std::shared_ptr<const ArgumentType> resourceOrTagArgument(std::string registry) {
@@ -247,7 +247,7 @@ std::shared_ptr<const ArgumentType> biomeOrTagArgument() {
 }
 
 std::shared_ptr<const ArgumentType> resourceOrTagKeyArgument(std::string registry) {
-    return std::make_shared<const RegistryArgument>(parserId::kResourceOrTagKey, std::move(registry));
+    return std::make_shared<const RegistryArgument>(parserId::kResourceOrTag, std::move(registry));
 }
 
 std::shared_ptr<const ArgumentType> resourceSelectorArgument(std::string registry) {

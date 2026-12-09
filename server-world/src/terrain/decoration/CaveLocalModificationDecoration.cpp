@@ -27,7 +27,8 @@ namespace {
 
 constexpr std::int32_t kLocalModificationsStep = 2;
 constexpr std::int32_t kAmethystGeodeIndex = 2;
-constexpr std::int32_t kLargeDripstoneIndex = 3;
+constexpr std::int32_t kLargeIcicleIndex = 3;
+constexpr std::int32_t kLargeDripstoneIndex = 4;
 constexpr std::int32_t kSourceWaterLevel = 0;
 
 using PathSet = std::set<std::string, std::less<>>;
@@ -106,7 +107,7 @@ const PathSet& baseStoneOverworld() { return stoneBlockTags::baseStoneOverworld(
     return *resolved;
 }
 
-/// parity: `LargeDripstoneFeature.getDripstoneHeight`.
+/// parity: `SpeleothemUtils.getSpeleothemHeight`.
 [[nodiscard]] double speleothemHeight(double suppliedDistance, double radius, double scale, double bluntness) {
     const double distance = std::max(suppliedDistance, bluntness);
     const double ratio = distance / radius * 0.384;
@@ -114,6 +115,26 @@ const PathSet& baseStoneOverworld() { return stoneBlockTags::baseStoneOverworld(
     const double part2 = std::pow(ratio, 0.6666666666666666);
     const double part3 = 0.3333333333333333 * std::log(ratio);
     return std::max(scale * (part1 - part2 - part3), 0.0) / 0.384 * radius;
+}
+
+/// parity: a `large_speleothem` configured feature and its placement count.
+struct Speleothem {
+    std::string_view block;
+    std::string_view biome;
+    const PathSet* replaceable;
+    std::int32_t minCount;
+    std::int32_t maxCount;
+};
+
+const Speleothem& largeDripstone() {
+    static const Speleothem kind{"dripstone_block", "dripstone_caves", &baseStoneOverworld(), 10, 48};
+    return kind;
+}
+
+const Speleothem& largeIcicle() {
+    static const PathSet replaceable = {"calcite", "stone", "deepslate", "packed_ice"};
+    static const Speleothem kind{"packed_ice", "ice_caves", &replaceable, 48, 64};
+    return kind;
 }
 
 class LocalModificationRegion {
@@ -191,9 +212,9 @@ public:
         return path == "water" || path == "lava";
     }
 
-    [[nodiscard]] bool isDripstoneEdge(const DecorationPos& position) const {
+    [[nodiscard]] bool isSpeleothemEdge(const DecorationPos& position, const Speleothem& kind) const {
         const std::string path = blockPath(position);
-        return path == "dripstone_block" || path == "lava" || baseStoneOverworld().contains(path);
+        return path == kind.block || path == "lava" || kind.replaceable->contains(path);
     }
 
     [[nodiscard]] bool isCircleMostlyEmbedded(const DecorationPos& center, std::int32_t radius) const {
@@ -215,7 +236,7 @@ public:
 
     [[nodiscard]] std::int32_t worldSurfaceHeight(std::int32_t x, std::int32_t z) const {
         if ((x >> 4) == chunk_->chunkX() && (z >> 4) == chunk_->chunkZ()) {
-            // parity: the large dripstone stops at the frozen `WORLD_SURFACE_WG`.
+            // parity: a large speleothem stops at the frozen `WORLD_SURFACE_WG`.
             return chunk_->worldgenHeightAt(x & 15, z & 15, HeightmapType::WorldSurface);
         }
         if (externalSurfaceHeight_) {
@@ -265,9 +286,9 @@ struct Wind {
     }
 };
 
-class LargeDripstone {
+class LargeSpeleothem {
 public:
-    LargeDripstone(DecorationPos root, bool pointingUp, std::int32_t radius, double bluntness, double scale)
+    LargeSpeleothem(DecorationPos root, bool pointingUp, std::int32_t radius, double bluntness, double scale)
         : root_(root), pointingUp_(pointingUp), radius_(radius), bluntness_(bluntness), scale_(scale) {}
 
     [[nodiscard]] bool isSuitableForWind() const { return radius_ >= 4 && bluntness_ >= 0.6; }
@@ -291,8 +312,8 @@ public:
         return false;
     }
 
-    void place(LocalModificationRegion& region, random::RandomSource& random, const Wind& wind) const {
-        const std::int32_t dripstoneBlock = stateIdOf("dripstone_block");
+    void place(LocalModificationRegion& region, random::RandomSource& random, const Wind& wind,
+               std::int32_t block) const {
         for (std::int32_t dx = -radius_; dx <= radius_; ++dx) {
             for (std::int32_t dz = -radius_; dz <= radius_; ++dz) {
                 const auto currentRadius = std::sqrt(static_cast<float>(dx * dx + dz * dz));
@@ -317,7 +338,7 @@ public:
                     const DecorationPos adjusted = wind.offsetOf(position);
                     if (region.isEmptyOrWaterOrLava(adjusted)) {
                         hasBeenOutOfStone = true;
-                        region.set(adjusted, dripstoneBlock);
+                        region.set(adjusted, block);
                     } else if (hasBeenOutOfStone && baseStoneOverworld().contains(region.blockPath(adjusted))) {
                         break;
                     }
@@ -493,7 +514,7 @@ bool placeGeode(LocalModificationRegion& region, random::RandomSource& random, s
 }
 
 [[nodiscard]] std::optional<CaveColumn> scanColumn(const LocalModificationRegion& region, const DecorationPos& origin,
-                                                   std::int32_t range) {
+                                                   std::int32_t range, const Speleothem& kind) {
     const auto scan = [&](std::int32_t direction) -> std::optional<std::int32_t> {
         DecorationPos position = origin;
         for (std::int32_t step = 1; step < range; ++step) {
@@ -502,7 +523,7 @@ bool placeGeode(LocalModificationRegion& region, random::RandomSource& random, s
             }
             position = withY(position, position.y + direction);
         }
-        if (region.isDripstoneEdge(position)) {
+        if (region.isSpeleothemEdge(position, kind)) {
             return position.y;
         }
         return std::nullopt;
@@ -518,11 +539,12 @@ bool placeGeode(LocalModificationRegion& region, random::RandomSource& random, s
     return CaveColumn{.floor = *floor, .ceiling = *ceiling};
 }
 
-bool placeLargeDripstone(LocalModificationRegion& region, random::RandomSource& random, const DecorationPos& origin) {
+bool placeLargeSpeleothem(LocalModificationRegion& region, random::RandomSource& random, const DecorationPos& origin,
+                          const Speleothem& kind) {
     if (!region.isEmptyOrWater(origin)) {
         return false;
     }
-    const std::optional<CaveColumn> column = scanColumn(region, origin, 30);
+    const std::optional<CaveColumn> column = scanColumn(region, origin, 30, kind);
     if (!column.has_value() || column->height() < 4) {
         return false;
     }
@@ -530,12 +552,12 @@ bool placeLargeDripstone(LocalModificationRegion& region, random::RandomSource& 
     const std::int32_t radiusLimit = std::clamp(
         wire::common::toIntLikeJava(static_cast<double>(static_cast<float>(column->height()) * 0.33F)), 3, 16);
     const std::int32_t radius = 3 + random.nextInt(radiusLimit - 3 + 1);
-    LargeDripstone stalactite{withY(origin, column->ceiling - 1), false, radius,
-                              static_cast<double>(uniformFloat(random, 0.3F, 0.9F)),
-                              static_cast<double>(uniformFloat(random, 0.4F, 2.0F))};
-    LargeDripstone stalagmite{withY(origin, column->floor + 1), true, radius,
-                              static_cast<double>(uniformFloat(random, 0.4F, 1.0F)),
-                              static_cast<double>(uniformFloat(random, 0.4F, 2.0F))};
+    LargeSpeleothem stalactite{withY(origin, column->ceiling - 1), false, radius,
+                               static_cast<double>(uniformFloat(random, 0.3F, 0.9F)),
+                               static_cast<double>(uniformFloat(random, 0.4F, 2.0F))};
+    LargeSpeleothem stalagmite{withY(origin, column->floor + 1), true, radius,
+                               static_cast<double>(uniformFloat(random, 0.4F, 1.0F)),
+                               static_cast<double>(uniformFloat(random, 0.4F, 2.0F))};
     Wind wind;
     if (stalactite.isSuitableForWind() && stalagmite.isSuitableForWind()) {
         const float speed = uniformFloat(random, 0.0F, 0.3F);
@@ -548,10 +570,10 @@ bool placeLargeDripstone(LocalModificationRegion& region, random::RandomSource& 
     }
 
     if (stalactite.embedBase(region, wind)) {
-        stalactite.place(region, random, wind);
+        stalactite.place(region, random, wind, stateIdOf(kind.block));
     }
     if (stalagmite.embedBase(region, wind)) {
-        stalagmite.place(region, random, wind);
+        stalagmite.place(region, random, wind, stateIdOf(kind.block));
     }
     return true;
 }
@@ -571,16 +593,16 @@ void placeAmethystGeode(LocalModificationRegion& region, random::RandomSource& r
     static_cast<void>(placeGeode(region, random, seed, origin));
 }
 
-void placeLargeDripstones(LocalModificationRegion& region, random::RandomSource& random,
-                          const surface::SurfaceRuleEnvironment& environment) {
+void placeLargeSpeleothems(LocalModificationRegion& region, random::RandomSource& random,
+                           const surface::SurfaceRuleEnvironment& environment, const Speleothem& kind) {
     const std::int32_t minY = region.chunk().verticalBounds().minY();
-    const std::int32_t count = 10 + random.nextInt(39);
+    const std::int32_t count = kind.minCount + random.nextInt(kind.maxCount - kind.minCount + 1);
     for (std::int32_t attempt = 0; attempt < count; ++attempt) {
         const std::int32_t x = region.chunk().chunkX() * 16 + random.nextInt(16);
         const std::int32_t z = region.chunk().chunkZ() * 16 + random.nextInt(16);
         const DecorationPos origin{.x = x, .y = minY + random.nextInt(256 - minY + 1), .z = z};
-        if (biomePath(environment.biomeAt(origin.x, origin.y, origin.z)) == "dripstone_caves") {
-            static_cast<void>(placeLargeDripstone(region, random, origin));
+        if (biomePath(environment.biomeAt(origin.x, origin.y, origin.z)) == kind.biome) {
+            static_cast<void>(placeLargeSpeleothem(region, random, origin, kind));
         }
     }
 }
@@ -601,7 +623,7 @@ bool caveLocalModificationDecoration::isSourceAmethystWater(const std::int32_t s
 }
 
 const std::set<std::string, std::less<>>& caveLocalModificationDecoration::placedIds() {
-    static const std::set<std::string, std::less<>> ids = {"amethyst_geode", "large_dripstone"};
+    static const std::set<std::string, std::less<>> ids = {"amethyst_geode", "large_dripstone", "large_icicle"};
     return ids;
 }
 
@@ -618,8 +640,10 @@ void caveLocalModificationDecoration::decorateFeatures(Chunk& chunk, const std::
         random::setFeatureSeed(random, decorationSeed, globalIndex, kLocalModificationsStep);
         if (globalIndex == kAmethystGeodeIndex) {
             placeAmethystGeode(region, random, seed, environment);
+        } else if (globalIndex == kLargeIcicleIndex) {
+            placeLargeSpeleothems(region, random, environment, largeIcicle());
         } else if (globalIndex == kLargeDripstoneIndex) {
-            placeLargeDripstones(region, random, environment);
+            placeLargeSpeleothems(region, random, environment, largeDripstone());
         }
     }
 }
@@ -639,8 +663,9 @@ bool caveLocalModificationDecoration::placeAt(Chunk& chunk, random::RandomSource
         static_cast<void>(placeGeode(region, random, chunk.chunkX(), origin));
         return true;
     }
-    if (placedFeature == "large_dripstone") {
-        static_cast<void>(placeLargeDripstone(region, random, origin));
+    if (placedFeature == "large_dripstone" || placedFeature == "large_icicle") {
+        static_cast<void>(placeLargeSpeleothem(region, random, origin,
+                                               placedFeature == "large_icicle" ? largeIcicle() : largeDripstone()));
         return true;
     }
     return false;

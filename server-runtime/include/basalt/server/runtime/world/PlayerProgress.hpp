@@ -60,6 +60,11 @@ public:
 
     void onChanged(Changed changed) { changed_ = std::move(changed); }
 
+    using RevokeAllowed = std::function<bool(std::string_view uuid, const wire::common::Identifier& advancement,
+                                             std::string_view criterion)>;
+
+    void onRevoke(RevokeAllowed allowed) { revokeAllowed_ = std::move(allowed); }
+
     bool grantCriterion(std::string_view uuid, const wire::common::Identifier& advancement, std::string_view criterion);
 
     /// Epoch milliseconds.
@@ -98,6 +103,7 @@ private:
              std::less<>>
         advancements_;
     Changed changed_;
+    RevokeAllowed revokeAllowed_;
     std::map<std::string, std::set<wire::common::Identifier>, std::less<>> recipes_;
     std::map<std::string, std::set<wire::common::Identifier>, std::less<>> highlighted_;
     std::map<std::string, std::map<std::int32_t, std::pair<bool, bool>>, std::less<>> bookSettings_;

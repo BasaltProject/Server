@@ -96,7 +96,8 @@ enum class Kind : std::uint8_t {
     Cache,
     PreparedCache,
     BlendDensity,
-    Interpolated,
+    Upscale,
+    DomainWarp,
     Slice,
     FindTopSurface,
     BlendedNoise,
@@ -155,6 +156,16 @@ enum class UnaryType : std::uint8_t {
 /// parity: `BinaryFunction.Type`.
 enum class BinaryType : std::uint8_t { Add, Sub, Mul, Div, Min, Max };
 
+/// parity: `UpscaleFunction.Mode`.
+enum class UpscaleMode : std::uint8_t { Nearest, Linear, Cosine, Cubic, BSpline };
+
+struct UpscaleAxis {
+    UpscaleMode mode = UpscaleMode::Linear;
+    std::int32_t cellSize = 1;
+
+    friend bool operator==(const UpscaleAxis&, const UpscaleAxis&) = default;
+};
+
 /// parity: `TilingMode`.
 enum class Tiling : std::uint8_t { ClampToEdge, Repeat, MirroredRepeat };
 
@@ -202,7 +213,8 @@ namespace functions {
 [[nodiscard]] Function intervalSelect(Function input, std::vector<float> thresholds, std::vector<Function> functions);
 [[nodiscard]] Function cache(Function input);
 [[nodiscard]] Function blendDensity(Function input);
-[[nodiscard]] Function interpolated(Function input, std::int32_t cellSizeXz, std::int32_t cellSizeY);
+[[nodiscard]] Function upscale(Function input, UpscaleAxis x, UpscaleAxis y, UpscaleAxis z);
+[[nodiscard]] Function domainWarp(Function input, Function offsetX, Function offsetY, Function offsetZ);
 [[nodiscard]] Function slice(Axis axis, std::int32_t coordinate, Function input);
 [[nodiscard]] Function findTopSurface(Function density, Function upperBound, std::int32_t lowerBound,
                                       std::int32_t cellHeight);

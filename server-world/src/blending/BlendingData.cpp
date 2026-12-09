@@ -204,7 +204,7 @@ std::vector<std::int32_t> BlendingData::biomeColumn(const Chunk& chunk, std::int
     for (std::size_t index = 0; index < biomes.size(); ++index) {
         const std::int32_t quartY = static_cast<std::int32_t>(index) + (minY() >> 2);
         const std::int32_t clamped = std::clamp(quartY, chunkQuartMin, chunkQuartMax);
-        biomes[index] = chunk.biomeId(blockX >> 2, clamped - chunkQuartMin, blockZ >> 2);
+        biomes[index] = chunk.cellBiomeId(blockX >> 2, clamped - chunkQuartMin, blockZ >> 2);
     }
     return biomes;
 }

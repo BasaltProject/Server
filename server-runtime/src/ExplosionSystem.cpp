@@ -21,6 +21,7 @@
 #include <basalt/server/runtime/world/RealLootTables.hpp>
 #include <basalt/server/runtime/world/Vibrations.hpp>
 #include <basalt/server/runtime/world/WorldState.hpp>
+#include <basalt/wire/protocol/play/EntityPackets.hpp>
 #include <basalt/wire/protocol/play/SimplePackets.hpp>
 #include <basalt/wire/protocol/play/WorldPackets.hpp>
 
@@ -182,6 +183,14 @@ std::int32_t ExplosionSystem::particleId(std::string_view path) {
     return type == nullptr ? 0 : type->protocolId;
 }
 
+void ExplosionSystem::sendImpulse(player::PlayerSession& player, const std::array<double, 3>& impulse) {
+    if (player.connection().sendPlayPacket) {
+        const play::AddEntityMotionPacket motion{player.entityId(), impulse[0], impulse[1], impulse[2]};
+        player.connection().sendPlayPacket(play::AddEntityMotionPacket::kId,
+                                           [&motion](wire::io::ByteBuffer& buffer) { motion.write(buffer); });
+    }
+}
+
 double ExplosionSystem::jitter() const {
     const double roll = options_.nextDouble ? options_.nextDouble() : 0.5;
     return roll * 2 * kPopJitter - kPopJitter;
@@ -213,25 +222,24 @@ void ExplosionSystem::blowUp(world::LoadedWorld& world, const std::vector<player
         .radius = power,
         .blockCount = static_cast<std::int32_t>(broken.size()),
         .particleId = particleId(power < kLargeExplosion ? "explosion" : "explosion_emitter"),
-        .sound = "entity.generic.explode",
-        .blockParticles = {play::ExplosionParticle{.particleId = particleId("poof"),
-                                                   .scaling = play::ExplodePacket::kPoofScaling,
-                                                   .speed = 1.0F},
-                           play::ExplosionParticle{.particleId = particleId("smoke"),
-                                                   .scaling = play::ExplodePacket::kSmokeScaling,
-                                                   .speed = 1.0F}},
-        .playSound = !silent};
+        .sound = silent ? std::nullopt : std::optional<std::string>{"entity.generic.explode"},
+        .blockParticles = {
+            play::ExplosionParticle{
+                .particleId = particleId("poof"), .scaling = play::ExplodePacket::kPoofScaling, .speed = 1.0F},
+            play::ExplosionParticle{
+                .particleId = particleId("smoke"), .scaling = play::ExplodePacket::kSmokeScaling, .speed = 1.0F}}};
     const double doubleRadius = static_cast<double>(power) * 2.0;
     std::optional<std::int32_t> blamed;
     if (source != nullptr) {
         blamed = source->ownerId.value_or(source->entityId());
     }
     for (player::PlayerSession* player : watchers) {
-        play::ExplodePacket own = explode;
         const double distance = std::sqrt((player->x - x) * (player->x - x) + (player->y - y) * (player->y - y) +
                                           (player->z - z) * (player->z - z)) /
                                 doubleRadius;
-        if (distance <= 1.0 && !world.settings().rules.environment.disableExplosionKnockback) {
+        // parity: `isPushedByExplosions`, never a passenger.
+        if (distance <= 1.0 && !player->vehicleId.has_value() &&
+            !world.settings().rules.environment.disableExplosionKnockback) {
             std::array<double, 3> push = world::explosions::knockbackOf(
                 x, y, z, player->x, player->y + eyeHeightOf(*player), player->z, distance,
                 world::explosions::exposureOf(player->entityId()), blastResistance(*player));
@@ -250,9 +258,7 @@ void ExplosionSystem::blowUp(world::LoadedWorld& world, const std::vector<player
             player->deltaMovement[2] += push[2];
             if (player->gamemode != play::Gamemode::Spectator &&
                 (player->gamemode != play::Gamemode::Creative || !player->flying)) {
-                own.knockbackX = push[0];
-                own.knockbackY = push[1];
-                own.knockbackZ = push[2];
+                sendImpulse(*player, push);
             }
         }
         if (player->connection().sendExplosion) {
@@ -260,7 +266,7 @@ void ExplosionSystem::blowUp(world::LoadedWorld& world, const std::vector<player
         }
         if (player->connection().sendPlayPacket) {
             player->connection().sendPlayPacket(play::ExplodePacket::kId,
-                                                [&own](wire::io::ByteBuffer& buffer) { own.write(buffer); });
+                                                [&explode](wire::io::ByteBuffer& buffer) { explode.write(buffer); });
         }
     }
 

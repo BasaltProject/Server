@@ -233,15 +233,32 @@ std::vector<BlockChange> tick(WorldState& world, std::string_view worldName, con
                 }
                 continue;
             }
-            // parity: `JukeboxBlock.getTicker`, which only runs while there is a disc in.
+            // parity: `JukeboxBlock.getTicker`, with a disc in or a playlist standing on it.
             if (path == "jukebox") {
+                if (const auto mode = jukeboxes::refreshPlaylistMode(world, x, y, z); mode.has_value()) {
+                    changes.push_back(*mode);
+                }
+                const bool playlist = jukeboxes::inPlaylistMode(world, x, y, z);
+                const auto advance = [&](const bool replay) {
+                    if (const auto next = jukeboxes::advancePlaylist(world, x, y, z, replay); next.has_value()) {
+                        changes.push_back(*next);
+                    }
+                };
                 const std::optional<std::string> song = jukeboxes::songAt(world, x, y, z);
                 if (!song.has_value()) {
-                    continue;
-                }
-                if (jukeboxes::tick(world, x, y, z, hooks.songLength ? hooks.songLength(*song) : 0, gameTime)) {
+                    if (playlist) {
+                        advance(false);
+                    }
+                } else if (!jukeboxes::isPlayingAt(world, x, y, z)) {
+                    if (playlist) {
+                        advance(true);
+                    }
+                } else if (jukeboxes::tick(world, x, y, z, hooks.songLength ? hooks.songLength(*song) : 0, gameTime)) {
                     chunk->markDirty();
-                    // parity: `JukeboxBlockEntity.onSongChanged` ends in `updateNeighborsAt`, which.
+                    if (playlist) {
+                        advance(true);
+                    }
+                    // parity: `JukeboxBlockEntity.onSongChanged` ends in `updateNeighborsAt`.
                     if (hooks.songStopped) {
                         hooks.songStopped(x, y, z);
                     }

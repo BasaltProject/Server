@@ -11,6 +11,7 @@
 #include <basalt/server/runtime/world/ChorusFlowerGrowth.hpp>
 #include <basalt/server/runtime/world/ClimbingPlantGrowth.hpp>
 #include <basalt/server/runtime/world/DripstoneGrowth.hpp>
+#include <basalt/server/runtime/world/FallingBlocks.hpp>
 #include <basalt/server/runtime/world/GrowthSupport.hpp>
 #include <basalt/server/runtime/world/LavaGrowth.hpp>
 #include <basalt/server/runtime/world/MiscGrowth.hpp>
@@ -62,6 +63,9 @@ constexpr std::int32_t kStalkMaxAge = 15;
 
 /// `11 - state.getLightDampening()` for ice, and a plain 11 for a snow layer, which dampens none.
 constexpr std::int32_t kMeltLight = 11;
+
+/// parity: `IcicleBlock.BREAKS_IF_ABOVE_LIGHT_LEVEL`.
+constexpr std::int32_t kIcicleLight = 4;
 
 /// parity: `LeavesBlock.DECAY_DISTANCE`.
 constexpr std::int32_t kDecayDistance = 7;
@@ -454,6 +458,48 @@ void melt(const randomTicks::Context& context, std::int32_t x, std::int32_t y, s
     set(context, x, y, z, becomes, changes);
 }
 
+/// parity: `IcicleBlock.randomTick`, a hanging column that does not start here melts in warmth or light.
+[[nodiscard]] bool melts(const randomTicks::Context& context, std::int32_t x, std::int32_t y, std::int32_t z,
+                         std::int32_t stateId) {
+    const bool down = propertyOf(stateId, "vertical_direction") != "up";
+    if (pathOf(stateAt(context.world, x, down ? y + 1 : y - 1, z)) != "icicle") {
+        return false;
+    }
+    return context.evaporates || worldLight::blockLight(context.world, x, y, z) > kIcicleLight ||
+           pathOf(stateAt(context.world, x, y - 1, z)) == "magma_block" ||
+           pathOf(stateAt(context.world, x, y - 2, z)) == "magma_block";
+}
+
+void shed(const randomTicks::Context& context, std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId,
+          std::vector<BlockChange>& changes) {
+    const bool down = propertyOf(stateId, "vertical_direction") != "up";
+    const auto isTipThickness = [](std::int32_t state) {
+        const std::optional<std::string> thickness = propertyOf(state, "thickness");
+        return thickness == "tip" || thickness == "tip_merge";
+    };
+    if (!down || (isTipThickness(stateId) && stateAt(context.world, x, y - 1, z) == airState())) {
+        if (context.dropBlock) {
+            context.dropBlock(x, y, z, stateId);
+        }
+        set(context, x, y, z, airState(), changes);
+        return;
+    }
+    if (!context.allocateEntityId) {
+        return;
+    }
+    for (std::int32_t at = y;; --at) {
+        const std::int32_t here = stateAt(context.world, x, at, z);
+        if (pathOf(here) != "icicle" || propertyOf(here, "vertical_direction") == "up" ||
+            fallingBlocks::fallFrom(context.world, x, at, z, context.allocateEntityId) == nullptr) {
+            return;
+        }
+        changes.push_back(BlockChange{.x = x, .y = at, .z = z, .stateId = airState()});
+        if (isTipThickness(here)) {
+            return;
+        }
+    }
+}
+
 void actOnce(const randomTicks::Context& context, std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId,
              random::RandomSource& random, std::vector<BlockChange>& changes) {
     const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);
@@ -505,7 +551,9 @@ void actOnce(const randomTicks::Context& context, std::int32_t x, std::int32_t y
         }
     } else if (path.ends_with("eyeblossom")) {
         miscGrowth::eyeblossom(context.world, context.clock, x, y, z, stateId, random, changes);
-    } else if (path == "pointed_dripstone" || path == "sulfur_spike") {
+    } else if (path == "icicle" && melts(context, x, y, z, stateId)) {
+        shed(context, x, y, z, stateId, changes);
+    } else if (path == "pointed_dripstone" || path == "sulfur_spike" || path == "icicle") {
         dripstoneGrowth::dripstone(context.world, x, y, z, stateId, random, changes, context.evaporates,
                                    context.levelEvent, &context.clock, context.pushPlayersUp);
     } else if (path == "vine") {

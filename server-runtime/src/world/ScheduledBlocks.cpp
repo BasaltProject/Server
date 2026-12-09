@@ -595,7 +595,9 @@ bool booksItsOwnBreak(const std::string_view path) {
     return std::ranges::find(kBooks, path) != kBooks.end();
 }
 
-bool isSpeleothem(const std::string_view path) { return path == "pointed_dripstone" || path == "sulfur_spike"; }
+bool isSpeleothem(const std::string_view path) {
+    return path == "pointed_dripstone" || path == "sulfur_spike" || path == "icicle";
+}
 
 void scheduleCreakingHeart(WorldState& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> stateId = world.blockState(x, y, z);

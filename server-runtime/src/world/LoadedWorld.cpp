@@ -85,6 +85,7 @@ LoadedWorld::LoadedWorld(config::WorldDeclaration declaration, config::WorldSett
     if (hardcore_) {
         difficulty_ = "hard";
     }
+    regions_.setBiomeUpgrade(biomeZoomSeed_, std::move(options.noiseBiome));
     if (options.pipeline.terrain) {
         terrainOf_ = options.pipeline.terrain;
         server::world::terrain::ProtoChunks::Hooks hooks = std::move(options.pipeline);

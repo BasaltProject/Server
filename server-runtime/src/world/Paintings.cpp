@@ -1,6 +1,7 @@
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
 #include <basalt/server/runtime/world/Paintings.hpp>
+#include <basalt/server/runtime/world/WorldBorder.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -67,7 +68,8 @@ using Painting = registry::vanillaRegistryData::Painting;
 } // namespace
 
 std::optional<Painting> fitting(const WorldState& world, const std::int32_t x, const std::int32_t y,
-                                const std::int32_t z, const reg::BlockFace facing, random::RandomSource& random) {
+                                const std::int32_t z, const reg::BlockFace facing, random::RandomSource& random,
+                                const WorldBorder* border) {
     if (facing == reg::BlockFace::Up || facing == reg::BlockFace::Down) {
         return std::nullopt;
     }
@@ -76,6 +78,16 @@ std::optional<Painting> fitting(const WorldState& world, const std::int32_t x, c
     for (const Painting& painting : registry::vanillaRegistryData::paintingVariants()) {
         if (!fits(world, x, y, z, facing, painting)) {
             continue;
+        }
+        // parity: `HangingEntity.canBePlaced` wants the whole canvas inside the world border.
+        if (border != nullptr) {
+            const std::array<double, 3> middle = hangingAt(x, y, z, facing, painting.width, painting.height);
+            const bool alongX = facing == reg::BlockFace::North || facing == reg::BlockFace::South;
+            const double half = painting.width / 2.0 - 1.0E-5;
+            if (!border->contains(middle[0] - (alongX ? half : 0.0), middle[2] - (alongX ? 0.0 : half)) ||
+                !border->contains(middle[0] + (alongX ? half : 0.0), middle[2] + (alongX ? 0.0 : half))) {
+                continue;
+            }
         }
         largest = std::max(largest, painting.width * painting.height);
         candidates.push_back(&painting);

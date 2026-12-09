@@ -6,12 +6,12 @@ endif()
 include(${CMAKE_CURRENT_SOURCE_DIR}/wire/cmake/BasaltVcpkg.cmake)
 
 project(basalt-server
-    VERSION 26.3.0
+    VERSION 26.4.0
     DESCRIPTION "Basalt: a Minecraft: Java Edition server written from scratch"
     LANGUAGES C CXX
 )
 
-set(BASALT_VERSION "26.3.0-dev" CACHE STRING "Version stamped into the binary and its file name")
+set(BASALT_VERSION "26.4.0-dev" CACHE STRING "Version stamped into the binary and its file name")
 
 option(BASALT_BUILD_TESTS "Build the test executables" ON)
 option(BASALT_BUILD_BENCH "Build the benchmark executables" OFF)

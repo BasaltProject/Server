@@ -237,11 +237,12 @@ struct BabyBox {
 };
 
 /// parity: every `BABY_DIMENSIONS` a `getDefaultDimensions` returns for a baby.
-constexpr std::array<BabyBox, 36> kBabyBoxes{{
+constexpr std::array<BabyBox, 37> kBabyBoxes{{
     {"villager", 0.49F, 0.98F},
     {"zombie_villager", 0.49F, 0.98F},
     {"zombie", 0.49F, 0.98F},
     {"husk", 0.49F, 0.98F},
+    {"frostbite", 0.49F, 0.98F},
     {"drowned", 0.49F, 0.98F},
     {"piglin", 0.49F, 0.98F},
     {"zombified_piglin", 0.49F, 0.98F},

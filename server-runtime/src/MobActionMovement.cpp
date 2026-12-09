@@ -15,6 +15,7 @@
 #include <basalt/server/runtime/player/PlayerParticles.hpp>
 #include <basalt/server/runtime/player/PlayerSession.hpp>
 #include <basalt/server/runtime/player/PlayerSounds.hpp>
+#include <basalt/server/runtime/plugins/HookEvents.hpp>
 #include <basalt/server/runtime/world/FallLanding.hpp>
 #include <basalt/server/runtime/world/FarmlandTrample.hpp>
 #include <basalt/server/runtime/world/Fluids.hpp>
@@ -71,6 +72,11 @@ void MobActionSystem::movementSound(world::LoadedWorld& world, const ServerEntit
 void MobActionSystem::landMob(world::LoadedWorld& world, ServerEntity& mob) {
     const Pos at = below(mob, kEffectDepth);
     const std::int32_t onState = world.state().blockState(at[0], at[1], at[2]).value_or(0);
+    if (!plugins::hookEvents::land(world.events(), world.name(), mob.entityId(), mob.type().toString(), mob.x, mob.y,
+                                   mob.z, {at[0], at[1], at[2]}, mob.fallDistance)) {
+        mob.fallDistance = 0.0;
+        return;
+    }
     const double safe = mob.attributeWithModifiers("minecraft:safe_fall_distance");
     const double fallen = mob.fallDistance;
     // parity: `LivingEntity.checkFallDamage`'s dust, a cloud of the block landed on.
@@ -135,8 +141,8 @@ void MobActionSystem::landMob(world::LoadedWorld& world, ServerEntity& mob) {
         }
     }
     // parity: `TurtleEggBlock.fallOn`, one in three, for any living mob but a turtle, a bat or a `Zombie`.
-    static constexpr std::array<std::string_view, 5> kZombies{"zombie", "husk", "drowned", "zombie_villager",
-                                                              "zombified_piglin"};
+    static constexpr std::array<std::string_view, 6> kZombies{"zombie",          "husk",      "drowned",
+                                                              "zombie_villager", "frostbite", "zombified_piglin"};
     if (const wire::common::Identifier* nest = server::registry::blockStateDefinitions::blockOf(onState);
         nest != nullptr && nest->path() == "turtle_egg" && mob.type().path() != "turtle" &&
         mob.type().path() != "bat" && !std::ranges::contains(kZombies, mob.type().path()) && mob.livingType() &&
@@ -250,10 +256,18 @@ void MobActionSystem::emitMovement(world::LoadedWorld& world, ServerEntity& mob)
             !mob.effects.empty() && (mob.effects.contains(wire::common::Identifier::vanilla("slow_falling")) ||
                                      mob.effects.contains(wire::common::Identifier::vanilla("levitation")));
         const bool lava = mob.type().path() == "strider" && feetBlock != nullptr && feetBlock->path() == "lava";
-        if (inWater || climbing || lava || (floating && dy <= 0.0)) {
+        const world::fallLanding::Passage passed = world::fallLanding::crossed(
+            [&state](std::int32_t x, std::int32_t y, std::int32_t z) { return state.blockState(x, y, z); }, mob.x,
+            mob.z, (*from)[1], mob.y);
+        if (inWater || climbing || lava || passed.water || passed.resetting || (floating && dy <= 0.0)) {
             mob.fallDistance = 0.0;
-        } else if (dy < 0.0) {
-            mob.fallDistance -= static_cast<double>(static_cast<float>(dy));
+        } else {
+            if (dy < 0.0) {
+                mob.fallDistance -= dy;
+            }
+            if (passed.lava) {
+                mob.fallDistance *= 0.5;
+            }
         }
         if (mob.onGround) {
             if (mob.fallDistance > 0.0) {
@@ -334,7 +348,9 @@ void MobActionSystem::stepSound(world::LoadedWorld& world, ServerEntity& mob, co
         return block != nullptr && blockTagged(tag, *block).value_or(false);
     };
     const steps::Sound sound = steps::ownStep(mob, stateId, above, inLava, tagged).value_or(steps::blockStep(stateId));
-    movementSound(world, mob, sound.name, sound.volume, sound.pitch);
+    if (sound.name != "intentionally_empty") {
+        movementSound(world, mob, sound.name, sound.volume, sound.pitch);
+    }
     // parity: `Horse.playGallopSound` breathes now and then, at four times the volume of a step.
     if (sound.name == "entity.horse.gallop" && mob.type().path() == "horse") {
         random::RandomSource breath = freshRandom();
@@ -395,6 +411,9 @@ void MobActionSystem::emitPlayerMovement(world::LoadedWorld& world,
         const bool inWater = world::fluids::of(feetState) == world::Submersion::Water;
         random::RandomSource random = freshRandom();
         const auto sound = [&](std::string_view name, float volume, float pitch) {
+            if (name == "intentionally_empty") {
+                return;
+            }
             const std::int64_t seed = random.nextLong();
             for (const player::PlayerSession* listener : watchers) {
                 if (listener != player) {

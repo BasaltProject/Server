@@ -61,7 +61,7 @@ struct ColumnCoordinates {
     friend bool operator==(const ColumnCoordinates&, const ColumnCoordinates&) = default;
 };
 
-[[nodiscard]] std::shared_ptr<const ArgumentType> vec3Argument();
+[[nodiscard]] std::shared_ptr<const ArgumentType> vec3Argument(bool centerCorrect = true);
 
 [[nodiscard]] std::shared_ptr<const ArgumentType> vec2Argument();
 

@@ -5,6 +5,7 @@ Usage: gen_creative_tabs.py <CreativeModeTabs.java> <Items.java> <out.cpp>
 """
 import re
 import sys
+from pathlib import Path
 
 COLORS = ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan",
           "purple", "blue", "brown", "green", "red", "black"]
@@ -14,13 +15,20 @@ STATE_NAMES = ["unaffected", "exposed", "weathered", "oxidized"]
 
 def parse_items(path):
     text = open(path).read()
+    references = Path(path).resolve().parents[2] / "references"
+    ids = {}
+    for name in ("ItemIds", "BlockItemIds"):
+        for m in re.finditer(r'(\w+) = (?:\w+\.)?create\((?:"[a-z0-9_]+", )?"([a-z0-9_]+)"', (references / f"{name}.java").read_text()):
+            ids[f"{name}.{m.group(1)}"] = m.group(2)
     plain, colors, coppers = {}, {}, {}
-    for m in re.finditer(r'public static final Item (\w+) = named\("([a-z0-9_]+)"\);', text):
-        plain[m.group(1)] = m.group(2)
-    for m in re.finditer(r'ColorCollection<Item> (\w+) = ColorCollection\.from\(color -> named\(color\.getName\(\) \+ "([a-z0-9_]+)"\)\);', text):
-        colors[m.group(1)] = m.group(2)
-    for m in re.finditer(r'WeatheringCopperCollection<Item> (\w+) = copper\("([a-z0-9_]+)"\);', text):
-        coppers[m.group(1)] = m.group(2)
+    for m in re.finditer(r"^\s+(\w+) = (\w+Collection\.)?\w+\((?:\(ResourceKey\))?((?:Block)?ItemIds\.(\w+))", text, re.M):
+        constant, collection, key, reference = m.groups()
+        if collection == "ColorCollection.":
+            colors[constant] = "_" + reference.lower().removeprefix("dyed_")
+        elif collection == "WeatheringCopperCollection.":
+            coppers[constant] = reference.lower()
+        else:
+            plain[constant] = ids.get(key, reference.lower())
     return plain, colors, coppers
 
 

@@ -556,6 +556,9 @@ basalt_module(server-runtime-core
         src/world/BiomeTagLoader.cpp
         src/world/BiomeTagMembers.cpp
         src/world/CommandBlocks.cpp
+        src/world/DispenseBehaviors.cpp
+        src/world/DispenserBlockSteps.cpp
+        src/world/DispenserEntitySteps.cpp
         src/world/Dispensers.cpp
         src/world/DragonEggs.cpp
         src/world/Dripleaves.cpp
@@ -605,6 +608,7 @@ basalt_module(server-runtime-core
         src/world/Signs.cpp
         src/world/BiomeZoomSeed.cpp
         src/world/Beds.cpp
+        src/world/BrittleIce.cpp
         src/world/TurtleEggs.cpp
         src/world/ColourCodes.cpp
         src/world/ClimbingPlantGrowth.cpp
@@ -761,6 +765,7 @@ basalt_module(server-runtime-core
         src/entity/SwimPath.cpp
         src/entity/MobBreathing.cpp
         src/entity/MobConversions.cpp
+        src/entity/MobFreezing.cpp
         src/entity/MobStatusEffects.cpp
         src/entity/WardenAnger.cpp
         src/entity/WardenBrain.cpp

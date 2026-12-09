@@ -39,6 +39,10 @@ void position(server::plugins::PluginEvent& event, std::string_view world, std::
                                       std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t fromState,
                                       std::int32_t toState, std::string_view cause = "other");
 
+/// False when a plugin cancels the landing; `fallDistance` takes what the plugins left in it.
+[[nodiscard]] bool land(const EventSink& sink, std::string_view world, std::int32_t id, std::string_view type, double x,
+                        double y, double z, const wire::protocol::play::BlockPos& block, double& fallDistance);
+
 /// What lit a fire: an entity by id, a block by position, or nothing the plugins can name.
 struct Igniter {
     std::int32_t entityId = -1;

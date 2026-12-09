@@ -14,7 +14,7 @@ using namespace std::string_view_literals;
 constexpr std::array kUndead{
     "skeleton"sv,     "stray"sv,      "wither_skeleton"sv, "skeleton_horse"sv,  "bogged"sv,           "parched"sv,
     "zombie_horse"sv, "camel_husk"sv, "zombie"sv,          "zombie_villager"sv, "zombified_piglin"sv, "zoglin"sv,
-    "drowned"sv,      "husk"sv,       "zombie_nautilus"sv, "wither"sv,          "phantom"sv};
+    "drowned"sv,      "husk"sv,       "zombie_nautilus"sv, "wither"sv,          "phantom"sv,          "frostbite"sv};
 
 constexpr std::int32_t kDestroyBlocksDelay = 20;
 constexpr std::int32_t kIdleHeadHurry = 3;

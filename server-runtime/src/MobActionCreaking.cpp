@@ -302,6 +302,7 @@ void MobActionSystem::tickCreaking(world::LoadedWorld& world, entity::ai::MobCon
     // parity: the core's `Swim(0.8)`, only while it may move.
     if (state.canMove && entity::ai::inWater(context.world, creaking) && context.random.nextFloat() < 0.8F) {
         creaking.velocityY += 0.04;
+        creaking.fluidJumping = true;
     }
     // parity: `updateActivity`: idle while frozen, else fight whenever it has a target.
     const bool fighting = state.canMove && creaking.targetId.has_value();

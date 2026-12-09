@@ -4,7 +4,10 @@
 #include <basalt/server/world/ChunkHeight.hpp>
 #include <basalt/server/world/GenerationMetrics.hpp>
 #include <basalt/server/world/blending/Blender.hpp>
+#include <basalt/server/world/climate/Sampler.hpp>
+#include <basalt/server/world/terrain/BiomeUpscaler.hpp>
 #include <basalt/server/world/terrain/BubbleColumnFormation.hpp>
+#include <basalt/server/world/terrain/ChunkTerrainBuilder.hpp>
 #include <basalt/server/world/terrain/NoiseChunk.hpp>
 #include <basalt/server/world/terrain/RealTerrainGenerator.hpp>
 #include <basalt/server/world/terrain/StructureBeardifier.hpp>
@@ -31,47 +34,49 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace basalt::server::world::terrain::realTerrainGenerator {
 namespace {
 
+/// The names the biome step met, by id, so the surface reads the chunk's own biomes.
+using BiomeNames = std::vector<std::pair<std::int32_t, const std::string*>>;
+
 void fillBiomes(Chunk& chunk, const surface::SurfaceRuleEnvironment& environment,
-                densityfunction::SamplerContext* context, const blending::Blender* blender) {
-    std::map<std::string, std::int32_t, std::less<>> idByName;
-    // parity: `LevelChunkSection.fillBiomesFromNoise` x.
-    const std::int32_t sections = chunk.verticalBounds().height() / 16;
-    for (std::int32_t section = 0; section < sections; ++section) {
-        for (std::int32_t quartX = 0; quartX < 4; ++quartX) {
-            for (std::int32_t withinSection = 0; withinSection < 4; ++withinSection) {
-                const std::int32_t quartY = section * 4 + withinSection;
-                const std::int32_t blockY = chunk.verticalBounds().minY() + quartY * 4;
-                for (std::int32_t quartZ = 0; quartZ < 4; ++quartZ) {
-                    // parity: `Blender.getBiomeResolver`, an old chunk's biome wins close to its edge.
-                    if (blender != nullptr && !blender->isEmpty()) {
-                        if (const std::optional<std::int32_t> blended = blender->blendBiome(
-                                chunk.chunkX() * 4 + quartX, blockY >> 2, chunk.chunkZ() * 4 + quartZ);
-                            blended.has_value()) {
-                            chunk.setBiomeId(quartX, quartY, quartZ, *blended);
-                            continue;
-                        }
-                    }
-                    const std::string& biome = environment.noiseBiomeAt(chunk.chunkX() * 4 + quartX, blockY >> 2,
-                                                                        chunk.chunkZ() * 4 + quartZ, context);
-                    auto found = idByName.find(biome);
-                    if (found == idByName.end()) {
-                        std::int32_t id = 0;
-                        const std::expected<wire::common::Identifier, wire::common::IdentifierError> parsed =
-                            wire::common::Identifier::parse(biome);
-                        if (parsed.has_value()) {
-                            id = registry::biomes::registry().idOf(*parsed).value_or(0);
-                        }
-                        found = idByName.emplace(biome, id).first;
-                    }
-                    chunk.setBiomeId(quartX, quartY, quartZ, found->second);
-                }
+                densityfunction::SamplerContext* context, const blending::Blender* blender, BiomeNames& names) {
+    std::vector<std::pair<const std::string*, std::int32_t>> ids;
+    const std::int32_t minQuartY = chunk.verticalBounds().minY() >> 2;
+    const std::int32_t sizeY = chunk.verticalBounds().height() / 4;
+    const auto idOf = [&](const std::string& biome) {
+        for (const auto& [name, id] : ids) {
+            if (name == &biome) {
+                return id;
             }
         }
-    }
+        std::int32_t id = 0;
+        if (const auto parsed = wire::common::Identifier::parse(biome); parsed.has_value()) {
+            id = registry::biomes::registry().idOf(*parsed).value_or(0);
+        }
+        ids.emplace_back(&biome, id);
+        names.emplace_back(id, &biome);
+        return id;
+    };
+    biomeUpscaler::upscale(
+        chunk, environment.biomeZoomSeed(),
+        [&](std::int32_t boxX, std::int32_t boxZ, std::int32_t sizeX, std::int32_t sizeZ) {
+            const climate::QuartBox box{boxX, minQuartY, boxZ, sizeX, sizeY, sizeZ};
+            return biomeUpscaler::NoiseBiome{[&, lookup = environment.noiseBiomesIn(box, context)](
+                                                 std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ) {
+                // parity: `Blender.getBiomeResolver`, an old chunk's biome wins close to its edge.
+                if (blender != nullptr && !blender->isEmpty()) {
+                    if (const std::optional<std::int32_t> blended = blender->blendBiome(quartX, quartY, quartZ);
+                        blended.has_value()) {
+                        return *blended;
+                    }
+                }
+                return idOf(lookup(quartX, quartY, quartZ));
+            }};
+        });
 }
 
 } // namespace
@@ -101,27 +106,14 @@ GeneratedTerrain buildTerrain(const NoiseRouter& router, const surface::SurfaceR
         densityfunction::SamplerContext::Options{.enableCaches = true});
     auto biomes = std::make_unique<surface::ChunkBiomeEnvironment>(environment, biomeContext.get(), chunkX, chunkZ,
                                                                    chunk.verticalBounds());
+    BiomeNames biomeNames;
     generationMetrics::measure(generationMetrics::Phase::BiomeFill,
-                               [&] { fillBiomes(chunk, *biomes, biomeContext.get(), blender); });
+                               [&] { fillBiomes(chunk, *biomes, biomeContext.get(), blender, biomeNames); });
     NoiseChunk noiseChunk{router, std::move(beardifier),
                           densityfunction::DensityVolume{16, router.height, 16, chunkX * 16, router.minY, chunkZ * 16},
                           blender};
     const TerrainSteps steps = tCurrentSteps;
-    if (steps.noise) {
-        generationMetrics::measure(generationMetrics::Phase::TerrainFill,
-                                   [&] { fillNoise(chunk, noiseChunk, router); });
-    }
-    const material::BiomeGetter biomeGetter = [&biomes](std::int32_t x, std::int32_t y,
-                                                        std::int32_t z) -> const std::string& {
-        return biomes->biomeAt(x, y, z);
-    };
-    generationMetrics::measure(generationMetrics::Phase::SurfaceRules, [&] {
-        if (!steps.surface) {
-            return;
-        }
-        router.materialSystem->buildSurface(chunk, noiseChunk.samplers(), noiseChunk.volume(), *router.materialRule,
-                                            biomeGetter, router.minY, router.height);
-    });
+    std::optional<carver::CarvingMask> mask;
     generationMetrics::measure(generationMetrics::Phase::Carvers, [&] {
         if (!steps.caves) {
             return;
@@ -131,12 +123,25 @@ GeneratedTerrain buildTerrain(const NoiseRouter& router, const surface::SurfaceR
                                                           std::int32_t quartZ) -> const std::string& {
             return biomes->noiseBiomeAt(quartX, quartY, quartZ, nullptr);
         };
-        const carver::TopMaterial topMaterial = [&](std::int32_t x, std::int32_t y, std::int32_t z, bool underFluid) {
-            return router.materialSystem->topMaterial(*router.materialRule, chunk, noiseChunk.samplers(), biomeGetter,
-                                                      x, y, z, underFluid, router.minY, router.height);
-        };
-        carver::carve(chunk, router.state->seed(), noiseChunk, router, *router.carvers, carverBiome, topMaterial,
-                      blender != nullptr ? &blender->carvingFilter() : nullptr);
+        mask = carver::carvingMask(chunk, router.state->seed(), router, *router.carvers, carverBiome,
+                                   blender != nullptr ? &blender->carvingFilter() : nullptr);
+    });
+    const material::BiomeGetter biomeGetter = [&](std::int32_t x, std::int32_t y,
+                                                  std::int32_t z) -> const std::string& {
+        if ((x >> 4) == chunkX && (z >> 4) == chunkZ) {
+            const std::int32_t id = chunk.biomeAt(x & 15, y, z & 15);
+            for (const auto& [known, name] : biomeNames) {
+                if (known == id) {
+                    return *name;
+                }
+            }
+        }
+        return biomes->biomeAt(x, y, z);
+    };
+    generationMetrics::measure(generationMetrics::Phase::TerrainFill, [&] {
+        if (steps.noise) {
+            buildChunkTerrain(chunk, noiseChunk, router, biomeGetter, mask ? &*mask : nullptr, steps.surface);
+        }
     });
     return GeneratedTerrain{std::move(chunk), std::move(biomeContext), std::move(biomes)};
 }

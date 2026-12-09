@@ -21,8 +21,8 @@ struct ResourceOrInline {
 
 [[nodiscard]] std::shared_ptr<const ArgumentType> lootPredicateOrInlineArgument();
 
-[[nodiscard]] std::shared_ptr<const ArgumentType> contextIntProviderArgument();
-[[nodiscard]] std::shared_ptr<const ArgumentType> contextFloatProviderArgument();
+[[nodiscard]] std::shared_ptr<const ArgumentType> contextIntProviderArgument(std::int32_t contextKeySet);
+[[nodiscard]] std::shared_ptr<const ArgumentType> contextFloatProviderArgument(std::int32_t contextKeySet);
 
 struct SlotSourceValue {
     std::string name;

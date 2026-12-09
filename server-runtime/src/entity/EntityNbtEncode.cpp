@@ -165,12 +165,29 @@ NbtCompound encode(const ServerEntity& entity) {
         tag.putInt("Size", std::max(entity.cubeSize, 1) - 1);
     }
     // parity: `Zombie`, `Skeleton`, `AbstractPiglin` and `Hoglin`'s conversion clocks.
-    if (path == "zombie" || path == "husk") {
+    if (path == "zombie" || path == "husk" || path == "frostbite") {
         tag.putInt("InWaterTime", entity.conversionClock);
         tag.putInt("DrownedConversionTime", entity.conversionCountdown);
     }
+    if (path == "zombie" || path == "husk" || path == "drowned") {
+        tag.putInt("FreezingTime", entity.freezeClock);
+        tag.putInt("FrostbiteConversionTime", entity.freezeCountdown);
+    }
+    if ((path == "pig" || path == "strider") && entity.misc != nullptr) {
+        NbtCompound steering;
+        steering.putBoolean("boosting", entity.misc->boosting);
+        steering.putInt("boost_time", entity.misc->boostTime);
+        steering.putInt("boost_time_total", entity.misc->boostTotal);
+        tag.set("item_based_steering", NbtTag::ofCompound(std::move(steering)));
+    }
     if (path == "skeleton") {
+        tag.putInt("FreezingTime", entity.conversionClock);
         tag.putInt("StrayConversionTime", entity.conversionCountdown);
+    }
+    if (entity.ticksFrozen > 0) {
+        tag.putInt("TicksFrozen", entity.ticksFrozen);
+    } else {
+        tag.remove("TicksFrozen");
     }
     if (path == "zombie_villager") {
         tag.putInt("ConversionTime", entity.conversionCountdown);

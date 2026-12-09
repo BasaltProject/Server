@@ -76,7 +76,7 @@ void ParticleCommand::build(const CommandNodeBuilder& root) const {
         name.argument("pos", vec3Argument(), [particle](const CommandNodeBuilder& pos) {
             pos.executes(
                 [particle](const CommandContext& context) { return particle(context, true, false, false, false); });
-            pos.argument("delta", vec3Argument(), [particle](const CommandNodeBuilder& delta) {
+            pos.argument("delta", vec3Argument(false), [particle](const CommandNodeBuilder& delta) {
                 delta.argument("speed", floatArgument(0.0F), [particle](const CommandNodeBuilder& speed) {
                     speed.argument("count", integerArgument(0), [particle](const CommandNodeBuilder& count) {
                         count.executes([particle](const CommandContext& context) {

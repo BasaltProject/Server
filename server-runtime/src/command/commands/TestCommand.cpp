@@ -408,7 +408,7 @@ void TestCommand::build(const CommandNodeBuilder& root) const {
             times.executes(run);
             times.argument("untilFailed", boolArgument(), [run](const CommandNodeBuilder& until) {
                 until.executes(run);
-                until.argument("rotationSteps", integerArgument(0), [run](const CommandNodeBuilder& steps) {
+                until.argument("rotationSteps", integerArgument(0, 3), [run](const CommandNodeBuilder& steps) {
                     steps.executes(run);
                     steps.argument("testsPerRow", integerArgument(1),
                                    [run](const CommandNodeBuilder& row) { row.executes(run); });

@@ -58,6 +58,7 @@ const std::set<std::string, std::less<>>& overworldBiomePaths() {
                                                              "lush_caves",
                                                              "deep_dark",
                                                              "sulfur_caves",
+                                                             "ice_caves",
                                                              "dappled_forest"};
     return paths;
 }

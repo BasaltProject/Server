@@ -10,6 +10,7 @@
 #include <basalt/server/runtime/entity/MobBreathing.hpp>
 #include <basalt/server/runtime/entity/MobConversions.hpp>
 #include <basalt/server/runtime/entity/MobEquipment.hpp>
+#include <basalt/server/runtime/entity/MobFreezing.hpp>
 #include <basalt/server/runtime/entity/MobStatusEffects.hpp>
 #include <basalt/server/runtime/entity/Piglins.hpp>
 #include <basalt/server/runtime/entity/ServerEntity.hpp>
@@ -76,6 +77,7 @@ void send(const std::vector<PlayerSession*>& watchers, const SetEntityDataPacket
 bool MobActionSystem::tickConversion(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers,
                                      ServerEntity& mob) {
     const bool wasShaking = conversions::isShaking(mob);
+    const bool wasFreezing = mob.freezeCountdown >= 0;
     const double eyeY = mob.y + entity::mobBreathing::eyeHeightOf(mob);
     const std::int32_t eyeBlockY = mth::floor(eyeY);
     bool eyeInWater = false;
@@ -90,9 +92,11 @@ bool MobActionSystem::tickConversion(world::LoadedWorld& world, const std::vecto
         inPowderSnow =
             isBlock(world, mob.x, mob.y, mob.z, "powder_snow") || isBlock(world, mob.x, eyeY, mob.z, "powder_snow");
     }
+    tickMobFreezing(world, watchers, mob, inPowderSnow);
     const conversions::Around around{
         .eyeInWater = eyeInWater,
         .inPowderSnow = inPowderSnow,
+        .wearsFreezeImmune = inPowderSnow && entity::mobFreezing::wearsImmune(mob),
         // parity: `gameplay/piglins_zombify`, which only the Nether's dimension type turns off.
         .piglinsZombify =
             world.attributeOverride("minecraft:gameplay/piglins_zombify")
@@ -107,6 +111,13 @@ bool MobActionSystem::tickConversion(world::LoadedWorld& world, const std::vecto
                  .entityId = mob.entityId(),
                  .entries = {SetEntityDataPacket::Entry{
                      .index = *index, .value = SetEntityDataPacket::BoolValue{.value = conversions::isShaking(mob)}}}});
+    }
+    if (const std::optional<std::uint8_t> index = conversions::freezeShakingIndexOf(mob.type().path());
+        index.has_value() && (mob.freezeCountdown >= 0) != wasFreezing) {
+        send(watchers, SetEntityDataPacket{
+                           .entityId = mob.entityId(),
+                           .entries = {SetEntityDataPacket::Entry{
+                               .index = *index, .value = SetEntityDataPacket::BoolValue{.value = !wasFreezing}}}});
     }
     if (!due.has_value()) {
         return false;
@@ -168,6 +179,29 @@ bool MobActionSystem::tickConversion(world::LoadedWorld& world, const std::vecto
     });
 }
 
+void MobActionSystem::tickMobFreezing(world::LoadedWorld& world, const std::vector<PlayerSession*>& watchers,
+                                      ServerEntity& mob, bool inPowderSnow) {
+    if (mob.removed || mob.dying) {
+        return;
+    }
+    const float damage = entity::mobFreezing::tick(mob, inPowderSnow);
+    if (mob.ticksFrozen != mob.syncedTicksFrozen) {
+        mob.syncedTicksFrozen = mob.ticksFrozen;
+        send(watchers, SetEntityDataPacket{.entityId = mob.entityId(),
+                                           .entries = {SetEntityDataPacket::Entry{
+                                               .index = entity::mobFreezing::kTicksFrozenIndex,
+                                               .value = SetEntityDataPacket::IntValue{.value = mob.ticksFrozen}}}});
+    }
+    if (damage > 0.0F) {
+        const entity::entityCombat::Result result =
+            entity::entityCombat::hurt(mob, damage, std::nullopt, std::nullopt, hooks_.combat, "freeze");
+        if (result.landed) {
+            combat_->announceEntityHit(watchers, mob, world::damageTypes::kFreeze, -1, result.died);
+        }
+    }
+    static_cast<void>(world);
+}
+
 std::int32_t MobActionSystem::cureProgress(world::LoadedWorld& world, const ServerEntity& mob) {
     // parity: `ZombieVillager.getConversionProgress`.
     random::RandomSource random = freshRandom();
@@ -224,7 +258,7 @@ bool MobActionSystem::startCure(world::LoadedWorld& world, ServerEntity& mob, co
                                                                .remainingTicks = time}));
     send(watchers, SetEntityDataPacket{.entityId = mob.entityId(),
                                        .entries = {SetEntityDataPacket::Entry{
-                                           .index = 19, .value = SetEntityDataPacket::BoolValue{.value = true}}}});
+                                           .index = 20, .value = SetEntityDataPacket::BoolValue{.value = true}}}});
     // parity: entity event 16, which the client hears as the cure starting.
     for (PlayerSession* watcher : watchers) {
         if (watcher->connection().sendPlayPacket) {
@@ -311,7 +345,8 @@ bool MobActionSystem::convertMob(world::LoadedWorld& world, const std::vector<Pl
 
 bool MobActionSystem::infectVillager(world::LoadedWorld& world, const ServerEntity& zombie, ServerEntity& villager) {
     // parity: `Zombie.killedEntity`.
-    static constexpr std::array kZombies{"zombie", "husk", "drowned", "zombie_villager", "zombified_piglin"};
+    static constexpr std::array kZombies{"zombie",           "husk",     "drowned", "zombie_villager",
+                                         "zombified_piglin", "frostbite"};
     const std::string_view difficulty = world.difficulty();
     if (villager.type().path() != "villager" || std::ranges::find(kZombies, zombie.type().path()) == kZombies.end() ||
         (difficulty != "normal" && difficulty != "hard")) {
@@ -372,7 +407,8 @@ bool MobActionSystem::addMobEffect(world::LoadedWorld& world, const std::vector<
     const bool changed = entity::mobStatusEffects::add(mob, effect);
     // parity: `MobEffect.onEffectAdded`, the three omens' sound when one is newly given.
     const std::string_view path = effect.effect.path();
-    if (fresh && changed && (path == "bad_omen" || path == "trial_omen" || path == "raid_omen")) {
+    if (fresh && changed && (path == "bad_omen" || path == "trial_omen" || path == "raid_omen" || path == "freezing") &&
+        !(mob.sourceNbt.has_value() && mob.sourceNbt->getBoolean("Silent"))) {
         playSound(world, mob, "event.mob_effect." + std::string{path});
     }
     return changed;
@@ -449,6 +485,16 @@ void MobActionSystem::thunderHit(world::LoadedWorld& world, const std::vector<Pl
                        [](wire::nbt::NbtCompound& tag) { tag.putBoolean("PersistenceRequired", true); })) {
             releaseVillagerPois(world, mob);
             return;
+        }
+    }
+    // parity: `CopperGolem.thunderHit` cleans a stage of rust, unless it is waxed.
+    if (mob.copperGolem != nullptr && mob.lastLightningBolt != boltId) {
+        mob.lastLightningBolt = boltId;
+        auto& golem = *mob.copperGolem;
+        if (golem.weather != entity::copperGolems::Weather::Unaffected &&
+            golem.nextWeatheringTick != entity::copperGolems::kWaxed) {
+            golem.nextWeatheringTick = entity::copperGolems::kUnset;
+            golem.weather = entity::copperGolems::previous(golem.weather);
         }
     }
     // parity: `MushroomCow.thunderHit`, once per bolt and without being hurt.

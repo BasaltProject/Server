@@ -673,7 +673,7 @@ std::optional<std::int32_t> of(WorldState& world, std::int32_t x, std::int32_t y
     if (path == "pale_hanging_moss") {
         return hangingMoss(world, x, y, z, stateId, *block);
     }
-    if (path == "pointed_dripstone" || path == "sulfur_spike") {
+    if (path == "pointed_dripstone" || path == "sulfur_spike" || path == "icicle") {
         return dripstoneThickness(world, x, y, z, stateId, *block);
     }
     if (endsWith(path, "mushroom_block") || path == "mushroom_stem") {

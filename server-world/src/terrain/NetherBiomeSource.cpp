@@ -1,4 +1,5 @@
 #include <basalt/server/world/climate/OverworldBiomes.hpp>
+#include <basalt/server/world/climate/Sampler.hpp>
 #include <basalt/server/world/terrain/NetherBiomeSource.hpp>
 
 #include <cstdint>
@@ -37,10 +38,27 @@ NetherBiomeSource::NetherBiomeSource(const NoiseRouter& router, const std::optio
     state_ = std::move(state);
 }
 
+std::optional<std::int64_t> NetherBiomeSource::zoomSeed() const {
+    return state_->zoomer.has_value() ? std::optional{state_->zoomer->seed()} : std::nullopt;
+}
+
 std::string_view NetherBiomeSource::biomeAtQuart(const std::int32_t quartX, const std::int32_t quartY,
                                                  const std::int32_t quartZ,
                                                  densityfunction::SamplerContext* cache) const {
     return state_->parameters->search(state_->sampler.sample(quartX, quartY, quartZ, cache).toArray());
+}
+
+std::function<std::string_view(std::int32_t, std::int32_t, std::int32_t)>
+NetherBiomeSource::noiseBiomesIn(const climate::QuartBox& box, densityfunction::SamplerContext* cache) const {
+    const std::vector<climate::TargetPoint> targets = state_->sampler.sampleIn(box, cache);
+    std::vector<std::string_view> names(targets.size());
+    climate::forEachQuartInVanillaOrder(box, [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+        const std::size_t index = box.indexOf(x, y, z);
+        names[index] = state_->parameters->search(targets[index].toArray());
+    });
+    return [box, names = std::move(names)](std::int32_t x, std::int32_t y, std::int32_t z) -> std::string_view {
+        return names[box.indexOf(x, y, z)];
+    };
 }
 
 std::string_view NetherBiomeSource::biomeAt(const std::int32_t x, const std::int32_t y, const std::int32_t z,

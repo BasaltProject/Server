@@ -39,6 +39,10 @@ struct CarvingMask {
 
     [[nodiscard]] std::int32_t height() const noexcept { return maxY - minY + 1; }
 
+    [[nodiscard]] bool carved(std::int32_t x, std::int32_t y, std::int32_t z) const {
+        return y >= minY && y <= maxY && bits[static_cast<std::size_t>(y - minY + (z + (x << 4)) * height())];
+    }
+
     void set(std::int32_t x, std::int32_t y, std::int32_t z) {
         bits[static_cast<std::size_t>(y - minY + (z + (x << 4)) * height())] = true;
     }
@@ -72,13 +76,12 @@ private:
 
 using CarverBiome = std::function<const std::string&(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ)>;
 
-using TopMaterial =
-    std::function<std::optional<std::int32_t>(std::int32_t x, std::int32_t y, std::int32_t z, bool underFluid)>;
+using CarvingFilter = std::function<bool(std::int32_t, std::int32_t, std::int32_t)>;
 
-/// parity: `NoiseBasedChunkGenerator.generateCarvers` and `applyCarvingMask`.
-void carve(Chunk& chunk, std::int64_t seed, NoiseChunk& noiseChunk, const NoiseRouter& router, CarverRegistry& registry,
-           const CarverBiome& biomeAt, const TopMaterial& topMaterial,
-           const std::function<bool(std::int32_t, std::int32_t, std::int32_t)>* filter = nullptr);
+/// parity: `NoiseBasedChunkGenerator.generateCarvingMask`.
+[[nodiscard]] CarvingMask carvingMask(const Chunk& chunk, std::int64_t seed, const NoiseRouter& router,
+                                      CarverRegistry& registry, const CarverBiome& biomeAt,
+                                      const CarvingFilter* filter = nullptr);
 
 void carveShape(Chunk& chunk, const NoiseRouter& router, const CarverBiome& biomeAt);
 

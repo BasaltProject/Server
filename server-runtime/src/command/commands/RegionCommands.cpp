@@ -26,8 +26,6 @@ using wire::text::Component;
 
 /// parity: vanilla's own cap on one `/forceload add`.
 constexpr std::int64_t kMaxChunks = 256;
-/// parity: vanilla's own cap on `/fillbiome`, in quarts rather than blocks.
-constexpr std::int64_t kMaxQuarts = 32768;
 
 enum class CloneMode : std::uint8_t { Normal, Force, Move };
 
@@ -247,38 +245,49 @@ namespace {
     const std::int32_t maxX = std::max(from[0], to[0]);
     const std::int32_t maxY = std::max(from[1], to[1]);
     const std::int32_t maxZ = std::max(from[2], to[2]);
-    const std::int32_t minQuartX = minX >> 2;
-    const std::int32_t maxQuartX = maxX >> 2;
-    const std::int32_t minQuartZ = minZ >> 2;
-    const std::int32_t maxQuartZ = maxZ >> 2;
-    const std::int32_t minQuartY = (std::max(minY, bounds.minY()) - bounds.minY()) >> 2;
-    const std::int32_t maxQuartY = (std::min(maxY, bounds.maxY()) - bounds.minY()) >> 2;
 
-    const std::int64_t volume = static_cast<std::int64_t>(maxQuartX - minQuartX + 1) * (maxQuartY - minQuartY + 1) *
-                                (maxQuartZ - minQuartZ + 1);
-    if (volume > kMaxQuarts) {
+    const std::int64_t volume = static_cast<std::int64_t>(maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+    const std::int32_t cap = (*world)->gameRules().number(world::gameRules::kMaxBlockModifications);
+    if (volume > cap) {
         return std::unexpected{
-            CommandSyntaxError{.component = Component::translatable("commands.fillbiome.toobig",
-                                                                    {Component::text(std::to_string(kMaxQuarts)),
-                                                                     Component::text(std::to_string(volume))})}};
+            CommandSyntaxError{.component = Component::translatable(
+                                   "commands.fillbiome.toobig",
+                                   {Component::text(std::to_string(cap)), Component::text(std::to_string(volume))})}};
     }
 
-    std::int32_t changed = 0;
-    for (std::int32_t quartX = minQuartX; quartX <= maxQuartX; quartX++) {
-        for (std::int32_t quartZ = minQuartZ; quartZ <= maxQuartZ; quartZ++) {
-            server::world::Chunk* chunk = (*world)->state().chunkIfLoaded(quartX >> 2, quartZ >> 2);
+    std::vector<server::world::Chunk*> chunks;
+    for (std::int32_t chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+        for (std::int32_t chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
+            server::world::Chunk* chunk = (*world)->state().chunkIfLoaded(chunkX, chunkZ);
             if (chunk == nullptr) {
                 return std::unexpected{
                     CommandSyntaxError{.component = Component::translatable("argument.pos.unloaded")}};
             }
-            for (std::int32_t quartY = minQuartY; quartY <= maxQuartY; quartY++) {
-                if (filterId.has_value() && chunk->biomeId(quartX & 3, quartY, quartZ & 3) != *filterId) {
-                    continue;
+            chunks.push_back(chunk);
+        }
+    }
+
+    // parity: `FillBiomeCommand`, block by block, counting only what was not already that biome.
+    std::int32_t changed = 0;
+    for (server::world::Chunk* chunk : chunks) {
+        const std::int32_t originX = chunk->chunkX() * 16;
+        const std::int32_t originZ = chunk->chunkZ() * 16;
+        for (std::int32_t y = std::max(minY, bounds.minY()); y <= std::min(maxY, bounds.maxY()); y++) {
+            for (std::int32_t z = std::max(minZ, originZ); z <= std::min(maxZ, originZ + 15); z++) {
+                for (std::int32_t x = std::max(minX, originX); x <= std::min(maxX, originX + 15); x++) {
+                    const std::int32_t current = chunk->biomeAt(x - originX, y, z - originZ);
+                    if (current == *biome || (filterId.has_value() && current != *filterId)) {
+                        continue;
+                    }
+                    chunk->setBiomeAt(x - originX, y, z - originZ, *biome);
+                    changed++;
                 }
-                chunk->setBiomeId(quartX & 3, quartY, quartZ & 3, *biome);
-                changed++;
             }
         }
+    }
+    if (changed == 0) {
+        return std::unexpected{
+            CommandSyntaxError{.component = Component::translatable("commands.fillbiome.no_changes")}};
     }
 
     context.environment().syncBiomes(**world, minX, minZ, maxX, maxZ);

@@ -27,7 +27,7 @@ TEST_CASE("the encoded sections carry both counts and both containers") {
         CHECK(buffer.readShort() == 0);
         CHECK(buffer.readShort() == 0);
         static_cast<void>(basalt::wire::protocol::play::palettedContainer::read(buffer, 4096, 8));
-        static_cast<void>(basalt::wire::protocol::play::palettedContainer::read(buffer, 64, 3));
+        static_cast<void>(basalt::wire::protocol::play::palettedContainer::read(buffer, 4096, 8));
     }
     CHECK(buffer.readShort() == 2);
     CHECK(buffer.readShort() == 1);
@@ -51,7 +51,7 @@ TEST_CASE("a cached section encoding follows every write to the section") {
     CHECK(chunkDataCodec::encodeSections(chunk) == uncached());
     chunk.setBlockStateId(5, 70, 5, registry::blocks::water().stateId);
     CHECK(chunkDataCodec::encodeSections(chunk) == uncached());
-    chunk.setBiomeId(1, 17, 1, 3);
+    chunk.setCellBiomeId(1, 17, 1, 3);
     CHECK(chunkDataCodec::encodeSections(chunk) == uncached());
     Chunk copy{3, 4};
     copy.setBlockStateId(5, 70, 5, registry::blocks::stone().stateId);

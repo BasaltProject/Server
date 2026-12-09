@@ -104,7 +104,16 @@ PlayerSession* ShriekerSystem::playerBehind(const world::LoadedWorld& world, con
                 return rider;
             }
         }
-        return entity->ownerId.has_value() ? byEntityId(*entity->ownerId) : nullptr;
+        if (entity->ownerId.has_value()) {
+            return byEntityId(*entity->ownerId);
+        }
+        // parity: `SculkShriekerBlockEntity.getLastDamagingEntity`, whoever struck a stand or a hanging thing.
+        const std::string_view type = entity->type().path();
+        const bool struck = type == "armor_stand" || type == "item_frame" || type == "glow_item_frame" ||
+                            type == "painting" || type == "leash_knot";
+        PlayerSession* last =
+            struck && entity->lastHurtByPlayer.has_value() ? players.get(*entity->lastHurtByPlayer) : nullptr;
+        return last != nullptr && last->worldName == world.name() ? last : nullptr;
     }
     return nullptr;
 }

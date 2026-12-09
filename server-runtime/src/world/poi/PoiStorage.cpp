@@ -1,6 +1,7 @@
 #include <basalt/metamorph/region/AnvilRegion.hpp>
 #include <basalt/metamorph/region/LinearRegion.hpp>
 #include <basalt/server/runtime/world/poi/PoiManager.hpp>
+#include <basalt/server/world/region/ChunkNbt.hpp>
 #include <basalt/wire/io/FileIO.hpp>
 #include <basalt/wire/nbt/NbtIO.hpp>
 #include <basalt/wire/nbt/NbtTag.hpp>
@@ -18,9 +19,6 @@ using wire::nbt::NbtCompound;
 using wire::nbt::NbtList;
 using wire::nbt::NbtTag;
 using wire::nbt::NbtType;
-
-/// parity: `SharedConstants.WORLD_VERSION` of 26.3.
-constexpr std::int32_t kDataVersion = 5023;
 
 [[nodiscard]] std::string regionName(std::int32_t regionX, std::int32_t regionZ, std::string_view extension) {
     return "r." + std::to_string(regionX) + "." + std::to_string(regionZ) + "." + std::string{extension};
@@ -53,7 +51,7 @@ NbtCompound PoiManager::encodeChunk(const std::vector<PoiRecord>& records, std::
     }
     NbtCompound root;
     root.set("Sections", NbtTag::ofCompound(std::move(sections)));
-    root.putInt("DataVersion", kDataVersion);
+    root.putInt("DataVersion", server::world::region::chunkNbt::kDataVersion);
     return root;
 }
 

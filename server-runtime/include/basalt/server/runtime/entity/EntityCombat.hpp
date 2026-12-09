@@ -119,6 +119,8 @@ struct DamageSource {
     std::array<double, 2> punch{};
     /// parity: breach.
     float armorFractionAdd = 0.0F;
+    /// parity: `knocks_back_players_even_with_zero_damage`, of the weapon behind the hit.
+    bool knocksBackAtZero = false;
 };
 
 } // namespace basalt::server::runtime::entity

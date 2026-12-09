@@ -1,10 +1,13 @@
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/runtime/registry/VanillaRegistryData.hpp>
+#include <basalt/server/runtime/world/BlockInventory.hpp>
 #include <basalt/server/runtime/world/ComparatorReading.hpp>
+#include <basalt/server/runtime/world/Containers.hpp>
 #include <basalt/server/runtime/world/Jukeboxes.hpp>
 #include <basalt/server/runtime/world/RedstoneComponents.hpp>
 #include <basalt/server/runtime/world/Vibrations.hpp>
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -22,6 +25,9 @@ constexpr std::string_view kTicksKey = "ticks_since_song_started";
 
 /// parity: `JukeboxSong.SONG_END_PADDING_TICKS`, a second of silence after the last note.
 constexpr std::int64_t kEndPadding = 20;
+
+/// parity: `JukeboxBlockEntity.PLAYLIST_POSITION`.
+constexpr std::string_view kPositionKey = "playlist_position";
 
 constexpr std::string_view kDiscPrefix = "music_disc_";
 
@@ -197,6 +203,99 @@ bool tick(WorldState& world, const std::int32_t x, const std::int32_t y, const s
     }
     entity->data().putLong(kTicksKey, elapsed + 1);
     return false;
+}
+
+bool inPlaylistMode(WorldState& world, const std::int32_t x, const std::int32_t y, const std::int32_t z) {
+    const std::optional<std::int32_t> above = world.blockState(x, y + 1, z);
+    const wire::common::Identifier* found =
+        above.has_value() ? server::registry::blockStateDefinitions::blockOf(*above) : nullptr;
+    if (found == nullptr) {
+        return false;
+    }
+    const std::string_view path = found->path();
+    return (path == "chest" || path == "trapped_chest" || path.ends_with("copper_chest")) &&
+           propertyOf(*above, "type") == "single";
+}
+
+std::optional<BlockChange> refreshPlaylistMode(WorldState& world, const std::int32_t x, const std::int32_t y,
+                                               const std::int32_t z) {
+    const std::optional<std::int32_t> stateId = world.blockState(x, y, z);
+    if (!stateId.has_value()) {
+        return std::nullopt;
+    }
+    const std::string_view mode = inPlaylistMode(world, x, y, z) ? "true" : "false";
+    if (propertyOf(*stateId, "playlist_mode") == mode) {
+        return std::nullopt;
+    }
+    const std::optional<std::int32_t> next =
+        server::registry::blockStateDefinitions::stateIdOf(block(), {{"playlist_mode", std::string{mode}}}, *stateId);
+    if (!next.has_value() || !world.setBlockState(x, y, z, *next)) {
+        return std::nullopt;
+    }
+    return BlockChange{.x = x, .y = y, .z = z, .stateId = *next};
+}
+
+std::int32_t playlistPosition(const wire::nbt::NbtCompound& data) {
+    return data.find(kPositionKey) == nullptr ? -1 : data.getInt(kPositionKey);
+}
+
+std::optional<BlockChange> advancePlaylist(WorldState& world, const std::int32_t x, const std::int32_t y,
+                                           const std::int32_t z, const bool replayOtherwise) {
+    const std::optional<std::int32_t> stateId = world.blockState(x, y, z);
+    const std::optional<std::int32_t> above = world.blockState(x, y + 1, z);
+    const wire::common::Identifier* container =
+        above.has_value() ? server::registry::blockStateDefinitions::blockOf(*above) : nullptr;
+    const std::optional<std::int32_t> size =
+        container == nullptr ? std::nullopt : containers::sizeOf(container->path());
+    server::world::ChunkBlockEntity* entity = entityAt(world, x, y, z, false);
+    server::world::ChunkBlockEntity* chest = entityAt(world, x, y + 1, z, false);
+    if (!stateId.has_value() || !size.has_value() || entity == nullptr || chest == nullptr) {
+        return std::nullopt;
+    }
+    world.unpackLoot(x, y + 1, z);
+    blockInventory::Slots slots = blockInventory::readFor(container->path(), chest->data(), *size);
+    const std::int32_t start = std::clamp(playlistPosition(entity->data()), -1, *size);
+    std::optional<std::int32_t> chosen;
+    for (std::int32_t offset = 1; offset <= *size && !chosen.has_value(); ++offset) {
+        const std::int32_t slot = (start + offset) % *size;
+        const auto& there = slots[static_cast<std::size_t>(slot)];
+        if (there.has_value() && isDisc(there->item)) {
+            chosen = slot;
+        }
+    }
+    const std::optional<wire::common::Identifier> current = discIn(entity->data());
+    if (!chosen.has_value()) {
+        static_cast<void>(entity->data().remove(std::string{kPositionKey}));
+        if (!replayOtherwise || !current.has_value()) {
+            return std::nullopt;
+        }
+    }
+    std::optional<wire::common::Identifier> next = current;
+    if (chosen.has_value()) {
+        auto& there = slots[static_cast<std::size_t>(*chosen)];
+        next = there->item;
+        there = current.has_value() ? std::optional{server::world::loot::ItemStack{.item = *current, .count = 1}}
+                                    : std::nullopt;
+        entity->data().putInt(kPositionKey, *chosen);
+        blockInventory::writeFor(container->path(), chest->data(), slots);
+        redstoneComponents::scheduleComparatorsAround(world, {}, x, y + 1, z, comparatorReading::of(world));
+    }
+    const std::optional<std::int32_t> playing = turned(*stateId, block(), "true");
+    if (!playing.has_value() || !world.setBlockState(x, y, z, *playing)) {
+        return std::nullopt;
+    }
+    wire::nbt::NbtCompound record;
+    record.putString("id", next->toString());
+    record.putInt("count", 1);
+    entity->data().set(std::string{kRecordKey}, wire::nbt::NbtTag::ofCompound(std::move(record)));
+    entity->data().putLong(kTicksKey, 0);
+    world.chunkIfLoaded(x >> 4, z >> 4)->markDirty();
+    redstoneComponents::scheduleComparatorsAround(world, {}, x, y, z, comparatorReading::of(world));
+    BlockChange change{.x = x, .y = y, .z = z, .stateId = *playing};
+    if (const std::optional<std::int32_t> song = songNetworkId(songOf(*next)); song.has_value()) {
+        change.effects.emplace_back(blockEffect::Effect{.type = blockEffect::Effect::kPlayJukeboxSong, .data = *song});
+    }
+    return change;
 }
 
 std::int32_t comparatorOutputAt(const WorldState& world, const wire::nbt::NbtCompound& data) {

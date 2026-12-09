@@ -35,7 +35,8 @@ bool buildHorse(GoalSelector& selector, std::string_view path) {
             add<PanicGoal>(selector, 1, 2.0);
             add<TraderLlamaDefendTraderGoal>(selector, 1);
             // parity: every `Zombie` but the zombified piglin, and every `AbstractIllager`.
-            add<NearestAttackableEntityGoal>(selector, 2, Names{"zombie", "husk", "drowned", "zombie_villager"});
+            add<NearestAttackableEntityGoal>(selector, 2,
+                                             Names{"zombie", "husk", "drowned", "zombie_villager", "frostbite"});
             add<NearestAttackableEntityGoal>(selector, 2, Names{"pillager", "vindicator", "evoker", "illusioner"});
         }
         return true;

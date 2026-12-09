@@ -22,6 +22,7 @@
 #include <basalt/server/runtime/player/PlayerInventory.hpp>
 #include <basalt/server/runtime/player/PlayerRegistry.hpp>
 #include <basalt/server/runtime/player/PlayerSounds.hpp>
+#include <basalt/server/runtime/plugins/HookEvents.hpp>
 #include <basalt/server/runtime/registry/VanillaRegistryData.hpp>
 #include <basalt/server/runtime/world/AdvancementTriggers.hpp>
 #include <basalt/server/runtime/world/Cushions.hpp>
@@ -132,9 +133,16 @@ void CombatHandler::trackFall(PlayerSession& session, double y, bool onGround,
         const std::optional<server::registry::BlockState> block = server::registry::blocks::byStateId(*feetState);
         return block.has_value() && climbableBlocks().contains(block->block.path());
     }();
+    world::fallLanding::Passage passed;
+    if (world::LoadedWorld* world = owner_->currentWorld(); world != nullptr) {
+        passed = world::fallLanding::crossed([world](std::int32_t bx, std::int32_t by,
+                                                     std::int32_t bz) { return world->state().blockState(bx, by, bz); },
+                                             session.x, session.z, session.y, y);
+    }
     const bool cancelled =
         session.flying || session.gamemode == Gamemode::Creative || session.gamemode == Gamemode::Spectator ||
-        (feetState.has_value() && (world::fluids::of(*feetState) != world::Submersion::None || climbing));
+        passed.water || passed.resetting ||
+        (feetState.has_value() && (world::fluids::of(*feetState) == world::Submersion::Water || climbing));
     if (cancelled) {
         resetFall(session);
         session.fallDistance = 0.0;
@@ -144,6 +152,11 @@ void CombatHandler::trackFall(PlayerSession& session, double y, bool onGround,
     }
     if (!onGround && y < session.y) {
         fallDistance += session.y - y;
+    }
+    // parity: lava halves a fall at every move, and no longer forgives it whole.
+    if (passed.lava) {
+        fallDistance *= 0.5;
+        player::impulse::tryReset(session);
     }
     // parity: `trackStartFallingPosition`, where the player is once any fall is counted.
     if (fallDistance > 0.0 && !fallStart.has_value()) {
@@ -222,6 +235,15 @@ void CombatHandler::bounceOn(PlayerSession& session, world::LoadedWorld& world, 
 
 void CombatHandler::applyFallDamage(PlayerSession& session, const double landingY) {
     world::LoadedWorld* world = owner_->currentWorld();
+    if (world != nullptr && fallDistance > 0.0 &&
+        !plugins::hookEvents::land(world->events(), world->name(), session.entityId(), "minecraft:player", session.x,
+                                   landingY, session.z,
+                                   {static_cast<std::int32_t>(std::floor(session.x)),
+                                    static_cast<std::int32_t>(std::floor(landingY - world::fallLanding::kProbeDepth)),
+                                    static_cast<std::int32_t>(std::floor(session.z))},
+                                   fallDistance)) {
+        return;
+    }
     if (world != nullptr && fallDistance > 0.0) {
         const wire::protocol::play::BlockPos soil{
             static_cast<std::int32_t>(std::floor(session.x)),

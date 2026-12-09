@@ -60,7 +60,8 @@ TEST_CASE("plugin completions expose a server provider and preserve greedy prefi
     CHECK(nested.length == 8);
     const auto tree = f.dispatcher.treeFor(f.console);
     REQUIRE(tree.nodes.size() == 3);
-    CHECK(tree.nodes[2].suggestionId == "minecraft:ask_server");
+    REQUIRE(tree.nodes[2].suggestion.has_value());
+    CHECK(tree.nodes[2].suggestion->type == basalt::wire::protocol::play::suggestionType::kAskServer);
     handle.remove();
     CHECK(f.dispatcher.suggest(f.console, "probe mo").suggestions.empty());
 }

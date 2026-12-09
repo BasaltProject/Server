@@ -241,9 +241,20 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
             if (gate1) {
                 break;
             }
-            static_cast<void>(spawning_->spawnMob(
-                world, dying->type(), split.x, split.y, split.z, split.yaw, "triggered",
-                [&split](entity::ServerEntity& half) { entity::cubeMobs::applySize(half, split.size); }));
+            static_cast<void>(spawning_->spawnMob(world, dying->type(), split.x, split.y, split.z, split.yaw,
+                                                  "triggered", [&split, dying](entity::ServerEntity& half) {
+                                                      entity::cubeMobs::applySize(half, split.size);
+                                                      // parity: `ConversionType` hands `FromBucket` from one bucketable
+                                                      // to the next.
+                                                      if (dying->sourceNbt.has_value() &&
+                                                          dying->sourceNbt->getBoolean("FromBucket")) {
+                                                          if (!half.sourceNbt.has_value()) {
+                                                              half.sourceNbt = wire::nbt::NbtCompound{};
+                                                          }
+                                                          half.sourceNbt->putBoolean("FromBucket", true);
+                                                          ++half.sourceNbtVersion;
+                                                      }
+                                                  }));
         }
         dying->removed = true;
         dying->removeCause = "death";
@@ -268,11 +279,26 @@ void BasaltServer::tickEntities(world::LoadedWorld& world, const sched::Region& 
 
     // Projectiles are created in many places; the newest ids are the ones nobody has been asked about yet.
     {
-        static constexpr std::array<std::string_view, 19> kProjectiles{
-            "arrow",          "spectral_arrow",    "trident",         "snowball",         "egg",
-            "ender_pearl",    "experience_bottle", "splash_potion",   "lingering_potion", "fireball",
-            "small_fireball", "dragon_fireball",   "wither_skull",    "wind_charge",      "breeze_wind_charge",
-            "llama_spit",     "shulker_bullet",    "firework_rocket", "fishing_bobber"};
+        static constexpr std::array<std::string_view, 20> kProjectiles{"arrow",
+                                                                       "spectral_arrow",
+                                                                       "trident",
+                                                                       "snowball",
+                                                                       "egg",
+                                                                       "ice_ball",
+                                                                       "ender_pearl",
+                                                                       "experience_bottle",
+                                                                       "splash_potion",
+                                                                       "lingering_potion",
+                                                                       "fireball",
+                                                                       "small_fireball",
+                                                                       "dragon_fireball",
+                                                                       "wither_skull",
+                                                                       "wind_charge",
+                                                                       "breeze_wind_charge",
+                                                                       "llama_spit",
+                                                                       "shulker_bullet",
+                                                                       "firework_rocket",
+                                                                       "fishing_bobber"};
         bool known = false;
         std::int32_t newest = 0;
         {

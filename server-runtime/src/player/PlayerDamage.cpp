@@ -187,6 +187,7 @@ struct Blocked {
     bool pushed = false;
     std::optional<std::string> sound;
     std::optional<entity::shieldBlows::Push> thrown;
+    bool present = false;
 };
 
 /// parity: `LivingEntity.blockUsingItem` hands the blow to the attacker's `blockedByItem`.
@@ -220,7 +221,8 @@ struct Blocked {
 /// parity: `LivingEntity.applyItemBlocking`, for whatever stack carries `blocks_attacks`.
 [[nodiscard]] Blocked blockWithShield(PlayerSession& session, float damage, const std::optional<Identifier>& damageType,
                                       const std::optional<entity::DamageSource>& source, const DamageContext& context) {
-    if (damage <= 0.0F || !session.blockingSlot.has_value()) {
+    const bool atZero = damage <= 0.0F && source.has_value() && source->knocksBackAtZero;
+    if ((damage <= 0.0F && !atZero) || !session.blockingSlot.has_value()) {
         return {};
     }
     const std::int32_t slot = *session.blockingSlot;
@@ -242,8 +244,12 @@ struct Blocked {
     if (source.has_value() && source->piercing) {
         return {};
     }
-    const float blocked = blocksAttacks::resolveBlockedDamage(*component, context.damageTypeTags, damageType, damage,
-                                                              angleToSource(session, source));
+    const float blocked = blocksAttacks::resolveBlockedDamage(*component, context.damageTypeTags, damageType,
+                                                              atZero ? 1.0F : damage, angleToSource(session, source));
+    // parity: `applyItemBlocking`, a hit for nothing is stopped whole and wears nothing.
+    if (atZero) {
+        return blocked > 0.0F ? Blocked{.amount = 0.0F, .sound = component->blockSound, .present = true} : Blocked{};
+    }
     // parity: `BlocksAttacks.hurtBlockingItem`, every blocked hit before any wear.
     statAwards::used(session, shield->id);
     const std::int32_t wear = blocksAttacks::itemDamageFor(*component, blocked);
@@ -270,7 +276,7 @@ struct Blocked {
                                    context.registry);
         }
     }
-    Blocked answer{.amount = blocked, .pushed = false, .sound = component->blockSound};
+    Blocked answer{.amount = blocked, .pushed = false, .sound = component->blockSound, .present = blocked > 0.0F};
     if (blocked > 0.0F && source.has_value() && !tagged(context, "is_projectile", damageType)) {
         const entity::shieldBlows::Reply reply = attackerAnswers(session, source->entityId, context);
         answer.pushed = !reply.push.has_value() && !reply.stunned;
@@ -646,10 +652,14 @@ void hurtPlayer(PlayerSession& player, const float amount, const std::string_vie
         const std::optional<float> allowed =
             context.damaged(*session, amount, damageType.has_value() ? damageType->path() : deathMessageId,
                             source.has_value() ? std::optional{source->entityId} : std::nullopt);
-        if (!allowed.has_value() || *allowed <= 0.0F) {
+        if (!allowed.has_value() || *allowed < 0.0F) {
             return;
         }
         incoming = *allowed;
+    }
+    // parity: `Player.hurtServer`, nothing comes of no damage unless the weapon knocks back anyway.
+    if (incoming <= 0.0F && !(source.has_value() && source->knocksBackAtZero)) {
+        return;
     }
     // parity: the shield takes its share before anything else looks at the hit.
     const Blocked blocked = blockWithShield(*session, incoming, damageType, source, context);
@@ -669,7 +679,7 @@ void hurtPlayer(PlayerSession& player, const float amount, const std::string_vie
         session->invulnerableTicks = hurtCooldown;
     }
     // parity: `hurtServer` answers `!blocked || damage > 0`.
-    session->lastHurtLanded = blocked.amount <= 0.0F || incoming > 0.0F;
+    session->lastHurtLanded = !blocked.present || incoming > 0.0F;
     // parity: `AbstractArrow.onHitEntity` leaves a non-piercing arrow in whoever it really hurt.
     if (damageType == world::damageTypes::kArrow && source.has_value() && !source->piercing &&
         (blocked.amount <= 0.0F || incoming > 0.0F)) {
@@ -687,7 +697,7 @@ void hurtPlayer(PlayerSession& player, const float amount, const std::string_vie
     }
     if (!cooling) {
         // parity: `BlocksAttacks.onBlocked` plays the block instead of the damage event.
-        if (blocked.amount > 0.0F) {
+        if (blocked.present) {
             if (blocked.sound.has_value()) {
                 playAround(*session, *blocked.sound, 1.0F, context);
             }
@@ -695,7 +705,7 @@ void hurtPlayer(PlayerSession& player, const float amount, const std::string_vie
             showDamage(*session, damageType, source.has_value() ? source->entityId : -1, context);
         }
         // parity: `hurtServer`.
-        const bool fullyBlocked = blocked.amount > 0.0F && incoming <= 0.0F;
+        const bool fullyBlocked = blocked.present && incoming <= 0.0F;
         if (source.has_value() && !fullyBlocked) {
             if (!tagged(context, "no_knockback", damageType)) {
                 pushAway(*session, *source, blocked.pushed,

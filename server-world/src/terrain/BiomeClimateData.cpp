@@ -63,6 +63,7 @@ const std::map<std::string_view, BiomeClimate>& table() {
         {"lush_caves", BiomeClimate{0.5F, false, true}},
         {"deep_dark", BiomeClimate{0.8F, false, true}},
         {"sulfur_caves", BiomeClimate{0.8F, false, true}},
+        {"ice_caves", BiomeClimate{0.0F, false, true}},
     };
     return entries;
 }

@@ -18,8 +18,8 @@ class ServerEntity;
 namespace bees {
 
 /// parity: `DATA_FLAGS_ID` and `DATA_ANGER_END_TIME`, after `AgeableMob`'s baby flag.
-inline constexpr std::uint8_t kFlagsDataIndex = 17;
-inline constexpr std::uint8_t kAngerEndDataIndex = 18;
+inline constexpr std::uint8_t kFlagsDataIndex = 18;
+inline constexpr std::uint8_t kAngerEndDataIndex = 19;
 inline constexpr std::int8_t kFlagRoll = 2;
 inline constexpr std::int8_t kFlagHasStung = 4;
 inline constexpr std::int8_t kFlagHasNectar = 8;

@@ -19,6 +19,7 @@
 #include <basalt/server/runtime/entity/GeneratedEntityPresentation.hpp>
 #include <basalt/server/runtime/entity/Goats.hpp>
 #include <basalt/server/runtime/entity/Horses.hpp>
+#include <basalt/server/runtime/entity/MobFreezing.hpp>
 #include <basalt/server/runtime/entity/MobMisc.hpp>
 #include <basalt/server/runtime/entity/MobRules.hpp>
 #include <basalt/server/runtime/entity/MobStatusEffects.hpp>
@@ -348,6 +349,14 @@ std::vector<Entry> generatedEntityMetadata(std::string_view type, const NbtCompo
     if (data.getBoolean("NoGravity")) {
         entries.push_back(Entry{.index = 5, .value = SetEntityDataPacket::BoolValue{.value = true}});
     }
+    if (data.getInt("TicksFrozen") > 0) {
+        entries.push_back(Entry{.index = mobFreezing::kTicksFrozenIndex,
+                                .value = SetEntityDataPacket::IntValue{.value = data.getInt("TicksFrozen")}});
+    }
+    if ((type == "zombie" || type == "husk" || type == "drowned") && data.contains("FrostbiteConversionTime") &&
+        data.getInt("FrostbiteConversionTime") >= 0) {
+        entries.push_back(Entry{.index = 19, .value = SetEntityDataPacket::BoolValue{.value = true}});
+    }
     if (data.contains("Air") && data.getShort("Air") != kDefaultAirSupply) {
         entries.push_back(
             Entry{.index = kAirSupplyDataIndex, .value = SetEntityDataPacket::IntValue{.value = data.getShort("Air")}});
@@ -418,7 +427,7 @@ std::vector<Entry> generatedEntityMetadata(std::string_view type, const NbtCompo
     }
     if (type == "armor_stand") {
         addArmorStandMetadata(entries, data);
-    } else if ((type == "zombie" || type == "husk") && data.contains("DrownedConversionTime") &&
+    } else if ((type == "zombie" || type == "husk" || type == "frostbite") && data.contains("DrownedConversionTime") &&
                data.getInt("DrownedConversionTime") >= 0) {
         entries.push_back(Entry{.index = 18, .value = SetEntityDataPacket::BoolValue{.value = true}});
     } else if (type == "skeleton" && data.contains("StrayConversionTime") && data.getInt("StrayConversionTime") >= 0) {
@@ -540,7 +549,7 @@ std::vector<Entry> generatedEntityMetadata(std::string_view type, const NbtCompo
         if (data.getBoolean("IsBaby")) {
             entries.push_back(Entry{.index = 16, .value = SetEntityDataPacket::BoolValue{.value = true}});
         }
-        addVillagerMetadata(entries, data, 20, 21);
+        addVillagerMetadata(entries, data, 21, 22);
     } else if (type == "wolf") {
         if (data.contains("CollarColor")) {
             entries.push_back(Entry{

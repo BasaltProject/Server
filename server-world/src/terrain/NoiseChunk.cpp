@@ -439,31 +439,4 @@ std::vector<float> NoiseChunk::finalDensity() {
     return values;
 }
 
-void fillNoise(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& router) {
-    const DensityVolume& volume = noiseChunk.volume();
-    const std::vector<float> density = noiseChunk.finalDensity();
-    Aquifer& aquifer = noiseChunk.aquifer();
-    const std::int32_t air = registry::blocks::air().stateId;
-    for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
-        const std::int32_t blockZ = volume.blockZ(z);
-        for (std::int32_t x = 0; x < volume.sizeX; ++x) {
-            const std::int32_t blockX = volume.blockX(x);
-            for (std::int32_t y = volume.sizeY - 1; y >= 0; --y) {
-                const std::int32_t blockY = volume.blockY(y);
-                const auto value =
-                    static_cast<double>(density[static_cast<std::size_t>(volume.indexUnchecked(x, y, z))]);
-                const std::int32_t state =
-                    aquifer.computeSubstance(blockX, blockY, blockZ, value).value_or(router.defaultBlock);
-                if (state == air) {
-                    continue;
-                }
-                chunk.setBlockStateId(x, blockY, z, state);
-                if (aquifer.shouldScheduleFluidUpdate() && registry::blockFluids::hasFluid(state)) {
-                    chunk.markFluidUpdate(blockX, blockY, blockZ);
-                }
-            }
-        }
-    }
-}
-
 } // namespace basalt::server::world::terrain

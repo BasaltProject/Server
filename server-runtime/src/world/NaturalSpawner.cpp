@@ -264,8 +264,9 @@ constexpr std::int64_t kSlimeChunkSalt = 987234911;
     if (type == "hoglin" || type == "piglin" || type == "zombified_piglin") {
         return groundPath != "nether_wart_block";
     }
-    if (type == "stray") {
-        return canSeeSkyAbovePowderSnow(world, x, y, z);
+    if (type == "stray" || type == "frostbite") {
+        const std::optional<Identifier> biome = biomeAt(world, x, y, z);
+        return (biome.has_value() && biome->path() == "ice_caves") || canSeeSkyAbovePowderSnow(world, x, y, z);
     }
     return !naturalSpawnPredicates::isSurfaceMonster(type) || canSeeSky(world, x, y, z);
 }
@@ -411,36 +412,10 @@ std::int32_t packSize(const SpawnerEntry& entry, random::RandomSource& random) {
 }
 
 std::optional<Identifier> biomeAt(LoadedWorld& world, std::int32_t x, std::int32_t y, std::int32_t z) {
-    const auto noiseBiomeAt = [&world](std::int32_t quartX, std::int32_t quartY,
-                                       std::int32_t quartZ) -> std::optional<Identifier> {
-        const server::world::Chunk* chunk = world.state().chunkIfLoaded(quartX >> 2, quartZ >> 2);
-        if (chunk != nullptr) {
-            const server::world::ChunkHeight bounds = chunk->verticalBounds();
-            const std::int32_t localQuartY = std::clamp(quartY - (bounds.minY() >> 2), 0, bounds.height() / 4 - 1);
-            const std::int32_t biomeId = chunk->biomeId(quartX & 3, localQuartY, quartZ & 3);
-            if (const reg::Biome* biome = reg::biomes::registry().byId(biomeId); biome != nullptr) {
-                return biome->id;
-            }
-        }
-        if (world.biomeSource() != nullptr) {
-            const std::expected<Identifier, wire::common::IdentifierError> parsed =
-                Identifier::parse(world.biomeSource()->biomeAtQuart(quartX, quartY, quartZ));
-            return parsed.has_value() ? std::optional{*parsed} : std::nullopt;
-        }
-        return std::nullopt;
-    };
-
-    if (const std::optional<Identifier> zoomed = world.biomeZoomer().biomeAt(x, y, z, noiseBiomeAt);
-        zoomed.has_value()) {
-        return zoomed;
-    }
-    const server::world::Chunk* chunk = world.state().chunkIfLoaded(x >> 4, z >> 4);
-    if (chunk != nullptr) {
-        const server::world::ChunkHeight bounds = chunk->verticalBounds();
-        const std::int32_t clampedY = std::clamp(y, bounds.minY(), bounds.maxY());
-        const std::int32_t quartY = (clampedY - bounds.minY()) >> 2;
-        const std::int32_t biomeId = chunk->biomeId((x & 15) >> 2, quartY, (z & 15) >> 2);
-        if (const reg::Biome* biome = reg::biomes::registry().byId(biomeId); biome != nullptr) {
+    // parity: `LevelReader.getBiome`, the chunk's own block biome, and the zoomed noise only without a chunk.
+    if (const server::world::Chunk* chunk = world.state().chunkIfLoaded(x >> 4, z >> 4); chunk != nullptr) {
+        if (const reg::Biome* biome = reg::biomes::registry().byId(chunk->biomeAt(x & 15, y, z & 15));
+            biome != nullptr) {
             return biome->id;
         }
     }
@@ -466,8 +441,10 @@ bool canSpawnAt(LoadedWorld& world, const Identifier* type, MobCategory category
     if (!ground.has_value()) {
         return false;
     }
+    // parity: `Blocks.BRITTLE_ICE.isValidSpawn` lets only polar bears stand on it.
     if (naturalSpawnPredicates::usesGroundPlacement(typePath) &&
-        !reg::blockShapes::isFaceSturdy(*ground, reg::BlockFace::Up)) {
+        (!reg::blockShapes::isFaceSturdy(*ground, reg::BlockFace::Up) ||
+         (blockPathOf(*ground) == "brittle_ice" && typePath != "polar_bear"))) {
         return false;
     }
     const std::optional<std::int32_t> feet = world.state().blockState(x, y, z);

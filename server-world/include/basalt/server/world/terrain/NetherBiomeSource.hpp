@@ -13,6 +13,10 @@
 #include <string>
 #include <string_view>
 
+namespace basalt::server::world::climate {
+struct QuartBox;
+}
+
 namespace basalt::server::world::terrain {
 
 using NetherBiomeLookup =
@@ -29,6 +33,10 @@ public:
     [[nodiscard]] std::string_view biomeAtQuart(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ,
                                                 densityfunction::SamplerContext* cache = nullptr) const;
 
+    /// The noise biomes of a box, its climate sampled as one volume.
+    [[nodiscard]] std::function<std::string_view(std::int32_t, std::int32_t, std::int32_t)>
+    noiseBiomesIn(const climate::QuartBox& box, densityfunction::SamplerContext* cache) const;
+
     /// parity: `BiomeManager.getBiome`, which the placed-feature biome filters go through.
     [[nodiscard]] std::string_view blockBiomeAt(std::int32_t x, std::int32_t y, std::int32_t z,
                                                 densityfunction::SamplerContext* cache = nullptr) const;
@@ -36,6 +44,8 @@ public:
     [[nodiscard]] NetherBiomeLookup cached(densityfunction::SamplerContext& context) const;
 
     [[nodiscard]] NetherBiomeLookup lookup() const;
+
+    [[nodiscard]] std::optional<std::int64_t> zoomSeed() const;
 
 private:
     struct State;

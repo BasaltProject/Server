@@ -184,7 +184,7 @@ void ContainerMenuController::openChest(PlayerSession& session, const BlockPos& 
         }
     }
     constexpr std::int32_t kGeneric3x3 = 6;
-    constexpr std::int32_t kHopper = 16;
+    constexpr std::int32_t kHopper = 17;
     const bool isHopper = block == "hopper";
     const bool is3x3 = block == "dispenser" || block == "dropper";
     openBlockSize = isHopper ? 5 : is3x3 ? 9 : paired ? Menu::kDoubleChestSize : Menu::kChestSize;
@@ -192,10 +192,22 @@ void ContainerMenuController::openChest(PlayerSession& session, const BlockPos& 
                : paired          ? Menu::doubleChest(containerId)
                                  : Menu::chest(containerId);
     openBlockData_ = {-1, -1, -1, -1};
-    const std::int32_t menuType = isHopper ? kHopper
-                                  : is3x3  ? kGeneric3x3
-                                  : paired ? wire::protocol::play::menuType::kGeneric9x6
-                                           : wire::protocol::play::menuType::kGeneric9x3;
+    // parity: `ChestBlockEntity.createMenu`, a single chest over a jukebox opens its playlist.
+    constexpr std::int32_t kJukebox = 8;
+    const std::optional<std::int32_t> under =
+        world == nullptr ? std::nullopt : world->state().blockState(pos.x, pos.y - 1, pos.z);
+    const wire::common::Identifier* beneath =
+        under.has_value() ? server::registry::blockStateDefinitions::blockOf(*under) : nullptr;
+    const bool playlist = !paired && block.ends_with("chest") && beneath != nullptr && beneath->path() == "jukebox";
+    jukeboxMenuId_ = playlist ? containerId : 0;
+    openBlockData_[0] = playlist ? -2 : -1;
+    // Clients below this protocol have no jukebox screen, so they keep the plain chest.
+    const bool screen = playlist && session.protocolVersion() >= wire::multiversion::protocolVersions::kNative;
+    const std::int32_t menuType = screen     ? kJukebox
+                                  : isHopper ? kHopper
+                                  : is3x3    ? kGeneric3x3
+                                  : paired   ? wire::protocol::play::menuType::kGeneric9x6
+                                             : wire::protocol::play::menuType::kGeneric9x3;
     owner_->sendCompressed(OpenScreenPacket::kId, [&](wire::io::ByteBuffer& buffer) {
         OpenScreenPacket{.containerId = openMenu.containerId(),
                          .menuType = menuType,

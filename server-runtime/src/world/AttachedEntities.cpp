@@ -149,6 +149,11 @@ void comeOff(LoadedWorld& world, entity::ServerEntity& attached, const std::vect
     if (!dropping || !allocateEntityId) {
         return;
     }
+    // parity: `ItemFrame.dropItem` hands its stacks out a quarter lower under a ceiling.
+    const bool hangsDown =
+        itemFrames::isFrame(attached.type()) && attached.sourceNbt.has_value() &&
+        attached.sourceNbt->getByte("Facing", 0) == static_cast<std::int8_t>(server::registry::BlockFace::Down);
+    const double dropY = attached.y - (hangsDown ? 0.25 : 0.0);
     // parity: `Entity.spawnAtLocation`, an `ItemEntity`'s own scatter from where it hung.
     for (const server::world::loot::ItemStack& stack : drops(attached, random)) {
         static_cast<void>(world.state().spawnItem(DroppedItem{.entityId = allocateEntityId(),
@@ -156,7 +161,7 @@ void comeOff(LoadedWorld& world, entity::ServerEntity& attached, const std::vect
                                                               .item = stack.item,
                                                               .count = stack.count,
                                                               .x = attached.x,
-                                                              .y = attached.y,
+                                                              .y = dropY,
                                                               .z = attached.z,
                                                               .velocityX = (random.nextDouble() * 0.2) - 0.1,
                                                               .velocityY = 0.2,

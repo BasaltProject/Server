@@ -1,6 +1,7 @@
 #include <basalt/server/world/GenerationMetrics.hpp>
 #include <basalt/server/world/climate/Climate.hpp>
 #include <basalt/server/world/climate/Sampler.hpp>
+#include <basalt/server/world/densityfunction/DensityVolume.hpp>
 #include <basalt/server/world/densityfunction/RandomState.hpp>
 #include <basalt/server/world/densityfunction/SamplerContext.hpp>
 
@@ -71,6 +72,28 @@ Sampler::Sampler(densityfunction::RandomState& state, const densityfunction::Fun
     : temperature_(state.sampler(temperature)), humidity_(state.sampler(humidity)),
       continentalness_(state.sampler(continentalness)), erosion_(state.sampler(erosion)), depth_(state.sampler(depth)),
       weirdness_(state.sampler(weirdness)) {}
+
+std::vector<TargetPoint> Sampler::sampleIn(const QuartBox& box, densityfunction::SamplerContext* context) const {
+    densityfunction::SamplerContext own{densityfunction::SamplerContext::Options{.enableCaches = true}};
+    densityfunction::SamplerContext& active = context == nullptr ? own : *context;
+    const densityfunction::DensityVolume volume{box.sizeX, box.sizeY, box.sizeZ, box.x * 4, box.y * 4,
+                                                box.z * 4, 4,         4,         4};
+    const auto size = static_cast<std::size_t>(volume.size());
+    std::vector<float> values(size * 6);
+    const std::array<const densityfunction::Sampler*, 6> samplers = {&temperature_, &humidity_, &continentalness_,
+                                                                     &erosion_,     &depth_,    &weirdness_};
+    for (std::size_t at = 0; at < samplers.size(); ++at) {
+        densityfunction::DensityBuffer buffer{std::span<float>{values}.subspan(at * size, size)};
+        (*samplers[at])->sampleVolume(active, buffer, volume);
+    }
+    std::vector<TargetPoint> targets;
+    targets.reserve(size);
+    for (std::size_t i = 0; i < size; ++i) {
+        targets.push_back(target(values[i], values[size + i], values[(size * 2) + i], values[(size * 3) + i],
+                                 values[(size * 4) + i], values[(size * 5) + i]));
+    }
+    return targets;
+}
 
 TargetPoint Sampler::sample(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ,
                             densityfunction::SamplerContext* context) const {

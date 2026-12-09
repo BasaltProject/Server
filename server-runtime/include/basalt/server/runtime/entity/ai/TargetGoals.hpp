@@ -193,9 +193,9 @@ public:
 
     void tick(MobContext& mob) override;
 
-private:
     [[nodiscard]] static bool withinReach(const MobContext& mob, const TargetView& target);
 
+private:
     double speedModifier_;
     bool followUnseen_;
     std::string unlessHolding_;

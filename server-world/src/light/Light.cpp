@@ -137,7 +137,7 @@ namespace {
             {7, {"enchanting_table", "ender_chest"}},
             {6, {"sculk_catalyst"}},
             {5, {"amethyst_cluster"}},
-            {4, {"large_amethyst_bud"}},
+            {4, {"ice_crystal", "large_amethyst_bud"}},
             {3, {"magma_block"}},
             {2, {"firefly_bush", "medium_amethyst_bud"}},
         }};

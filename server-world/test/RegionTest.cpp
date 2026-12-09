@@ -24,7 +24,7 @@ TEST_CASE("a chunk survives a round trip through its own NBT") {
         registry::blocks::stateIdOf(Identifier::vanilla("stone_slab"), {{"type", "top"}, {"waterlogged", "true"}});
     REQUIRE(slab.has_value());
     chunk.setBlockStateId(3, 70, 4, *slab);
-    chunk.setBiomeId(1, 5, 2, 7);
+    chunk.setBiomeAt(1, 5, 2, 7);
     chunk.restoreInhabitedTime(1234);
 
     const NbtCompound tag = chunkNbt::write(chunk);
@@ -41,7 +41,7 @@ TEST_CASE("a chunk survives a round trip through its own NBT") {
     CHECK(back->blockStateId(1, 65, 2) == registry::blocks::water().stateId);
     CHECK(back->blockStateId(3, 70, 4) == *slab);
     CHECK(back->blockStateId(0, 0, 0) == registry::blocks::air().stateId);
-    CHECK(back->biomeId(1, 5, 2) == 7);
+    CHECK(back->biomeAt(1, 5, 2) == 7);
     CHECK_FALSE(back->isDirty());
     CHECK(back->heightAt(1, 2) == 66);
 }
@@ -219,7 +219,7 @@ TEST_CASE("the binary blob keeps everything the NBT form keeps and refuses wide 
     chunk.setStage(ChunkStage::Decorated);
     chunk.setBlockStateId(1, 64, 2, registry::blocks::stone().stateId);
     chunk.setBlockStateId(1, 65, 2, registry::blocks::water().stateId);
-    chunk.setBiomeId(1, 5, 2, 7);
+    chunk.setBiomeAt(1, 5, 2, 7);
     chunk.restoreInhabitedTime(99);
     NbtCompound data;
     data.putString("CustomName", "a chest");

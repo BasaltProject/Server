@@ -95,8 +95,8 @@ world::realFluidTags::TagMembers gameEventTagsOf(const VanillaGameData::Jar& jar
 
 VanillaGameData::VanillaGameData(const Jar& jar, wire::common::Logger logger)
     : lootTables({.readText = jar.readText, .entriesUnder = jar.entriesUnder}), biomeSpawns({.readText = jar.readText}),
-      villagerTrades({.readText = jar.readText}), blockTransformers(jar.readText), jukeboxSongs(jar.readText),
-      recipes({.readText = jar.readText, .entriesUnder = jar.entriesUnder}),
+      villagerTrades({.readText = jar.readText}), blockTransformers(jar.readText), dispenseBehaviors(jar.readText),
+      jukeboxSongs(jar.readText), recipes({.readText = jar.readText, .entriesUnder = jar.entriesUnder}),
       potionTags(world::realPotionTags::load(readerOf<world::realPotionTags::JarReader>(jar), logger)),
       blockTags(world::realBlockTags::load(readerOf<world::realBlockTags::JarReader>(jar), logger)),
       itemTags(world::realItemTags::load(readerOf<world::realItemTags::JarReader>(jar), logger)),

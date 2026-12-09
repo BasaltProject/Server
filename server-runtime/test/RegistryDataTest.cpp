@@ -36,11 +36,12 @@ TEST_CASE("the tag table goes out in a fixed order, each registry's names sorted
         CHECK(std::ranges::is_sorted(tags));
         CHECK(std::ranges::adjacent_find(tags) == tags.end());
     }
-    CHECK(order == "minecraft:banner_pattern,minecraft:block,minecraft:damage_type,minecraft:dialog,"
-                   "minecraft:enchantment,minecraft:entity_type,minecraft:fluid,minecraft:game_event,"
-                   "minecraft:instrument,minecraft:item,minecraft:painting_variant,"
-                   "minecraft:point_of_interest_type,minecraft:potion,minecraft:timeline,"
-                   "minecraft:worldgen/biome");
+    CHECK(order ==
+          "minecraft:banner_pattern,minecraft:block,minecraft:block_sound_set,minecraft:damage_type,minecraft:dialog,"
+          "minecraft:enchantment,minecraft:entity_type,minecraft:fluid,minecraft:game_event,"
+          "minecraft:instrument,minecraft:item,minecraft:painting_variant,"
+          "minecraft:point_of_interest_type,minecraft:potion,minecraft:timeline,"
+          "minecraft:worldgen/biome");
 
     CHECK(vanillaTagData::tagsOf("minecraft:worldgen/world_preset").empty());
     CHECK(vanillaTagData::tagsOf("").empty());
@@ -88,9 +89,9 @@ TEST_CASE("the variant registries are the lists the frozen kotlin source spells 
     CHECK(vanillaRegistryData::damageTypes().size() == 51);
     CHECK(vanillaRegistryData::damageTypes().front().first == "in_fire");
     CHECK(vanillaRegistryData::damageTypes().back().first == "mace_smash");
-    CHECK(vanillaRegistryData::jukeboxSongs().size() == 22);
+    CHECK(vanillaRegistryData::jukeboxSongs().size() == 23);
     CHECK(vanillaRegistryData::jukeboxSongs().front().first == "13");
-    CHECK(vanillaRegistryData::jukeboxSongs().back().first == "tears");
+    CHECK(vanillaRegistryData::jukeboxSongs().back().first == "flurry");
     CHECK(vanillaRegistryData::instruments().size() == 8);
     CHECK(vanillaRegistryData::instruments().front().first == "ponder_goat_horn");
     CHECK(vanillaRegistryData::instruments().back().first == "dream_goat_horn");
@@ -124,8 +125,8 @@ TEST_CASE("the variant registries are the lists the frozen kotlin source spells 
     appendKeys("damageTypes", vanillaRegistryData::damageTypes());
     appendKeys("jukeboxSongs", vanillaRegistryData::jukeboxSongs());
     appendKeys("instruments", vanillaRegistryData::instruments());
-    CHECK(joined.size() == 2048);
-    CHECK(checksumOf(joined) == 7056471522420214086LL);
+    CHECK(joined.size() == 2055);
+    CHECK(checksumOf(joined) == -2052414628768063612LL);
 }
 
 TEST_CASE("a variant's own entry is built the way the codec reads it") {

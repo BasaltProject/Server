@@ -1,4 +1,5 @@
 #include <basalt/server/runtime/world/RealSurfaceEnvironment.hpp>
+#include <basalt/server/world/climate/Sampler.hpp>
 
 namespace basalt::server::runtime::world {
 
@@ -31,6 +32,20 @@ const std::string& RealSurfaceEnvironment::biomeAt(std::int32_t x, std::int32_t 
 const std::string& RealSurfaceEnvironment::noiseBiomeAt(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ,
                                                         server::world::densityfunction::SamplerContext* context) const {
     return nameOf(biomeSource_.biomeAtQuart(quartX, quartY, quartZ, context));
+}
+
+RealSurfaceEnvironment::NoiseLookup
+RealSurfaceEnvironment::noiseBiomesIn(const server::world::climate::QuartBox& box,
+                                      server::world::densityfunction::SamplerContext* context) const {
+    const std::vector<server::world::climate::TargetPoint> targets = biomeSource_.climateIn(box, context);
+    std::vector<const std::string*> names(targets.size());
+    server::world::climate::forEachQuartInVanillaOrder(box, [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+        const std::size_t index = box.indexOf(x, y, z);
+        names[index] = &nameOf(biomeSource_.biomeFor(targets[index]));
+    });
+    return [box, names = std::move(names)](std::int32_t x, std::int32_t y, std::int32_t z) -> const std::string& {
+        return *names[box.indexOf(x, y, z)];
+    };
 }
 
 } // namespace basalt::server::runtime::world

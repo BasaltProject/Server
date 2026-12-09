@@ -2,6 +2,7 @@
 #include <basalt/server/random/RandomSource.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
 #include <basalt/server/registry/Blocks.hpp>
+#include <basalt/server/registry/Items.hpp>
 #include <basalt/server/registry/Registries.hpp>
 #include <basalt/server/runtime/BlockChangeBroadcaster.hpp>
 #include <basalt/server/runtime/item/ItemDamageEffects.hpp>
@@ -203,17 +204,11 @@ bool useBoneMealFor(const BreakContext& context, PlayerSession& player, world::L
 }
 
 bool useHoneycombFor(const BreakContext& context, PlayerSession& player, world::LoadedWorld& world,
-                     const std::int32_t x, const std::int32_t y, const std::int32_t z, const std::int32_t heldSlot,
-                     const storage::StoredItemStack& held) {
-    const std::optional<std::int32_t> existing = world.state().blockState(x, y, z);
-    const std::optional<std::int32_t> waxed =
-        existing.has_value() ? world::waxing::waxed(*existing) : std::optional<std::int32_t>{};
-    if (!waxed.has_value()) {
-        return false;
-    }
-    reshapeBlock(context, world, x, y, z, *waxed, world::blockEffect::Effect::kWaxOn);
-    spendOne(context, player, heldSlot, held);
-    return true;
+                     world::RealBlockTransformers* transformers, const std::int32_t x, const std::int32_t y,
+                     const std::int32_t z, const std::int32_t heldSlot, const storage::StoredItemStack& held) {
+    return transformers != nullptr &&
+           transformBlockFor(context, player, world, *transformers, wire::common::Identifier::vanilla("honeycomb"), x,
+                             y, z, wire::protocol::play::Direction::Up, heldSlot, held);
 }
 
 std::optional<std::string_view> useSignItemFor(const BreakContext& context, PlayerSession& player,
@@ -267,6 +262,25 @@ std::optional<std::string_view> useSignItemFor(const BreakContext& context, Play
     return sound;
 }
 
+namespace {
+
+/// parity: `FlintAndSteelItem.playSound` and `FireChargeItem.playSound`, heard by the one lighting too.
+void heardIgnition(const BreakContext& context, world::LoadedWorld& world, const std::int32_t x, const std::int32_t y,
+                   const std::int32_t z, const storage::StoredItemStack& held) {
+    if (context.blocks == nullptr) {
+        return;
+    }
+    random::RandomSource random = random::RandomSource::legacy(seedOf(context));
+    const bool charge = held.id == "minecraft:fire_charge";
+    const float pitch =
+        charge ? ((random.nextFloat() - random.nextFloat()) * 0.2F) + 1.0F : (random.nextFloat() * 0.4F) + 0.8F;
+    context.blocks->sendEffects(
+        playersIn(context, world.name()), x, y, z, world.state().blockState(x, y, z).value_or(0),
+        {world::blockEffect::Sound{.name = charge ? "item.firecharge.use" : "item.flintandsteel.use", .pitch = pitch}});
+}
+
+} // namespace
+
 void primeTntFor(const BreakContext& context, PlayerSession& player, world::LoadedWorld& world, const std::int32_t x,
                  const std::int32_t y, const std::int32_t z, const std::int32_t heldSlot,
                  const storage::StoredItemStack& held, const bool wears) {
@@ -279,6 +293,7 @@ void primeTntFor(const BreakContext& context, PlayerSession& player, world::Load
         return;
     }
     announceBlock(context, world.name(), x, y, z, reg::blocks::air().stateId);
+    heardIgnition(context, world, x, y, z, held);
     // parity: `TntBlock.prime` raises `PRIME_FUSE`, which is what a sculk sensor hears.
     world.state().primeTnt(x, y, z, "prime_fuse", player.entityId());
     notifyAround(context, world, x, y, z, std::nullopt);
@@ -317,6 +332,7 @@ void igniteFor(const BreakContext& context, PlayerSession& player, world::Loaded
         random::RandomSource random = random::RandomSource::legacy(seedOf(context));
         world::fires::schedule(world.state(), x, y, z, random);
     }
+    heardIgnition(context, world, x, y, z, held);
     if (player.gamemode == Gamemode::Creative) {
         return;
     }
@@ -348,7 +364,7 @@ bool useAxeFor(const BreakContext& context, PlayerSession& player, world::Loaded
 bool transformBlockFor(const BreakContext& context, PlayerSession& player, world::LoadedWorld& world,
                        world::RealBlockTransformers& transformers, const wire::common::Identifier& transformer,
                        const std::int32_t x, const std::int32_t y, const std::int32_t z,
-                       const wire::protocol::play::Direction face, const std::int32_t /*heldSlot*/,
+                       const wire::protocol::play::Direction face, const std::int32_t heldSlot,
                        const storage::StoredItemStack& held) {
     // parity: `playerHasBlockingItemUseIntent`.
     const std::optional<storage::StoredItemStack>& offhand = player.inventory.at(PlayerInventory::kOffhandSlot);
@@ -376,8 +392,15 @@ bool transformBlockFor(const BreakContext& context, PlayerSession& player, world
             dropTransformLoot(context, world, *transform.loot, *was, x, y, z, face,
                               transform.drop == world::RealBlockTransformers::Drop::ClickedFace, held);
         }
-        if (player.gamemode != Gamemode::Creative && transform.itemDamagePerUse > 0) {
-            wearHeldItem(context, player, transform.itemDamagePerUse);
+        // parity: `BlockTransformer.useOn` spends a stackable item and wears any other.
+        if (player.gamemode != Gamemode::Creative) {
+            if (server::registry::itemStacking::maxStackSize(held.id, held.components) > 1) {
+                if (transform.consumeOnUse) {
+                    spendOne(context, player, heldSlot, held);
+                }
+            } else if (transform.itemDamagePerUse > 0) {
+                wearHeldItem(context, player, transform.itemDamagePerUse);
+            }
         }
         const std::int32_t effect =
             transform.particle == world::RealBlockTransformers::Particle::Scrape

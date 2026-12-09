@@ -202,6 +202,7 @@ private:
     void wireWorld(const std::string& name, world::LoadedWorld& world);
 
     void startPluginWatchdog();
+    void closeLingeringConnections();
 
     void kickUnlistedPlayers();
 
@@ -409,9 +410,11 @@ private:
     std::atomic<bool> shuttingDown_{false};
     std::atomic<bool> shutdownComplete_{false};
     std::atomic<bool> restarting_{false};
+    std::atomic<bool> stopRequested_{false};
 
     struct ConnectionThread {
         std::shared_ptr<std::atomic<bool>> finished;
+        std::int64_t socket = -1;
         std::jthread thread;
     };
 

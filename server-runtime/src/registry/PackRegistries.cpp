@@ -55,7 +55,7 @@ void applyPackRegistries(std::vector<wire::protocol::configuration::RegistryData
 
 namespace {
 
-constexpr std::array<std::string_view, 19> kSorted{"minecraft:banner_pattern",
+constexpr std::array<std::string_view, 26> kSorted{"minecraft:banner_pattern",
                                                    "minecraft:wolf_variant",
                                                    "minecraft:wolf_sound_variant",
                                                    "minecraft:pig_variant",
@@ -73,7 +73,14 @@ constexpr std::array<std::string_view, 19> kSorted{"minecraft:banner_pattern",
                                                    "minecraft:damage_type",
                                                    "minecraft:jukebox_song",
                                                    "minecraft:instrument",
-                                                   "minecraft:decorated_pot_pattern"};
+                                                   "minecraft:decorated_pot_pattern",
+                                                   "minecraft:trim_pattern",
+                                                   "minecraft:sulfur_cube_archetype",
+                                                   "minecraft:test_environment",
+                                                   "minecraft:test_instance",
+                                                   "minecraft:block_transformer",
+                                                   "minecraft:block_sound_set",
+                                                   "minecraft:dispense_behavior"};
 
 [[nodiscard]] std::optional<std::vector<wire::protocol::configuration::RegistryDataPacket>>& installedState() {
     static std::optional<std::vector<wire::protocol::configuration::RegistryDataPacket>> state;
