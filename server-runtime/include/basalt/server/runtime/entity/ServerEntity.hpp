@@ -601,6 +601,7 @@ public:
         std::uint64_t shapeChanges = 0;
         std::optional<std::uint64_t> blockVersion;
         bool avoidsSun = false;
+        std::optional<std::array<std::int32_t, 3>> wallClimbTarget;
     };
 
     NavigationWatch navigationWatch;

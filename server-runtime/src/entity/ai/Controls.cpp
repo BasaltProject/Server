@@ -179,6 +179,37 @@ namespace {
     return width > 0.75 ? width / 2.0 : 0.75 - width / 2.0;
 }
 
+[[nodiscard]] bool climbsWalls(const ServerEntity& mob) {
+    const std::string_view path = mob.type().path();
+    return path == "spider" || path == "cave_spider";
+}
+
+void rememberWallClimbTarget(ServerEntity& mob, const std::array<double, 3>& target) {
+    if (climbsWalls(mob)) {
+        mob.navigationWatch.wallClimbTarget = {blockOf(target[0]), blockOf(target[1]), blockOf(target[2])};
+    }
+}
+
+/// parity: `WallClimberNavigation.tick` without a path, straight at the target until it is reached.
+void tickWallClimb(ServerEntity& mob) {
+    std::optional<std::array<std::int32_t, 3>>& target = mob.navigationWatch.wallClimbTarget;
+    if (!target.has_value()) {
+        return;
+    }
+    const auto within = [&mob, at = *target](double blockY) {
+        const double dx = at[0] + 0.5 - mob.x;
+        const double dy = blockY + 0.5 - mob.y;
+        const double dz = at[2] + 0.5 - mob.z;
+        return (dx * dx) + (dy * dy) + (dz * dz) < mob.width() * mob.width();
+    };
+    const std::array<std::int32_t, 3> at = *target;
+    if (within(at[1]) || (mob.y > at[1] && within(std::floor(mob.y)))) {
+        target.reset();
+        return;
+    }
+    moveControl::setWanted(mob, at[0], at[1], at[2], mob.moveSpeed);
+}
+
 /// parity: `moveTo(Path, speed)`.
 bool start(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, const std::array<double, 3>& target,
            double speedModifier, std::int32_t reachRange) {
@@ -194,6 +225,7 @@ bool start(ServerEntity& mob, std::vector<std::array<std::int32_t, 3>> nodes, co
         mob.navigationWatch.lastStuckCheck = mob.navigationWatch.tick;
         mob.navigationWatch.lastStuckCheckPos = {mob.x, mob.y, mob.z};
     }
+    rememberWallClimbTarget(mob, target);
     mob.walkTarget = target;
     mob.navigationWatch.goal = target;
     mob.navigationWatch.reachRange = reachRange;
@@ -219,7 +251,11 @@ bool moveTo(world::WorldState& world, ServerEntity& mob, double x, double y, dou
     }
     std::optional<std::vector<std::array<std::int32_t, 3>>> path = pathFor(world, mob, x, y, z, reachRange);
     if (!path.has_value() || path->empty()) {
-        return false;
+        rememberWallClimbTarget(mob, {x, y, z});
+        if (climbsWalls(mob)) {
+            mob.moveSpeed = speedModifier;
+        }
+        return climbsWalls(mob);
     }
     return start(mob, std::move(*path), {x, y, z}, speedModifier, reachRange);
 }
@@ -359,11 +395,11 @@ void tick(world::WorldState& world, ServerEntity& mob) {
     }
     mob.navigationWatch.tick++;
     followBlockChanges(world, mob);
-    if (!mob.path.has_value()) {
-        return;
-    }
     if (isDone(mob)) {
-        stop(mob);
+        if (mob.path.has_value()) {
+            stop(mob);
+        }
+        tickWallClimb(mob);
         return;
     }
     // parity: `followThePath`: one node a tick at most, then the stuck check.
