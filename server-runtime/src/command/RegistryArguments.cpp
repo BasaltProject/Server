@@ -250,6 +250,11 @@ std::shared_ptr<const ArgumentType> resourceOrTagKeyArgument(std::string registr
     return std::make_shared<const RegistryArgument>(parserId::kResourceOrTag, std::move(registry));
 }
 
+std::shared_ptr<const ArgumentType> featureArgument() {
+    static const auto type = std::make_shared<const RegistryArgument>(parserId::kFeature, std::string{});
+    return type;
+}
+
 std::shared_ptr<const ArgumentType> resourceSelectorArgument(std::string registry) {
     return std::make_shared<const RegistryArgument>(parserId::kResourceSelector, std::move(registry));
 }

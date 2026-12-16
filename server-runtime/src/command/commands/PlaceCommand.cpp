@@ -335,17 +335,15 @@ void PlaceCommand::build(const CommandNodeBuilder& root) const {
     };
 
     root.literal("feature", [placeFeature](const CommandNodeBuilder& form) {
-        form.argument(
-            "feature", resourceKeyArgument("minecraft:worldgen/placed_feature"),
-            [placeFeature](const CommandNodeBuilder& named) {
-                named.suggestsFromServer([](const SuggestionContext& context) {
-                    return context.matchingIds(std::vector<Identifier>{features::ids().begin(), features::ids().end()});
-                });
-                named.executes([placeFeature](const CommandContext& context) { return placeFeature(context, false); });
-                named.argument("pos", blockPosArgument(), [placeFeature](const CommandNodeBuilder& pos) {
-                    pos.executes([placeFeature](const CommandContext& context) { return placeFeature(context, true); });
-                });
+        form.argument("feature", featureArgument(), [placeFeature](const CommandNodeBuilder& named) {
+            named.suggestsFromServer([](const SuggestionContext& context) {
+                return context.matchingIds(std::vector<Identifier>{features::ids().begin(), features::ids().end()});
             });
+            named.executes([placeFeature](const CommandContext& context) { return placeFeature(context, false); });
+            named.argument("pos", blockPosArgument(), [placeFeature](const CommandNodeBuilder& pos) {
+                pos.executes([placeFeature](const CommandContext& context) { return placeFeature(context, true); });
+            });
+        });
     });
 
     root.literal("structure", [placeStructure](const CommandNodeBuilder& form) {

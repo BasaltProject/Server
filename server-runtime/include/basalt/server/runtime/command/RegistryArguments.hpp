@@ -16,6 +16,7 @@ namespace basalt::server::runtime::command {
 [[nodiscard]] std::shared_ptr<const ArgumentType> resourceOrTagArgument(std::string registry);
 
 [[nodiscard]] std::shared_ptr<const ArgumentType> resourceOrTagKeyArgument(std::string registry);
+[[nodiscard]] std::shared_ptr<const ArgumentType> featureArgument();
 
 [[nodiscard]] std::shared_ptr<const ArgumentType> resourceSelectorArgument(std::string registry);
 
