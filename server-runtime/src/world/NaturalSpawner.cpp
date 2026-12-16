@@ -13,6 +13,7 @@
 #include <basalt/server/runtime/world/Redstone.hpp>
 #include <basalt/server/runtime/world/SpawnPlacementRules.hpp>
 #include <basalt/server/runtime/world/WorldLight.hpp>
+#include <basalt/server/world/light/Light.hpp>
 
 #include <algorithm>
 #include <array>
@@ -441,10 +442,7 @@ bool canSpawnAt(LoadedWorld& world, const Identifier* type, MobCategory category
     if (!ground.has_value()) {
         return false;
     }
-    // parity: `Blocks.BRITTLE_ICE.isValidSpawn` lets only polar bears stand on it.
-    if (naturalSpawnPredicates::usesGroundPlacement(typePath) &&
-        (!reg::blockShapes::isFaceSturdy(*ground, reg::BlockFace::Up) ||
-         (blockPathOf(*ground) == "brittle_ice" && typePath != "polar_bear"))) {
+    if (naturalSpawnPredicates::usesGroundPlacement(typePath) && !isValidSpawnGround(*ground, typePath)) {
         return false;
     }
     const std::optional<std::int32_t> feet = world.state().blockState(x, y, z);
@@ -494,9 +492,33 @@ bool isValidEmptySpawnBlock(LoadedWorld& world, const Identifier& type, std::int
     return state.has_value() && canStandIn(*state, &type, fluidCounts);
 }
 
-bool canSpawnOnGround(LoadedWorld& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+bool isValidSpawnGround(std::int32_t state, std::string_view type) {
+    const std::string_view block = blockPathOf(state);
+    if (block == "soul_sand" || block == "mud" || block == "carved_pumpkin" || block == "jack_o_lantern" ||
+        block == "redstone_lamp") {
+        return true;
+    }
+    if (block == "bedrock" || block == "barrier" || block == "glass" || block == "tinted_glass" ||
+        block == "moving_piston" || block == "chorus_flower" || block == "scaffolding" ||
+        block.ends_with("_stained_glass") || block.ends_with("trapdoor") || block.ends_with("copper_grate")) {
+        return false;
+    }
+    if (block == "ice" || block == "frosted_ice" || block == "brittle_ice") {
+        return type == "polar_bear";
+    }
+    if (block == "magma_block") {
+        return reg::entityTypeShapes::isFireImmune(Identifier::vanilla(std::string{type}));
+    }
+    if (reg::blockStateFamilies::isLeavesState(state)) {
+        return type == "ocelot" || type == "parrot";
+    }
+    return reg::blockShapes::isFaceSturdy(state, reg::BlockFace::Up) &&
+           server::world::light::blockLight::emission(state) < 14;
+}
+
+bool canSpawnOnGround(LoadedWorld& world, std::string_view type, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> ground = world.state().blockState(x, y - 1, z);
-    return ground.has_value() && reg::blockShapes::isFaceSturdy(*ground, reg::BlockFace::Up);
+    return ground.has_value() && isValidSpawnGround(*ground, type);
 }
 
 std::vector<SpawnRequest> spawnForChunk(LoadedWorld& world, std::int32_t chunkX, std::int32_t chunkZ,

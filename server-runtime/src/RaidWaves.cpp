@@ -73,7 +73,7 @@ constexpr float kHornVolume = 64.0F;
 /// parity: `SpawnPlacementTypes.ON_GROUND.isSpawnPositionOk` for a ravager.
 [[nodiscard]] bool ravagerFits(world::LoadedWorld& world, std::int32_t x, std::int32_t y, std::int32_t z) {
     const Identifier ravager = Identifier::vanilla("ravager");
-    return world::naturalSpawner::canSpawnOnGround(world, x, y, z) &&
+    return world::naturalSpawner::canSpawnOnGround(world, "ravager", x, y, z) &&
            world::naturalSpawner::isValidEmptySpawnBlock(world, ravager, x, y, z) &&
            world::naturalSpawner::isValidEmptySpawnBlock(world, ravager, x, y + 1, z);
 }

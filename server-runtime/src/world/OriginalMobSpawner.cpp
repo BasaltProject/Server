@@ -91,8 +91,7 @@ constexpr std::int32_t kSeaLevel = 63;
         return canSpawnStrider(chunk, worldX, y, worldZ);
     }
     const std::int32_t ground = chunk.blockStateId(worldX & 15, y - 1, worldZ & 15);
-    if (naturalSpawnPredicates::usesGroundPlacement(type) &&
-        !reg::blockShapes::isFaceSturdy(ground, reg::BlockFace::Up)) {
+    if (naturalSpawnPredicates::usesGroundPlacement(type) && !naturalSpawner::isValidSpawnGround(ground, type)) {
         return false;
     }
     const std::int32_t feet = chunk.blockStateId(worldX & 15, y, worldZ & 15);

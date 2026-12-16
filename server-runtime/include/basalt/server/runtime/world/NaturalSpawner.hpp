@@ -78,7 +78,11 @@ inline constexpr std::int32_t kCapChunks = 289;
                                           std::int32_t y, std::int32_t z, bool fluidCounts = true);
 
 /// parity: `Mob.checkMobSpawnRules`, whose patrol path only asks about the block below.
-[[nodiscard]] bool canSpawnOnGround(LoadedWorld& world, std::int32_t x, std::int32_t y, std::int32_t z);
+[[nodiscard]] bool canSpawnOnGround(LoadedWorld& world, std::string_view type, std::int32_t x, std::int32_t y,
+                                    std::int32_t z);
+
+/// parity: `BlockStateBase.isValidSpawn`.
+[[nodiscard]] bool isValidSpawnGround(std::int32_t state, std::string_view type);
 
 [[nodiscard]] bool canSeeSky(LoadedWorld& world, std::int32_t x, std::int32_t y, std::int32_t z);
 

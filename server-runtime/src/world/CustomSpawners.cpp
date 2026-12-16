@@ -316,7 +316,7 @@ void PatrolSpawner::tick(LoadedWorld& world, bool spawnEnemies, const std::vecto
             static const Identifier pillager = Identifier::vanilla("pillager");
             const bool placeable = naturalSpawner::isValidEmptySpawnBlock(world, pillager, spawnX, spawnY, spawnZ) &&
                                    worldLight::blockLight(world.state(), spawnX, spawnY, spawnZ) <= kMaxBlockLight &&
-                                   naturalSpawner::canSpawnOnGround(world, spawnX, spawnY, spawnZ);
+                                   naturalSpawner::canSpawnOnGround(world, "pillager", spawnX, spawnY, spawnZ);
             const bool accepted =
                 placeable && spawn &&
                 spawn(PatrolSpawnRequest{.x = static_cast<double>(spawnX),
