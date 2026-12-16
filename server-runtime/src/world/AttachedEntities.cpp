@@ -7,6 +7,8 @@
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/Paintings.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -59,7 +61,66 @@ namespace {
     return stack;
 }
 
+[[nodiscard]] server::registry::BlockFace paintingFacing(const wire::nbt::NbtCompound* data) {
+    using server::registry::BlockFace;
+    if (data == nullptr) {
+        return BlockFace::South;
+    }
+    if (data->contains("facing")) {
+        // parity: `Direction.LEGACY_ID_CODEC_2D`.
+        constexpr std::array kByTwoDimensionalId{BlockFace::South, BlockFace::West, BlockFace::North, BlockFace::East};
+        return kByTwoDimensionalId[static_cast<std::size_t>(data->getByte("facing") & 3)];
+    }
+    // Paintings placed here are saved with the item frame's 3D `Facing`.
+    const auto face = static_cast<BlockFace>(data->getByte("Facing", static_cast<std::int8_t>(BlockFace::South)));
+    switch (face) {
+    case BlockFace::North:
+    case BlockFace::South:
+    case BlockFace::West:
+    case BlockFace::East:
+        return face;
+    default:
+        return BlockFace::South;
+    }
+}
+
 } // namespace
+
+std::optional<SpawnPlacement> spawnPlacement(const entity::ServerEntity& attached) {
+    const wire::nbt::NbtCompound* data = attached.sourceNbt.has_value() ? &*attached.sourceNbt : nullptr;
+    if (itemFrames::isFrame(attached.type())) {
+        const std::int32_t face = data != nullptr && data->contains("Facing")
+                                      ? static_cast<std::uint8_t>(data->getByte("Facing")) % 6
+                                      : attached.objectData;
+        return SpawnPlacement{
+            .x = std::floor(attached.x), .y = std::floor(attached.y), .z = std::floor(attached.z), .direction = face};
+    }
+    if (!isPainting(attached.type())) {
+        return std::nullopt;
+    }
+    const server::registry::BlockFace facing = paintingFacing(data);
+    std::string_view variant = data == nullptr ? std::string_view{} : data->getString("variant");
+    if (variant.starts_with("minecraft:")) {
+        variant.remove_prefix(std::string_view{"minecraft:"}.size());
+    }
+    double x = attached.x;
+    double y = attached.y;
+    double z = attached.z;
+    const auto& all = registry::vanillaRegistryData::paintingVariants();
+    const auto art = std::ranges::find(all, variant, &registry::vanillaRegistryData::Painting::id);
+    if (art != all.end()) {
+        const std::array<double, 3> offset = paintings::hangingAt(0, 0, 0, facing, art->width, art->height);
+        x -= offset[0];
+        y -= offset[1];
+        z -= offset[2];
+        x = std::round(x);
+        y = std::round(y);
+        z = std::round(z);
+    }
+    // parity: `Painting.getAddEntityPacket` sends the block, the client derives the centre from it.
+    return SpawnPlacement{
+        .x = std::floor(x), .y = std::floor(y), .z = std::floor(z), .direction = static_cast<std::int32_t>(facing)};
+}
 
 bool isAttached(const wire::common::Identifier& type) {
     return itemFrames::isFrame(type) || isPainting(type) || cushions::isCushion(type) || type.path() == "leash_knot";

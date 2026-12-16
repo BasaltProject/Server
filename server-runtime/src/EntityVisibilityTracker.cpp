@@ -12,6 +12,7 @@
 #include <basalt/server/runtime/player/PlayerInventory.hpp>
 #include <basalt/server/runtime/player/PlayerTabList.hpp>
 #include <basalt/server/runtime/plugins/HookEvents.hpp>
+#include <basalt/server/runtime/world/AttachedEntities.hpp>
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/runtime/world/RealEnchantments.hpp>
 #include <basalt/wire/protocol/play/EntityPackets.hpp>
@@ -234,13 +235,15 @@ void EntityVisibilityTracker::syncSummonedEntities() {
         if (trackedEntities_.insert(entity->entityId()).second) {
             lastSentMotion_.insert_or_assign(
                 entity->entityId(), std::array<double, 3>{entity->velocityX, entity->velocityY, entity->velocityZ});
+            const std::optional<world::attachedEntities::SpawnPlacement> hung =
+                world::attachedEntities::spawnPlacement(*entity);
             owner_->sendPlayPacket(SpawnEntityPacket::kId, [&](wire::io::ByteBuffer& buffer) {
                 SpawnEntityPacket{.entityId = entity->entityId(),
                                   .uuid = entity->uuid(),
                                   .entityType = entity->protocolType(),
-                                  .x = entity->x,
-                                  .y = entity->y,
-                                  .z = entity->z,
+                                  .x = hung ? hung->x : entity->x,
+                                  .y = hung ? hung->y : entity->y,
+                                  .z = hung ? hung->z : entity->z,
                                   .velocityX = entity->velocityX,
                                   .velocityY = entity->velocityY,
                                   .velocityZ = entity->velocityZ,
@@ -248,7 +251,7 @@ void EntityVisibilityTracker::syncSummonedEntities() {
                                   .yaw = entity->yaw,
                                   .headYaw = entity->yaw,
                                   // A falling block is drawn from this: without it every one is stone.
-                                  .objectData = entity->objectData}
+                                  .objectData = hung ? hung->direction : entity->objectData}
                     .write(buffer);
             });
             if (entity::taming::isTamable(entity->type()) && entity::taming::flagsOf(*entity) != 0) {

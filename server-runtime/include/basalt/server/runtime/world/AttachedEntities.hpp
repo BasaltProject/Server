@@ -7,6 +7,7 @@
 #include <basalt/server/world/loot/LootContext.hpp>
 
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -21,6 +22,16 @@ class LoadedWorld;
 namespace attachedEntities {
 
 inline constexpr std::int32_t kCheckInterval = 100;
+
+struct SpawnPlacement {
+    double x;
+    double y;
+    double z;
+    std::int32_t direction;
+};
+
+/// The block and 3D direction a painting or item frame is announced with, nothing for any other entity.
+[[nodiscard]] std::optional<SpawnPlacement> spawnPlacement(const entity::ServerEntity& attached);
 
 [[nodiscard]] bool isAttached(const wire::common::Identifier& type);
 
