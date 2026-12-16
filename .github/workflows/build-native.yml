@@ -57,7 +57,7 @@ jobs:
           cygpath -w "$RUNNER_TEMP/unzip" >>"$GITHUB_PATH"
 
       - name: Install ccache
-        uses: hendrikmuhs/ccache-action@5ebbd400eff9e74630f759d94ddd7b6c26299639 # v1
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1
         with:
           job-summary: ''
           max-size: 1200M
