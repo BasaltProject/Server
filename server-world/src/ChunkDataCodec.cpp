@@ -76,7 +76,7 @@ void writeBiomes(wire::io::ByteBuffer& buffer, const ChunkSection& section, std:
         const std::size_t word = from >> 6;
         const std::size_t shift = from & 63;
         std::uint64_t index = words[word] >> shift;
-        if (shift + width > 64) {
+        if (shift != 0 && shift + width > 64) {
             index |= words[word + 1] << (64 - shift);
         }
         packed |= (index & mask) << filled;

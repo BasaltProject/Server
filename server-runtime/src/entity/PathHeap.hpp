@@ -103,7 +103,7 @@ private:
                 place(index, left);
                 index = leftIndex;
             } else {
-                if (!(rightCost < cost)) {
+                if (right == nullptr || !(rightCost < cost)) {
                     break;
                 }
                 place(index, right);
