@@ -271,6 +271,9 @@ public:
     /// `installed` runs once the chunk is really in the world, which is not when this returns.
     void installLater(server::world::Chunk chunk, std::function<void()> installed = {});
 
+    /// Installs what is waiting, for a caller that is the installing owner and has no tick to do it.
+    void installPending();
+
     [[nodiscard]] std::optional<std::int32_t> blockState(std::int32_t x, std::int32_t y, std::int32_t z) const;
 
     /// Holds the read lock for a whole query, so `blockState` on this thread skips taking it per call.

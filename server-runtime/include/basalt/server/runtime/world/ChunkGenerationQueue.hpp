@@ -65,7 +65,8 @@ public:
 
     [[nodiscard]] std::unordered_set<std::int64_t> pendingKeys() const;
 
-    std::vector<server::world::Chunk*> awaitAll(const std::vector<std::pair<std::int32_t, std::int32_t>>& positions);
+    std::vector<server::world::Chunk*> awaitAll(const std::vector<std::pair<std::int32_t, std::int32_t>>& positions,
+                                                const std::function<void()>& whileWaiting = {});
 
     bool generateNext();
 

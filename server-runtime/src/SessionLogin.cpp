@@ -20,6 +20,7 @@
 #include <basalt/wire/auth/KeyExchange.hpp>
 #include <basalt/wire/auth/SessionKeyPair.hpp>
 #include <basalt/wire/common/json/Json.hpp>
+#include <basalt/wire/multiversion/LoginShapes.hpp>
 #include <basalt/wire/multiversion/ProtocolVersions.hpp>
 #include <basalt/wire/multiversion/java/JavaTranslators.hpp>
 #include <basalt/wire/protocol/ProtocolBuffer.hpp>
@@ -373,8 +374,11 @@ void ClientSession::handleKey(wire::io::ByteBuffer& body) {
         connection_.close();
         return;
     }
+    // 1.19 to 1.19.2 clients with a profile key sign the challenge; the session check still authenticates them.
+    const bool signedInstead = keyPacket->encryptedChallenge.empty() && translation_ != nullptr &&
+                               wire::multiversion::loginShapes::signsChallenge(handshake_->protocolVersion);
     const std::optional<std::vector<std::uint8_t>> decryptedChallenge =
-        options_.keyPair->decrypt(keyPacket->encryptedChallenge);
+        signedInstead ? std::optional{challenge_} : options_.keyPair->decrypt(keyPacket->encryptedChallenge);
     if (!decryptedChallenge.has_value() || *decryptedChallenge != challenge_) {
         connection_.close();
         return;

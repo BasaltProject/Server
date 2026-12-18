@@ -267,6 +267,13 @@ void WorldState::installLater(Chunk chunk, std::function<void()> installed) {
     target->submit([this, target] { installPass(target); });
 }
 
+void WorldState::installPending() {
+    sched::Owner* target = installOwner_ != nullptr ? installOwner_ : owner();
+    if (target != nullptr && target->isCurrent()) {
+        installPass(target);
+    }
+}
+
 void WorldState::installPass(sched::Owner* target) {
     // Settling leaves costs milliseconds a chunk: taking every waiting chunk in one tick starves the owner's queue.
     constexpr std::chrono::milliseconds kBudget{8};

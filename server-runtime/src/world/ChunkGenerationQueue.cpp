@@ -220,21 +220,24 @@ std::unordered_set<std::int64_t> ChunkGenerationQueue::pendingKeys() const {
 }
 
 std::vector<server::world::Chunk*>
-ChunkGenerationQueue::awaitAll(const std::vector<std::pair<std::int32_t, std::int32_t>>& positions) {
+ChunkGenerationQueue::awaitAll(const std::vector<std::pair<std::int32_t, std::int32_t>>& positions,
+                               const std::function<void()>& whileWaiting) {
     if (positions.empty()) {
         return {};
     }
     for (const auto& [chunkX, chunkZ] : positions) {
         request(chunkX, chunkZ, 0);
     }
-    std::int64_t waited = 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{awaitTimeoutMillis_};
     // A stopped queue will never finish what was asked, and a server shutting down waits on this thread to end.
-    while (running_.load() && world_->countMissing(positions) > 0 && waited < awaitTimeoutMillis_) {
+    while (running_.load() && world_->countMissing(positions) > 0 && std::chrono::steady_clock::now() < deadline) {
         if (sched::Owner* owner = world_->owner(); owner != nullptr && owner->isCurrent()) {
             static_cast<void>(owner->runPending());
         }
+        if (whileWaiting) {
+            whileWaiting();
+        }
         wire::io::sleepFor(kAwaitPoll);
-        waited += kAwaitPoll.count();
     }
     if (!running_.load()) {
         return {};
@@ -261,8 +264,9 @@ void ChunkGenerationQueue::stop() {
 }
 
 void ChunkGenerationQueue::awaitIdle(std::int64_t timeoutMillis) {
-    std::int64_t waited = 0;
-    while (waited < timeoutMillis) {
+    // Measured on a clock: a one millisecond sleep lasts fifteen on Windows, so counted polls run long.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{timeoutMillis};
+    while (std::chrono::steady_clock::now() < deadline) {
         {
             const std::lock_guard<std::mutex> lock{mutex_};
             const bool idle = [this] {
@@ -277,8 +281,8 @@ void ChunkGenerationQueue::awaitIdle(std::int64_t timeoutMillis) {
         if (sched::Owner* owner = world_->owner(); owner != nullptr && owner->isCurrent()) {
             static_cast<void>(owner->runPending());
         }
+        world_->installPending();
         wire::io::sleepFor(kIdlePoll);
-        waited += kIdlePoll.count();
     }
 }
 

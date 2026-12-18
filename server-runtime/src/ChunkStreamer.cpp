@@ -21,6 +21,7 @@
 #include <basalt/wire/protocol/play/WorldPackets.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 
@@ -76,31 +77,52 @@ server::world::ChunkTracker::Delta ChunkStreamer::initialJoin(double x, double z
     return initialChunks;
 }
 
+void ChunkStreamer::awaitSpawnChunks(double x, double z) {
+    const std::int32_t centreX = static_cast<std::int32_t>(x) >> 4;
+    const std::int32_t centreZ = static_cast<std::int32_t>(z) >> 4;
+    std::vector<std::pair<std::int32_t, std::int32_t>> awaited;
+    for (std::int32_t dx = -(kLoginChunkRadius + 1); dx <= kLoginChunkRadius + 1; dx++) {
+        for (std::int32_t dz = -(kLoginChunkRadius + 1); dz <= kLoginChunkRadius + 1; dz++) {
+            awaited.emplace_back(centreX + dx, centreZ + dz);
+        }
+    }
+    std::ranges::sort(awaited, [centreX, centreZ](const auto& left, const auto& right) {
+        const auto squared = [centreX, centreZ](const auto& at) {
+            return ((at.first - centreX) * (at.first - centreX)) + ((at.second - centreZ) * (at.second - centreZ));
+        };
+        return squared(left) < squared(right);
+    });
+    static std::atomic<std::uint64_t> joins{0};
+    spawnHold_ = "login:" + std::to_string(joins++);
+    std::vector<std::int64_t> keys;
+    keys.reserve(awaited.size());
+    for (const auto& [chunkX, chunkZ] : awaited) {
+        keys.push_back(world::ChunkGenerationQueue::pack(chunkX, chunkZ));
+    }
+    owner_->currentWorld()->holdChunks(spawnHold_, keys);
+    // The outbound loop has not started, and a client drops a connection silent for thirty seconds.
+    static_cast<void>(owner_->generationQueue().awaitAll(awaited, [this] { owner_->sendKeepAliveIfDue(); }));
+}
+
 void ChunkStreamer::sendInitialChunks(const server::world::ChunkTracker::Delta& initialChunks) {
     owner_->sendCompressed(GameEventPacket::kId, [](wire::io::ByteBuffer& buffer) {
         GameEventPacket{.event = GameEventPacket::kLevelChunksLoadStart, .param = 0.0F}.write(buffer);
     });
-    std::vector<std::pair<std::int32_t, std::int32_t>> awaited;
-    for (std::int32_t dx = -(kLoginChunkRadius + 1); dx <= kLoginChunkRadius + 1; dx++) {
-        for (std::int32_t dz = -(kLoginChunkRadius + 1); dz <= kLoginChunkRadius + 1; dz++) {
-            awaited.emplace_back(centerChunkX_ + dx, centerChunkZ_ + dz);
-        }
-    }
-    std::ranges::sort(awaited, [this](const auto& left, const auto& right) {
-        return squaredDistanceToCenter(left.first, left.second) < squaredDistanceToCenter(right.first, right.second);
-    });
-    static_cast<void>(owner_->generationQueue().awaitAll(awaited));
     std::vector<Chunk*> loginChunks;
-    for (const auto& [chunkX, chunkZ] : awaited) {
-        if (std::abs(chunkX - centerChunkX_) > kLoginChunkRadius ||
-            std::abs(chunkZ - centerChunkZ_) > kLoginChunkRadius) {
-            continue;
-        }
-        Chunk* chunk = owner_->world().chunkIfLoaded(chunkX, chunkZ);
-        if (chunk != nullptr) {
-            loginChunks.push_back(chunk);
+    for (std::int32_t dx = -kLoginChunkRadius; dx <= kLoginChunkRadius; dx++) {
+        for (std::int32_t dz = -kLoginChunkRadius; dz <= kLoginChunkRadius; dz++) {
+            const std::int32_t chunkX = centerChunkX_ + dx;
+            const std::int32_t chunkZ = centerChunkZ_ + dz;
+            Chunk* chunk = owner_->world().chunkIfLoaded(chunkX, chunkZ);
+            if (chunk != nullptr) {
+                loginChunks.push_back(chunk);
+            }
         }
     }
+    std::ranges::sort(loginChunks, [this](const Chunk* left, const Chunk* right) {
+        return squaredDistanceToCenter(left->chunkX(), left->chunkZ()) <
+               squaredDistanceToCenter(right->chunkX(), right->chunkZ());
+    });
     batchBypass_.reset();
     owner_->sendCompressed(wire::protocol::play::kChunkBatchStartId, [](wire::io::ByteBuffer&) {});
     for (Chunk* chunk : loginChunks) {
@@ -114,6 +136,7 @@ void ChunkStreamer::sendInitialChunks(const server::world::ChunkTracker::Delta& 
     for (const Chunk* chunk : loginChunks) {
         sent.emplace(chunk->chunkX(), chunk->chunkZ());
     }
+    owner_->currentWorld()->releaseChunks(spawnHold_);
     std::vector<ChunkPos> streaming;
     for (const ChunkPos& pos : initialChunks.toLoad) {
         if (!sent.contains({pos.x, pos.z})) {

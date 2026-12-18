@@ -562,8 +562,6 @@ private:
     [[nodiscard]] bool evictDuplicateLogin(player::PlayerRegistry& registry);
     void enterPlay();
 
-    void sendKeepAliveIfDue();
-
     void flushOutbox();
 
     void writeFrame(std::span<const std::uint8_t> frame);
@@ -645,6 +643,8 @@ public:
     /// parity: `ServerGamePacketListenerImpl.switchToConfig`; false for a client that has no configuration phase.
     bool reenterConfiguration();
 
+    void sendKeepAliveIfDue();
+
 private:
     void sendRegistriesThenFinish();
 
@@ -670,6 +670,8 @@ private:
     std::optional<wire::protocol::handshake::HandshakePacket> handshake_;
     wire::multiversion::ProtocolVerdict verdict_{wire::multiversion::ProtocolVerdict::Native{}};
     std::unique_ptr<wire::multiversion::java::JavaChain> translation_;
+    /// The links keep per-connection scratch and counters, and the tick, read and outbound threads all send.
+    std::recursive_mutex translationMutex_;
     /// Present from the login the proxy selected the envelope for: the next frame it sends is the Open.
     std::optional<wire::protocol::sessionEnvelope::EnvelopeEndpoint> envelope_;
     std::shared_ptr<bedrock::Carried> carried_;

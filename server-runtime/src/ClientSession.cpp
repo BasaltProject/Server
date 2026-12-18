@@ -572,13 +572,21 @@ void ClientSession::handleOriginalPacket(wire::io::ByteBuffer& body) {
     // Older client packets are brought up to what this server reads before anything looks at them.
     const std::span<const std::uint8_t> readable = body.readable();
     const std::vector<std::uint8_t> rest(readable.begin(), readable.end());
-    translation_->chain().serverbound(state_, packetId, rest,
-                                      [this](std::int32_t id, std::span<const std::uint8_t> bytes) {
-                                          lastPacketId_ = id;
-                                          wire::io::ByteBuffer translated;
-                                          translated.writeBytes(bytes);
-                                          handleFrameBody(id, translated);
-                                      });
+    std::vector<std::pair<std::int32_t, std::vector<std::uint8_t>>> made;
+    {
+        const std::lock_guard<std::recursive_mutex> translating{translationMutex_};
+        translation_->chain().serverbound(state_, packetId, rest,
+                                          [&made](std::int32_t id, std::span<const std::uint8_t> bytes) {
+                                              made.emplace_back(id, std::vector(bytes.begin(), bytes.end()));
+                                          });
+    }
+    // Handled outside the lock: a handler may wait on a thread that is sending to this client.
+    for (const auto& [id, bytes] : made) {
+        lastPacketId_ = id;
+        wire::io::ByteBuffer translated;
+        translated.writeBytes(bytes);
+        handleFrameBody(id, translated);
+    }
 }
 
 void ClientSession::handleFrameBody(std::int32_t packetId, wire::io::ByteBuffer& body) {
@@ -723,12 +731,27 @@ void ClientSession::sendUncompressed(std::int32_t id, const std::function<void(w
             body = std::move(rebuilt);
         }
     }
-    wire::io::ByteBuffer frame;
-    if (!wire::protocol::packetFraming::writeUncompressed(frame, body.readable())) {
-        connection_.close();
+    const auto frameUp = [this](std::span<const std::uint8_t> whole) {
+        wire::io::ByteBuffer frame;
+        if (!wire::protocol::packetFraming::writeUncompressed(frame, whole)) {
+            connection_.close();
+            return;
+        }
+        writeToSocket(frame);
+    };
+    // Login packets differ by version too; status is already written in the client's own shape.
+    if (translation_ != nullptr && state_ == wire::protocol::ProtocolState::Login) {
+        const auto rest = body.readable().subspan(static_cast<std::size_t>(wire::protocol::varInt::sizeOf(id)));
+        translation_->chain().clientbound(state_, id, rest,
+                                          [&](std::int32_t madeId, std::span<const std::uint8_t> made) {
+                                              wire::io::ByteBuffer whole;
+                                              wire::protocol::varInt::write(whole, madeId);
+                                              whole.writeBytes(made);
+                                              frameUp(whole.readable());
+                                          });
         return;
     }
-    writeToSocket(frame);
+    frameUp(body.readable());
 }
 
 void ClientSession::sendCompressed(std::int32_t id, const std::function<void(wire::io::ByteBuffer&)>& writeBody) {
@@ -785,6 +808,7 @@ bool ClientSession::retitleScreen(const wire::text::Component& title) {
 
 void ClientSession::sendTranslated(const wire::multiversion::ProtocolChain& chain, std::int32_t id,
                                    std::span<const std::uint8_t> body) {
+    const std::lock_guard<std::recursive_mutex> translating{translationMutex_};
     // Own buffers, not a shared scratch: a link may answer with several packets and reuse would overwrite the first.
     chain.clientbound(state_, id, body, [this](std::int32_t translatedId, std::span<const std::uint8_t> translated) {
         wire::io::ByteBuffer whole;

@@ -446,7 +446,7 @@ std::size_t LoadedWorld::unloadUnreachable(const std::vector<std::pair<std::int3
         }
         return false;
     };
-    const std::vector<Chunk*> candidates = state_.evictionCandidates([&](std::int32_t chunkX, std::int32_t chunkZ) {
+    std::vector<Chunk*> candidates = state_.evictionCandidates([&](std::int32_t chunkX, std::int32_t chunkZ) {
         if (std::abs(chunkX) <= spawnRadiusChunks && std::abs(chunkZ) <= spawnRadiusChunks) {
             return true;
         }
@@ -478,6 +478,8 @@ std::size_t LoadedWorld::unloadUnreachable(const std::vector<std::pair<std::int3
     // Destroyed here, on the calling thread, once the tick thread has let go of them.
     std::vector<std::unique_ptr<Chunk>> doomed;
     return onOwner<std::size_t>(owner(), [this, &candidates, &withEntities, &doomed] {
+        // Saving took a while: a player joining since then holds chunks it is about to send.
+        std::erase_if(candidates, [this](const Chunk* chunk) { return isHeld(chunk->chunkX(), chunk->chunkZ()); });
         const std::size_t evicted = state_.evictClean(candidates, &doomed);
         for (const auto& [chunkX, chunkZ] : withEntities) {
             // A chunk dirtied again since the save stays loaded, and so do its entities.
