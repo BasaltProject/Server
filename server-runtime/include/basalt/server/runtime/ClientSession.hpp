@@ -42,6 +42,7 @@
 #include <basalt/wire/common/placeholder/Placeholders.hpp>
 #include <basalt/wire/io/ByteBuffer.hpp>
 #include <basalt/wire/io/TcpSocket.hpp>
+#include <basalt/wire/multiversion/LoginShapes.hpp>
 #include <basalt/wire/multiversion/ProtocolChain.hpp>
 #include <basalt/wire/multiversion/ProtocolGate.hpp>
 #include <basalt/wire/multiversion/SubstitutionLabels.hpp>
@@ -631,6 +632,13 @@ private:
     [[nodiscard]] bool pluginRefusesLogin(const std::string& name, const std::string& profileId);
 
     void disconnectFromLogin(const std::string& miniMessage);
+
+    void captureLoginSignatures(std::int32_t packetId, std::span<const std::uint8_t> body);
+
+    /// parity: 1.19.2 `ServerLoginPacketListenerImpl.validatePublicKey`; false once the client is refused.
+    [[nodiscard]] bool acceptProfileKey();
+
+    [[nodiscard]] bool challengeAnswered(const wire::protocol::login::KeyPacket& reply);
     void refuseLogin(const wire::text::Component& reason);
     [[nodiscard]] bool validUsername(const std::string& name) const;
     [[nodiscard]] std::optional<wire::text::Component> serverFullRefusal(wire::common::Uuid id);
@@ -717,6 +725,9 @@ private:
 
     std::optional<std::string> pendingUsername_;
     std::vector<std::uint8_t> challenge_;
+    /// Read before translation, which has no place for them: only 1.19 to 1.19.2 send either.
+    std::optional<wire::multiversion::loginShapes::ClientLoginStart> signedStart_;
+    std::optional<wire::multiversion::loginShapes::ChallengeSignature> challengeSignature_;
     std::optional<wire::auth::KeyExchange> exchange_;
     std::int64_t exchangeSalt_ = 0;
     std::optional<wire::auth::ExchangeResult> exchanged_;

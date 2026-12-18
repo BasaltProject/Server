@@ -245,6 +245,7 @@ basalt_module(server-runtime-core
         src/ClientSessionPackets.cpp
         src/CommandWiring.cpp
         src/SessionLogin.cpp
+        src/SessionLoginSignatures.cpp
         src/SkinResolver.cpp
         src/SessionPlay.cpp
         src/SessionPlayConnection.cpp

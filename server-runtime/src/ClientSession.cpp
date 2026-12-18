@@ -569,6 +569,9 @@ void ClientSession::handleOriginalPacket(wire::io::ByteBuffer& body) {
         handleFrameBody(packetId, body);
         return;
     }
+    if (state_ == wire::protocol::ProtocolState::Login) {
+        captureLoginSignatures(packetId, body.readable());
+    }
     // Older client packets are brought up to what this server reads before anything looks at them.
     const std::span<const std::uint8_t> readable = body.readable();
     const std::vector<std::uint8_t> rest(readable.begin(), readable.end());

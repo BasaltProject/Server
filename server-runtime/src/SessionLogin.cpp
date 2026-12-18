@@ -250,6 +250,9 @@ void ClientSession::handleLoginStart(wire::io::ByteBuffer& body) {
                                               : std::vector<wire::auth::SessionProfileProperty>{});
         return;
     }
+    if (!acceptProfileKey()) {
+        return;
+    }
     if (modernLogin()) {
         exchange_ = wire::auth::KeyExchange::generate();
         if (!exchange_.has_value()) {
@@ -374,12 +377,7 @@ void ClientSession::handleKey(wire::io::ByteBuffer& body) {
         connection_.close();
         return;
     }
-    // 1.19 to 1.19.2 clients with a profile key sign the challenge; the session check still authenticates them.
-    const bool signedInstead = keyPacket->encryptedChallenge.empty() && translation_ != nullptr &&
-                               wire::multiversion::loginShapes::signsChallenge(handshake_->protocolVersion);
-    const std::optional<std::vector<std::uint8_t>> decryptedChallenge =
-        signedInstead ? std::optional{challenge_} : options_.keyPair->decrypt(keyPacket->encryptedChallenge);
-    if (!decryptedChallenge.has_value() || *decryptedChallenge != challenge_) {
+    if (!challengeAnswered(*keyPacket)) {
         connection_.close();
         return;
     }
