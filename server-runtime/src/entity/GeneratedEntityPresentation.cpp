@@ -415,9 +415,10 @@ std::vector<Entry> generatedEntityMetadata(std::string_view type, const NbtCompo
             if (all[index].id != wanted) {
                 continue;
             }
+            // parity: `PaintingVariant.STREAM_CODEC` counts from one; zero announces a variant written inline.
             entries.push_back(
                 Entry{.index = kPaintingVariantIndex,
-                      .value = SetEntityDataPacket::RegistryIdValue{.value = static_cast<std::int32_t>(index),
+                      .value = SetEntityDataPacket::RegistryIdValue{.value = static_cast<std::int32_t>(index) + 1,
                                                                     .registry = RegistryHolder::PaintingVariant}});
             break;
         }
