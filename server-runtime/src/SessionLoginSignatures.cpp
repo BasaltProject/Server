@@ -31,8 +31,14 @@ void ClientSession::captureLoginSignatures(std::int32_t packetId, std::span<cons
 }
 
 bool ClientSession::acceptProfileKey() {
-    if (!signedStart_.has_value() || !signedStart_->key.has_value()) {
+    if (!signedStart_.has_value()) {
         return true;
+    }
+    if (!signedStart_->key.has_value()) {
+        if (options_.requireProfileKey) {
+            refuseLogin(wire::text::Component::translatable("multiplayer.disconnect.missing_public_key"));
+        }
+        return !options_.requireProfileKey;
     }
     const wire::multiversion::loginShapes::ClientProfileKey& key = *signedStart_->key;
     const auto now =
@@ -41,12 +47,11 @@ bool ClientSession::acceptProfileKey() {
         refuseLogin(wire::text::Component::translatable("multiplayer.disconnect.expired_public_key"));
         return false;
     }
-    // Without Mojang's keys nothing can say who signed it; the signature over the challenge is still checked.
-    if (options_.servicesKeys == nullptr || !options_.servicesKeys->canValidateProfileKeys()) {
-        return true;
-    }
+    // A key nothing can vouch for is refused: vanilla carries Mojang's key and never takes one on trust.
     bool signedByMojang = false;
-    if (handshake_->protocolVersion == wire::multiversion::protocolVersions::kV1_19) {
+    if (options_.servicesKeys == nullptr) {
+        signedByMojang = false;
+    } else if (handshake_->protocolVersion == wire::multiversion::protocolVersions::kV1_19) {
         signedByMojang = options_.servicesKeys->verifyProfileKey(
             wire::auth::legacyProfileKeyPayload(key.expiresAt, key.publicKey), key.signature);
     } else if (signedStart_->profileId.has_value()) {

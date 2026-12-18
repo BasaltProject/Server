@@ -207,6 +207,7 @@ void BasaltServer::serveConnection(wire::io::TcpConnection connection) {
     options.skins = options_.sessionService == nullptr && config_->offlineSkins ? skins_.get() : nullptr;
     options.keyPair = options_.keyPair;
     options.servicesKeys = options_.servicesKeys;
+    options.requireProfileKey = config_->enforceSecureProfile;
     // parity: `DedicatedServer.enforceSecureProfile`.
     options.enforceSecureProfile = config_->enforceSecureProfile && options_.sessionService != nullptr &&
                                    options_.servicesKeys != nullptr && options_.servicesKeys->canValidateProfileKeys();

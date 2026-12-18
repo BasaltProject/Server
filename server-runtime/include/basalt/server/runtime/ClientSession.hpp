@@ -269,6 +269,8 @@ public:
         const wire::multiversion::SubstitutionLabels* substitutionLabels = nullptr;
         const wire::auth::SessionKeyPair* keyPair = nullptr;
         const wire::auth::ServicesKeySet* servicesKeys = nullptr;
+        /// parity: 1.19.2 `enforce-secure-profile` at login, which holds whether or not Mojang's keys were fetched.
+        bool requireProfileKey = false;
         bool enforceSecureProfile = false;
         const command::commands::BossBarRegistry* bossBars = nullptr;
         wire::multiversion::ProtocolGate protocolGate{{wire::multiversion::protocolVersions::kNative},
