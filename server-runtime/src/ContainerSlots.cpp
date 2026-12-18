@@ -457,7 +457,7 @@ void ContainerMenuController::syncJukeboxMenu() {
     openBlockData_[0] = position;
     sendInventory();
     const PlayerSession* viewer = owner_->playerSession();
-    if (viewer == nullptr || viewer->protocolVersion() < wire::multiversion::protocolVersions::kNative) {
+    if (viewer == nullptr || viewer->protocolVersion() < wire::multiversion::protocolVersions::kV26_4) {
         return;
     }
     owner_->sendPlayPacket(wire::protocol::play::ContainerSetDataPacket::kId, [&](wire::io::ByteBuffer& buffer) {

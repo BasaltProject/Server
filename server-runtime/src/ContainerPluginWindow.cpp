@@ -74,7 +74,7 @@ std::int32_t ContainerMenuController::openWindow(const PluginWindowSpec& spec) {
         }
         menuType = found->menuType;
         size = found->size;
-        if (spec.kind == "jukebox" && session->protocolVersion() < wire::multiversion::protocolVersions::kNative) {
+        if (spec.kind == "jukebox" && session->protocolVersion() < wire::multiversion::protocolVersions::kV26_4) {
             menuType = wire::protocol::play::menuType::kGeneric9x3;
         }
     }

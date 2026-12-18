@@ -26,7 +26,7 @@
 
 namespace basalt::server::runtime::bedrock {
 
-inline constexpr std::string_view kBedrockGameVersion = "1.26.70";
+inline constexpr std::string_view kBedrockGameVersion = "1.26.71";
 
 struct BedrockOptions {
     bool enabled = true;

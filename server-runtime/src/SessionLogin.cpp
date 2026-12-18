@@ -400,7 +400,7 @@ void ClientSession::handleKey(wire::io::ByteBuffer& body) {
 }
 
 bool ClientSession::modernLogin() const {
-    return handshake_.has_value() && handshake_->protocolVersion >= buildInfo::kProtocolVersion;
+    return handshake_.has_value() && handshake_->protocolVersion >= mv::protocolVersions::kV26_4;
 }
 
 // parity: `ServerLoginPacketListenerImpl.handleKey`.
@@ -412,7 +412,7 @@ void ClientSession::handleExchangeReply(wire::io::ByteBuffer& body) {
         return;
     }
     exchanged_ =
-        exchange_->asServer(reply->publicKey, wire::auth::ExchangeContext{.protocol = buildInfo::kProtocolVersion,
+        exchange_->asServer(reply->publicKey, wire::auth::ExchangeContext{.protocol = handshake_->protocolVersion,
                                                                           .salt = exchangeSalt_,
                                                                           .authenticate = true,
                                                                           .serverName = kExchangeServerName,
@@ -589,7 +589,8 @@ void ClientSession::enterConfiguration() {
             .write(buffer);
     });
     // parity: `ServerLinks`; `Util.parseAndValidateUntrustedUri`.
-    const bool serverLinksKnown = handshake_.has_value() && handshake_->protocolVersion == buildInfo::kProtocolVersion;
+    const bool serverLinksKnown =
+        handshake_.has_value() && mv::protocolVersions::isNativeShape(handshake_->protocolVersion);
     if (serverLinksKnown && options_.serverLinks) {
         sendServerLinks(options_.serverLinks());
     } else if (serverLinksKnown &&
@@ -601,7 +602,7 @@ void ClientSession::enterConfiguration() {
         });
     }
     // parity: `ClientboundUpdateEnabledFeaturesPacket`.
-    if (handshake_.has_value() && handshake_->protocolVersion == buildInfo::kProtocolVersion) {
+    if (handshake_.has_value() && mv::protocolVersions::isNativeShape(handshake_->protocolVersion)) {
         std::vector<std::string> features{"minecraft:vanilla"};
         if (options_.enabledFeatures) {
             features = options_.enabledFeatures();
@@ -627,7 +628,7 @@ void ClientSession::enterConfiguration() {
 
 bool ClientSession::reenterConfiguration() {
     if (state_ != wire::protocol::ProtocolState::Play || !handshake_.has_value() || translation_ != nullptr ||
-        handshake_->protocolVersion != buildInfo::kProtocolVersion || playerSession_ == nullptr) {
+        !mv::protocolVersions::isNativeShape(handshake_->protocolVersion) || playerSession_ == nullptr) {
         return false;
     }
     onOwner([this] {
@@ -737,7 +738,7 @@ void ClientSession::sendRegistriesThenFinish() {
     });
     // parity: `ServerResourcePackConfigurationTask`, which holds the next task until the client answers for good.
     if (options_.resourcePack.has_value() && handshake_.has_value() &&
-        handshake_->protocolVersion == buildInfo::kProtocolVersion) {
+        mv::protocolVersions::isNativeShape(handshake_->protocolVersion)) {
         const Options::ResourcePack& pack = *options_.resourcePack;
         awaitingResourcePack_ = true;
         sendCompressed(

@@ -202,7 +202,7 @@ void ContainerMenuController::openChest(PlayerSession& session, const BlockPos& 
     jukeboxMenuId_ = playlist ? containerId : 0;
     openBlockData_[0] = playlist ? -2 : -1;
     // Clients below this protocol have no jukebox screen, so they keep the plain chest.
-    const bool screen = playlist && session.protocolVersion() >= wire::multiversion::protocolVersions::kNative;
+    const bool screen = playlist && session.protocolVersion() >= wire::multiversion::protocolVersions::kV26_4;
     const std::int32_t menuType = screen     ? kJukebox
                                   : isHopper ? kHopper
                                   : is3x3    ? kGeneric3x3

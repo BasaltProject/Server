@@ -37,7 +37,7 @@ constexpr std::string_view kInvalidCommandSignature = "chat.disabled.invalid_com
 } // namespace
 
 bool ClientSession::translatedClient() const {
-    return handshake_.has_value() && handshake_->protocolVersion != wire::multiversion::protocolVersions::kNative;
+    return handshake_.has_value() && !wire::multiversion::protocolVersions::isNativeShape(handshake_->protocolVersion);
 }
 
 bool ClientSession::tryHandleChat(const std::string& message, bool isCommand) {

@@ -225,7 +225,7 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
                                                           .count()) /
                                   1000.0;
     std::set<std::int32_t> translated = config_->javaEnabled ? protocolGate_.supported() : std::set<std::int32_t>{};
-    translated.erase(wire::multiversion::protocolVersions::kNative);
+    std::erase_if(translated, wire::multiversion::protocolVersions::isNativeShape);
     logger_.info([this, elapsedSeconds, &translated] {
         std::string line = "Done (" + std::to_string(elapsedSeconds) + "s)! ";
         const bool java = config_->javaEnabled && listener_.has_value();
