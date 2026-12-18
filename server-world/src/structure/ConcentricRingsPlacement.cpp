@@ -3,10 +3,12 @@
 #include <basalt/wire/common/JavaCast.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <thread>
 
 namespace basalt::server::world::structure {
 namespace {
@@ -64,6 +66,8 @@ ConcentricRingsPlacement::ringPositions(const std::int64_t seed) const {
     random.setSeed(seed);
     std::vector<std::pair<std::int32_t, std::int32_t>> positions;
     positions.reserve(static_cast<std::size_t>(count_));
+    std::vector<random::RandomSource> searches;
+    searches.reserve(static_cast<std::size_t>(count_));
     double angle = random.nextDouble() * std::numbers::pi * 2.0;
     std::int32_t positionInCircle = 0;
     std::int32_t circle = 0;
@@ -75,8 +79,8 @@ ConcentricRingsPlacement::ringPositions(const std::int64_t seed) const {
         const auto initialX = wire::common::toIntLikeJava(std::floor(std::cos(angle) * ringDistance + 0.5));
         const auto initialZ = wire::common::toIntLikeJava(std::floor(std::sin(angle) * ringDistance + 0.5));
         // parity: the fork is drawn here, in the main loop, even though the search that uses it runs on another thread.
-        random::RandomSource searchRandom = random.fork();
-        positions.push_back(search(initialX, initialZ, searchRandom).value_or(std::pair{initialX, initialZ}));
+        searches.push_back(random.fork());
+        positions.emplace_back(initialX, initialZ);
         angle += std::numbers::pi * 2.0 / ringSpread;
         if (++positionInCircle == ringSpread) {
             ++circle;
@@ -85,6 +89,20 @@ ConcentricRingsPlacement::ringPositions(const std::int64_t seed) const {
             ringSpread = std::min(ringSpread, count_ - index);
             angle += random.nextDouble() * std::numbers::pi * 2.0;
         }
+    }
+    std::atomic<std::size_t> next{0};
+    const auto work = [&] {
+        for (std::size_t index = next++; index < positions.size(); index = next++) {
+            positions[index] =
+                search(positions[index].first, positions[index].second, searches[index]).value_or(positions[index]);
+        }
+    };
+    {
+        std::vector<std::jthread> helpers;
+        for (unsigned helper = 1; helper < std::thread::hardware_concurrency(); ++helper) {
+            helpers.emplace_back(work);
+        }
+        work();
     }
     return positions;
 }
