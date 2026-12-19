@@ -1,23 +1,35 @@
 #include <basalt/server/runtime/world/RealSurfaceEnvironment.hpp>
 #include <basalt/server/world/climate/Sampler.hpp>
 
+#include <map>
+#include <mutex>
+#include <unordered_map>
+
 namespace basalt::server::runtime::world {
 
 RealSurfaceEnvironment::RealSurfaceEnvironment(const server::world::terrain::NoiseRouter& router,
                                                std::int64_t biomeZoomSeed)
     : biomeZoomSeed_(biomeZoomSeed), biomeSource_(router, biomeZoomSeed) {}
 
-const std::string& RealSurfaceEnvironment::nameOf(std::string_view biome) const {
-    const std::scoped_lock lock{mutex_};
-    const auto known = biomeNames_.find(biome);
-    if (known != biomeNames_.end()) {
-        return known->second;
+const std::string& RealSurfaceEnvironment::nameOf(std::string_view biome) {
+    // Surface rules ask for every column from every worker, so each thread keeps its own way to the shared names.
+    thread_local std::unordered_map<std::string_view, const std::string*> known;
+    if (const auto found = known.find(biome); found != known.end()) {
+        return *found->second;
     }
-    std::string full{biome};
-    if (full.find(':') == std::string::npos) {
-        full.insert(0, "minecraft:");
+    static std::mutex mutex;
+    static std::map<std::string, std::string, std::less<>> names;
+    const std::scoped_lock lock{mutex};
+    auto entry = names.find(biome);
+    if (entry == names.end()) {
+        std::string full{biome};
+        if (full.find(':') == std::string::npos) {
+            full.insert(0, "minecraft:");
+        }
+        entry = names.emplace(std::string{biome}, std::move(full)).first;
     }
-    return biomeNames_.emplace(std::string{biome}, std::move(full)).first->second;
+    known.emplace(entry->first, &entry->second);
+    return entry->second;
 }
 
 const std::string& RealSurfaceEnvironment::biomeAt(std::int32_t x, std::int32_t y, std::int32_t z) const {
