@@ -19,12 +19,11 @@ constexpr std::int32_t kFallbackCores = 4;
 constexpr std::int32_t kReservedCores = 2;
 
 // Past this, region writes and the send budget limit exploration, not the pool.
-constexpr std::int32_t kMaxWorkers = 8;
+constexpr std::int32_t kMaxWorkers = 12;
 
 constexpr std::chrono::milliseconds kIdlePoll{1};
 constexpr std::chrono::milliseconds kAwaitPoll{10};
 constexpr std::chrono::milliseconds kIdleSafetyWait{200};
-constexpr std::chrono::milliseconds kBetweenChunks{1};
 
 [[nodiscard]] bool rasterBefore(const std::int64_t key, const std::int64_t other) {
     const std::int32_t x = ChunkGenerationQueue::unpackX(key);
@@ -101,7 +100,6 @@ void ChunkGenerationQueue::runWorker() {
             continue;
         }
         wakeWorkers();
-        wire::io::sleepFor(kBetweenChunks);
     }
 }
 

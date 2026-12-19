@@ -157,7 +157,11 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
 
     const ChunkHeight bounds = region.chunk().verticalBounds();
     std::int32_t placed = 0;
-    std::set<std::int32_t> tested;
+    // parity: `OreFeature.doPlace`'s `BitSet`, kept per thread so a vein costs no allocation.
+    thread_local std::vector<std::uint64_t> tested;
+    tested.assign(
+        static_cast<std::size_t>(sizeXZ) * static_cast<std::size_t>(sizeY) * static_cast<std::size_t>(sizeXZ) / 64 + 1,
+        0);
     for (std::int32_t index = 0; index < config.size; ++index) {
         const auto slot = static_cast<std::size_t>(index) * 4;
         const double radius = spheres[slot + 3];
@@ -190,7 +194,14 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
                         continue;
                     }
                     const std::int32_t testedIndex = x - xStart + (y - yStart) * sizeXZ + (z - zStart) * sizeXZ * sizeY;
-                    if (!tested.insert(testedIndex).second) {
+                    const auto word = static_cast<std::size_t>(testedIndex) / 64;
+                    const std::uint64_t bit = std::uint64_t{1} << (static_cast<std::uint32_t>(testedIndex) % 64U);
+                    if (word >= tested.size()) {
+                        tested.resize(word + 1, 0);
+                    }
+                    const bool seen = (tested[word] & bit) != 0;
+                    tested[word] |= bit;
+                    if (seen) {
                         continue;
                     }
                     if (placeTarget(region, random, x, y, z, config)) {

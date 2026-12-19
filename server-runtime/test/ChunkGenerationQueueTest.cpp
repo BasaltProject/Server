@@ -271,11 +271,11 @@ TEST_CASE("a stopped queue takes no more work") {
 TEST_CASE("the pool leaves a core for the tick loop and one for the connections") {
     const std::int32_t workers = ChunkGenerationQueue::defaultWorkers();
     CHECK(workers >= 1);
-    CHECK(workers <= 8);
+    CHECK(workers <= 12);
 
     const std::optional<unsigned int> cores = io::cpuCoreCount();
     if (cores.has_value() && *cores >= 4) {
-        CHECK(workers == std::min(static_cast<std::int32_t>(*cores) - 2, 8));
+        CHECK(workers == std::min(static_cast<std::int32_t>(*cores) - 2, 12));
     }
 }
 
