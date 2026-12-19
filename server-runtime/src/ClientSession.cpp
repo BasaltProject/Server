@@ -899,9 +899,7 @@ void ClientSession::flushOutbox() {
     if (closeWhenDrained_.load()) {
         {
             const std::lock_guard<std::mutex> guard{sendMutex_};
-            for (const net::SessionOutbox::Entry& entry : outbox_.drain()) {
-                writeFrame(entry.bytes());
-            }
+            writeFrames(outbox_.drain());
         }
         outbox_.close();
         connection_.close();
@@ -914,8 +912,31 @@ void ClientSession::flushOutbox() {
     }
     // Taking and writing under one lock, or two flushers would write their frames in whichever order they woke.
     const std::lock_guard<std::mutex> guard{sendMutex_};
-    for (const net::SessionOutbox::Entry& entry : outbox_.drain()) {
-        writeFrame(entry.bytes());
+    writeFrames(outbox_.drain());
+}
+
+void ClientSession::writeFrames(const std::deque<net::SessionOutbox::Entry>& entries) {
+    if (entries.size() == 1) {
+        writeFrame(entries.front().bytes());
+        return;
+    }
+    // One write for the whole batch, as Netty flushes once: a syscall per packet cost more than building them.
+    constexpr std::size_t kBatchBytes = std::size_t{256} * 1024;
+    thread_local std::vector<std::uint8_t> batch;
+    batch.clear();
+    for (const net::SessionOutbox::Entry& entry : entries) {
+        const std::span<const std::uint8_t> frame = entry.bytes();
+        if (!batch.empty() && batch.size() + frame.size() > kBatchBytes) {
+            writeFrame(batch);
+            batch.clear();
+        }
+        batch.insert(batch.end(), frame.begin(), frame.end());
+    }
+    if (!batch.empty()) {
+        writeFrame(batch);
+    }
+    if (batch.capacity() > kBatchBytes) {
+        std::vector<std::uint8_t>{}.swap(batch);
     }
 }
 

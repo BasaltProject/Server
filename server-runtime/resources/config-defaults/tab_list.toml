@@ -22,13 +22,13 @@ enabled = true
 # ceiling on how smooth any animation in here can look. 0 sends it once on join
 # and never again.
 #
-# One tick is what makes the animation below move. Lowering it is fine: a redraw
+# Two ticks is the pace of the animation below. Lowering it is fine: a redraw
 # only becomes a packet when the text it produces actually changed, so a static
 # panel stays free however often it is drawn. What costs is animated text, at one
-# packet per player per change. 1 is 20 a second per player; with a hundred
-# players that is 2000 packets a second for this panel alone, which is affordable
+# packet per player per change. 2 is 10 a second per player; with a hundred
+# players that is 1000 packets a second for this panel alone, which is affordable
 # but no longer nothing.
-update-interval-ticks = 1
+update-interval-ticks = 2
 
 [profiles.default]
 default = true

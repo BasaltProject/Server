@@ -754,7 +754,9 @@ void EntityVisibilityTracker::syncPlayerData(const PlayerSession& player) {
     const auto last = lastPlayerData_.find(player.entityId());
     const std::vector<SetEntityDataPacket::Entry> changes =
         now.changesFrom(last == lastPlayerData_.end() ? nullptr : &last->second);
-    lastPlayerData_.insert_or_assign(player.entityId(), now);
+    if (last == lastPlayerData_.end() || !changes.empty()) {
+        lastPlayerData_.insert_or_assign(player.entityId(), now);
+    }
     if (changes.empty()) {
         return;
     }

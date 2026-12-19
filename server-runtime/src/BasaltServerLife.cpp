@@ -2382,7 +2382,11 @@ void BasaltServer::startBedrockListener() {
         };
         context.lang = sharedLang;
         context.logger = logger_;
-        context.uiConfigs = [this] { return live_->current()->ui; };
+        context.uiConfigs = [this] {
+            std::shared_ptr<const config::ConfigSnapshot> snapshot = live_->current();
+            const config::UiConfigs* ui = &snapshot->ui;
+            return std::shared_ptr<const config::UiConfigs>{std::move(snapshot), ui};
+        };
         context.placeholders = &placeholders_;
         context.pluginSurfaces = pluginHooks().surfaces;
         if (worldRegistry_ != nullptr) {
