@@ -60,22 +60,32 @@ constexpr float kMaxBurstChunks = 64.0F;
     if (surfaces.sidebar) {
         plugin.sidebar = [&session]() -> std::optional<ui::SurfaceContent> {
             const player::PlayerSession* player = session.playerSession();
-            return player == nullptr ? std::nullopt
-                                     : session.options().plugins.surfaces.sidebar(player->uuid().toString());
+            const ClientSession::PluginHooks::Surfaces& held = session.options().plugins.surfaces;
+            // Asking costs the id as text for every player, every redraw, even with no plugin claiming anything.
+            if (player == nullptr || (held.holdsSidebar && !held.holdsSidebar())) {
+                return std::nullopt;
+            }
+            return held.sidebar(player->uuid().toString());
         };
     }
     if (surfaces.tabList) {
         plugin.tabList = [&session]() -> std::optional<ui::SurfaceContent> {
             const player::PlayerSession* player = session.playerSession();
-            return player == nullptr ? std::nullopt
-                                     : session.options().plugins.surfaces.tabList(player->uuid().toString());
+            const ClientSession::PluginHooks::Surfaces& held = session.options().plugins.surfaces;
+            if (player == nullptr || (held.holdsTabList && !held.holdsTabList())) {
+                return std::nullopt;
+            }
+            return held.tabList(player->uuid().toString());
         };
     }
     if (surfaces.bossBar) {
         plugin.bossBar = [&session]() -> std::optional<ui::SurfaceContent> {
             const player::PlayerSession* player = session.playerSession();
-            return player == nullptr ? std::nullopt
-                                     : session.options().plugins.surfaces.bossBar(player->uuid().toString());
+            const ClientSession::PluginHooks::Surfaces& held = session.options().plugins.surfaces;
+            if (player == nullptr || (held.holdsBossBar && !held.holdsBossBar())) {
+                return std::nullopt;
+            }
+            return held.bossBar(player->uuid().toString());
         };
     }
     return plugin;
