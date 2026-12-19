@@ -125,6 +125,7 @@ private:
 
     Hooks hooks_;
     std::size_t capacity_;
+    std::size_t evictAt_ = 0;
     mutable std::mutex mutex_;
 
     struct Demand {

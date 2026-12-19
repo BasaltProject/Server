@@ -633,7 +633,7 @@ bool ProtoChunks::step() {
 }
 
 std::vector<Chunk> ProtoChunks::evict() {
-    if (entries_.size() <= capacity_) {
+    if (entries_.size() <= capacity_ || entries_.size() < evictAt_) {
         return {};
     }
     refreshWants();
@@ -686,6 +686,8 @@ std::vector<Chunk> ProtoChunks::evict() {
         finishable_.erase(at);
         entries_.erase(entry);
     }
+    // While everything held is needed, looking again after every task only stalls the other workers.
+    evictAt_ = entries_.size() + (capacity_ / 8);
     return leaving;
 }
 
