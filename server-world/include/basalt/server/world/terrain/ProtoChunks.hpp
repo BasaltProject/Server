@@ -11,8 +11,11 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace basalt::server::world::terrain {
@@ -91,8 +94,30 @@ private:
     };
     struct Task;
 
+    // parity: `ChunkGenerationTask` order is the executor's in vanilla; here priority, then x, then z.
+    struct Order {
+        std::int32_t priority = 0;
+        std::int32_t x = 0;
+        std::int32_t z = 0;
+        std::int32_t sequence = 0;
+        auto operator<=>(const Order&) const = default;
+    };
+
     void refreshWants();
+    void addUnit(std::int32_t priority, std::int64_t at, std::int32_t full, std::int32_t outer);
+    void wantDecoration(std::int64_t at, const Order& order);
+    void wantTerrain(std::int64_t at, std::int32_t priority);
+    void dropDecorationWant(std::int64_t at);
+    void dropTerrainWant(std::int64_t at);
+    void lowerRequest(std::int64_t at, std::int32_t priority, bool member);
+    void resolved(std::int64_t at);
+    void requestGone(std::int64_t at);
+    void addReadyAreas(std::int64_t at);
+    void addArea(std::int64_t at, const Area& area);
+    [[nodiscard]] bool finishMayRun(std::int64_t at) const;
     [[nodiscard]] std::optional<Task> pick();
+    [[nodiscard]] std::optional<Task> pickFinish();
+    [[nodiscard]] std::optional<Task> pickDecoration();
     [[nodiscard]] bool decorationMayRun(std::int64_t chunk, const std::unordered_set<std::int64_t>& earlier) const;
     void runTask(Task& task);
     [[nodiscard]] std::vector<Chunk> evict();
@@ -119,11 +144,16 @@ private:
     std::unordered_set<std::int64_t> busy_;
     std::unordered_set<std::int64_t> decorating_;
     std::unordered_set<std::int64_t> persisting_;
-    std::unordered_map<std::int64_t, std::int32_t> decorationWants_;
+    std::unordered_map<std::int64_t, Order> decorationWants_;
+    std::set<std::pair<Order, std::int64_t>> decorationQueue_;
     std::unordered_map<std::int64_t, std::int32_t> terrainWants_;
-    std::vector<std::int64_t> decorationOrder_;
-    std::vector<std::int64_t> unresolved_;
-    bool wantsStale_ = true;
+    std::set<std::tuple<std::int32_t, std::int32_t, std::int32_t>> terrainQueue_;
+    std::set<std::pair<std::int32_t, std::int64_t>> resolveQueue_;
+    std::unordered_set<std::int64_t> unresolved_;
+    std::unordered_set<std::int64_t> finishable_;
+    std::int32_t widestArea_ = 0;
+    // Only a demand taken back needs the wants built again; everything else updates them in place.
+    bool wantsStale_ = false;
     std::uint64_t clock_ = 0;
 
     struct Finished {
