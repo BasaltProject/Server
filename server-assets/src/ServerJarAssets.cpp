@@ -2,8 +2,12 @@
 #include <basalt/wire/io/FileIO.hpp>
 #include <basalt/wire/io/ZipReader.hpp>
 
+#include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <format>
+#include <set>
+#include <thread>
 #include <utility>
 
 namespace basalt::server::assets {
@@ -95,21 +99,43 @@ std::expected<ServerJarAssets, AssetError> ServerJarAssets::open(std::string_vie
 
     logger.info([&] { return std::format("Unpacking {} data into {}...", versionId, dataRoot); });
     ServerJarAssets built{std::move(dataRoot), {}, std::move(logger)};
+    std::vector<std::string> wanted;
+    std::set<std::string> directories;
     for (const std::string& name : inner->entryNames()) {
-        if (name.ends_with('/')) {
-            continue;
-        }
-        if (!name.starts_with(kDataPrefix) && !name.starts_with(kLangPrefix)) {
-            continue;
-        }
-        const std::expected<std::vector<std::uint8_t>, wire::io::ZipError> bytes = inner->read(name);
-        if (!bytes.has_value()) {
+        if (name.ends_with('/') || (!name.starts_with(kDataPrefix) && !name.starts_with(kLangPrefix))) {
             continue;
         }
         const std::string path = built.pathFor(name);
-        wire::io::fileIO::createDirectories(path.substr(0, path.find_last_of('/')));
-        wire::io::fileIO::writeBytes(path, *bytes);
-        built.entryNames_.push_back(name);
+        directories.insert(path.substr(0, path.find_last_of('/')));
+        wanted.push_back(name);
+    }
+    for (const std::string& directory : directories) {
+        wire::io::fileIO::createDirectories(directory);
+    }
+    // Thousands of small files: inflating and writing them on every core is most of a first start.
+    std::vector<std::uint8_t> extracted(wanted.size(), 0);
+    std::atomic<std::size_t> next{0};
+    {
+        std::vector<std::jthread> workers;
+        const std::uint32_t threads = std::clamp(std::thread::hardware_concurrency(), 1U, 16U);
+        workers.reserve(threads);
+        for (std::uint32_t worker = 0; worker < threads; ++worker) {
+            workers.emplace_back([&] {
+                for (std::size_t at = next.fetch_add(1); at < wanted.size(); at = next.fetch_add(1)) {
+                    const std::expected<std::vector<std::uint8_t>, wire::io::ZipError> bytes = inner->read(wanted[at]);
+                    if (!bytes.has_value()) {
+                        continue;
+                    }
+                    wire::io::fileIO::writeBytes(built.pathFor(wanted[at]), *bytes);
+                    extracted[at] = 1;
+                }
+            });
+        }
+    }
+    for (std::size_t at = 0; at < wanted.size(); ++at) {
+        if (extracted[at] != 0) {
+            built.entryNames_.push_back(std::move(wanted[at]));
+        }
     }
     wire::io::fileIO::createDirectories(built.dataRoot_);
     wire::io::fileIO::writeText(built.dataRoot_ + "/.index", join(built.entryNames_));
