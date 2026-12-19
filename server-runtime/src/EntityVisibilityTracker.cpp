@@ -711,6 +711,11 @@ void EntityVisibilityTracker::syncPlayers() {
 void EntityVisibilityTracker::syncEquipmentOf(const PlayerSession& other) {
     if (const auto known = trackedEquipment_.find(other.entityId());
         known != trackedEquipment_.end() && known->second.size() == 2 + PlayerInventory::kArmourSlots) {
+        std::uint64_t& seen = equipmentRevisions_[other.entityId()];
+        if (seen == other.inventory.revision()) {
+            return;
+        }
+        seen = other.inventory.revision();
         const auto unchanged = [&](const std::size_t at, const std::int32_t slot) {
             return known->second[at] == other.inventory.at(slot);
         };

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 
 namespace basalt::server::runtime::player {
@@ -91,7 +92,15 @@ std::int32_t PlayerInventory::menuSlotOf(std::int32_t storageSlot) {
     return kMenuOffhand;
 }
 
-void PlayerInventory::setHeldSlot(std::int32_t value) { heldSlot_ = std::clamp(value, 0, kHotbarSize - 1); }
+std::uint64_t PlayerInventory::nextRevision() noexcept {
+    static std::atomic<std::uint64_t> last{0};
+    return ++last;
+}
+
+void PlayerInventory::setHeldSlot(std::int32_t value) {
+    heldSlot_ = std::clamp(value, 0, kHotbarSize - 1);
+    revision_ = nextRevision();
+}
 
 const std::optional<storage::StoredItemStack>& PlayerInventory::at(std::int32_t slot) const {
     if (slot < 0 || slot >= static_cast<std::int32_t>(slots_.size())) {
@@ -101,6 +110,7 @@ const std::optional<storage::StoredItemStack>& PlayerInventory::at(std::int32_t 
 }
 
 void PlayerInventory::set(std::int32_t slot, std::optional<storage::StoredItemStack> stack) {
+    revision_ = nextRevision();
     if (slot < 0 || slot >= static_cast<std::int32_t>(slots_.size())) {
         return;
     }
@@ -113,6 +123,7 @@ const std::optional<storage::StoredItemStack>& PlayerInventory::heldItem() const
 }
 
 std::int32_t PlayerInventory::add(const storage::StoredItemStack& stack) {
+    revision_ = nextRevision();
     if (stack.count <= 0) {
         return 0;
     }
@@ -201,6 +212,7 @@ std::int32_t PlayerInventory::countOf(std::string_view id) const {
 }
 
 std::int32_t PlayerInventory::take(std::string_view id, std::int32_t count) {
+    revision_ = nextRevision();
     std::int32_t left = count;
     for (const std::int32_t slot : fillOrder()) {
         if (left <= 0) {
@@ -223,6 +235,7 @@ std::int32_t PlayerInventory::take(std::string_view id, std::int32_t count) {
 }
 
 void PlayerInventory::clear() {
+    revision_ = nextRevision();
     for (std::optional<storage::StoredItemStack>& slot : slots_) {
         slot.reset();
     }
@@ -282,6 +295,7 @@ std::optional<std::int32_t> PlayerInventory::firstFreeSlot() const {
 }
 
 void PlayerInventory::swap(std::int32_t a, std::int32_t b) {
+    revision_ = nextRevision();
     std::swap(slots_[static_cast<std::size_t>(a)], slots_[static_cast<std::size_t>(b)]);
     changed_ = true;
 }
@@ -329,6 +343,7 @@ storage::StoredInventory PlayerInventory::snapshot() const {
 }
 
 void PlayerInventory::restore(const storage::StoredInventory& stored) {
+    revision_ = nextRevision();
     clear();
     for (std::size_t index = 0; index < stored.slots.size() && index < slots_.size(); index++) {
         slots_[index] = stored.slots[index];
