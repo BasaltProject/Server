@@ -234,6 +234,7 @@ std::uint64_t nextLightVersion() {
 
 Chunk::VersionedLight Chunk::sharedSkyLight(const std::function<PackedLight()>& compute) {
     const std::lock_guard<std::mutex> guard{light_->lock};
+    light_->touched.store(true);
     SharedLight held = light_->sky.load();
     if (held == nullptr || light_->staleSky.load()) {
         light_->staleSky.store(false);
@@ -247,6 +248,7 @@ Chunk::VersionedLight Chunk::sharedSkyLight(const std::function<PackedLight()>& 
 
 Chunk::VersionedLight Chunk::sharedBlockLight(const std::function<PackedLight()>& compute) {
     const std::lock_guard<std::mutex> guard{light_->lock};
+    light_->touched.store(true);
     SharedLight held = light_->block.load();
     if (held == nullptr || light_->staleBlock.load()) {
         light_->staleBlock.store(false);
@@ -281,6 +283,7 @@ void Chunk::markLightStale() {
 
 bool Chunk::storeLightSection(bool sky, std::size_t section, std::span<const std::uint8_t> bytes) {
     const std::lock_guard<std::mutex> guard{light_->lock};
+    light_->touched.store(true);
     AtomicSharedLight& layer = sky ? light_->sky : light_->block;
     const SharedLight held = layer.load();
     if (held == nullptr || section >= sectionCount()) {
@@ -296,6 +299,7 @@ bool Chunk::storeLightSection(bool sky, std::size_t section, std::span<const std
 
 void Chunk::replaceLight(const bool sky, const SharedLight& base, SharedLight patched) {
     const std::lock_guard<std::mutex> guard{light_->lock};
+    light_->touched.store(true);
     AtomicSharedLight& layer = sky ? light_->sky : light_->block;
     if (layer.load() != base) {
         (sky ? light_->staleSky : light_->staleBlock).store(true);
@@ -306,6 +310,10 @@ void Chunk::replaceLight(const bool sky, const SharedLight& base, SharedLight pa
 }
 
 void Chunk::invalidateLight() {
+    // Generation writes every block through here, long before any light exists to drop.
+    if (!light_->touched.load()) {
+        return;
+    }
     const std::lock_guard<std::mutex> guard{light_->lock};
     light_->hasSky.store(false, std::memory_order_release);
     light_->hasBlock.store(false, std::memory_order_release);
@@ -315,6 +323,7 @@ void Chunk::invalidateLight() {
     light_->staleBlock.store(false);
     light_->skyVersion = 0;
     light_->blockVersion = 0;
+    light_->touched.store(false);
 }
 
 void Chunk::increaseInhabitedTime(std::int64_t delta) {

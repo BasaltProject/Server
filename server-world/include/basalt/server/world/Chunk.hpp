@@ -432,6 +432,7 @@ private:
         std::atomic<bool> hasBlock{false};
         std::atomic<bool> staleSky{false};
         std::atomic<bool> staleBlock{false};
+        std::atomic<bool> touched{false};
         std::uint64_t skyVersion = 0;
         std::uint64_t blockVersion = 0;
     };

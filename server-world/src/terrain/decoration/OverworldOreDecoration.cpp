@@ -37,8 +37,8 @@ constexpr std::array<std::array<std::int32_t, 3>, 6> kDirections = {
     if (!stateId.has_value()) {
         return false;
     }
-    const std::optional<registry::BlockState> block = registry::blocks::byStateId(*stateId);
-    return block.has_value() && block->block.path() == "water";
+    const wire::common::Identifier* block = registry::blocks::blockOf(*stateId);
+    return block != nullptr && block->path() == "water";
 }
 
 void removeContainedSpheres(std::vector<double>& spheres, std::int32_t size) {
@@ -90,11 +90,11 @@ void removeContainedSpheres(std::vector<double>& spheres, std::int32_t size) {
     if (!stateId.has_value()) {
         return false;
     }
-    const std::optional<registry::BlockState> block = registry::blocks::byStateId(*stateId);
-    if (!block.has_value()) {
+    const wire::common::Identifier* block = registry::blocks::blockOf(*stateId);
+    if (block == nullptr) {
         return false;
     }
-    const std::string blockPath = block->block.path();
+    const std::string& blockPath = block->path();
     const Target* target = nullptr;
     for (const Target& candidate : config.targets) {
         if (targetMatches(candidate, blockPath, y)) {
