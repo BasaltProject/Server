@@ -78,17 +78,22 @@ void RealRecipes::load(const Jar& jar) {
     };
 
     const std::vector<std::pair<Identifier, std::string>> entries = datapack::dataFiles(jar.entriesUnder, "recipe");
+    std::vector<std::optional<std::expected<crafting::Recipe, crafting::RecipeParseError>>> parsed(entries.size());
+    datapack::forEachInParallel(entries.size(), [&](std::size_t at) {
+        if (const std::optional<std::string> text = jar.readText(entries[at].second)) {
+            parsed[at] = crafting::recipeJson::parse(*text, resolveTag);
+        }
+    });
     std::int32_t skipped = 0;
-    for (const auto& [id, entry] : entries) {
+    for (std::size_t at = 0; at < entries.size(); ++at) {
+        const auto& [id, entry] = entries[at];
         ids_.insert(id);
-        const std::optional<std::string> text = jar.readText(entry);
-        if (!text.has_value()) {
+        if (!parsed[at].has_value()) {
             logger_.debug([&] { return "Skipped " + entry + ": no such entry"; });
             ++skipped;
             continue;
         }
-        const std::expected<crafting::Recipe, crafting::RecipeParseError> recipe =
-            crafting::recipeJson::parse(*text, resolveTag);
+        const std::expected<crafting::Recipe, crafting::RecipeParseError>& recipe = *parsed[at];
         if (!recipe.has_value()) {
             logger_.debug([&] { return "Skipped " + entry + ": " + recipe.error().message; });
             ++skipped;
