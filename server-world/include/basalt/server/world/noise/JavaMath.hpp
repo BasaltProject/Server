@@ -56,9 +56,13 @@ namespace basalt::server::world::noise::javaMath {
     return static_cast<std::int32_t>(value);
 }
 
-[[nodiscard]] inline std::int32_t floor(double value) noexcept { return toInt(std::floor(value)); }
+// Truncate and correct rather than std::floor, which is a libm call without SSE4.1.
+[[nodiscard]] inline std::int32_t floor(double value) noexcept {
+    const std::int32_t truncated = toInt(value);
+    return value < truncated && truncated != -2147483647 - 1 ? truncated - 1 : truncated;
+}
 
-[[nodiscard]] inline std::int32_t floor(float value) noexcept { return toInt(std::floor(static_cast<double>(value))); }
+[[nodiscard]] inline std::int32_t floor(float value) noexcept { return floor(static_cast<double>(value)); }
 
 [[nodiscard]] constexpr float lerp(float alpha, float p0, float p1) noexcept { return p0 + alpha * (p1 - p0); }
 
