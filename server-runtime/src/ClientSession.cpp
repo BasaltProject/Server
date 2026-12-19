@@ -147,7 +147,12 @@ ClientSession::ClientSession(wire::io::TcpConnection connection, Options options
       playerUi_(
           options_.ui, *options_.placeholders,
           [this](std::int32_t id, const std::function<void(wire::io::ByteBuffer&)>& write) {
-              sendPlayPacket(id, write);
+              // Every player is shown the same tab list, so it is compressed once for all of them.
+              if (id == play::TabListPacket::kId) {
+                  sendDeduplicated(id, write);
+              } else {
+                  sendPlayPacket(id, write);
+              }
           },
           surfacesOf(*this)),
       menus_(std::make_unique<ContainerMenuController>(
