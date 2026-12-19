@@ -19,7 +19,7 @@ constexpr std::int32_t kFallbackCores = 4;
 constexpr std::int32_t kReservedCores = 2;
 
 // Past this, region writes and the send budget limit exploration, not the pool.
-constexpr std::int32_t kMaxWorkers = 12;
+constexpr std::int32_t kMaxWorkers = 20;
 
 constexpr std::chrono::milliseconds kIdlePoll{1};
 constexpr std::chrono::milliseconds kAwaitPoll{10};
