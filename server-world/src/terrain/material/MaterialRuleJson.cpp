@@ -80,7 +80,15 @@ public:
     explicit BiomeCondition(std::set<std::string, std::less<>> biomes) : biomes_(std::move(biomes)) {}
 
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
-        return lazy(context, false, [this, &context]() { return biomes_.contains(context.biome()); });
+        // Columns repeat the same biome for long runs, and names stay put while the context lives.
+        return lazy(context, false,
+                    [this, &context, last = static_cast<const std::string*>(nullptr), held = false]() mutable {
+                        if (const std::string& biome = context.biome(); &biome != last) {
+                            last = &biome;
+                            held = biomes_.contains(biome);
+                        }
+                        return held;
+                    });
     }
 
 private:
