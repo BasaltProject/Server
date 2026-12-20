@@ -17,7 +17,12 @@ basalt_embed_text(server-plugins-lua-prelude
         ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/storage.lua
         ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/worlds.lua
         ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/entities.lua
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/inventory.lua)
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/inventory.lua
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/hud.lua
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/ui.lua
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/items.lua
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/packets.lua
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/services.lua)
 
 basalt_module(server-plugins
     SOURCES

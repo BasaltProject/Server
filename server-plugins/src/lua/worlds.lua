@@ -120,3 +120,59 @@ function core.Player:current_world()
 end
 
 core.world = world
+
+basalt.structures = {}
+
+function basalt.structures.list()
+    return read("structures", raw.structure_list())
+end
+
+function basalt.structures.get(id)
+    local status, bytes = raw.structure_get(id)
+    if status == -1 then
+        return nil
+    end
+    check(status, "structure get")
+    return bytes
+end
+
+function basalt.structures.put(id, nbt, mode)
+    check(raw.structure_put(id, nbt, mode or 0), "structure put")
+end
+
+function basalt.structures.remove(id, mode)
+    local status = raw.structure_remove(id, mode or 0)
+    if status ~= -1 then
+        check(status, "structure remove")
+    end
+end
+
+function basalt.structures.place(structure, spec)
+    local nbt = structure
+    if not structure:find("\0", 1, true) then
+        nbt = basalt.structures.get(structure) or error("unknown structure " .. structure, 2)
+    end
+    local status = raw.structure_place(nbt, encode(spec))
+    if status == -1 then
+        return false
+    end
+    check(status, "structure place")
+    return true
+end
+
+function basalt.structures.scan(structure, spec)
+    local nbt = structure
+    if not structure:find("\0", 1, true) then
+        nbt = basalt.structures.get(structure) or error("unknown structure " .. structure, 2)
+    end
+    return read("structure scan", raw.structure_scan(nbt, encode(spec or {})))
+end
+
+function World:capture_structure(x, y, z, size_x, size_y, size_z, mode)
+    local status, nbt = raw.structure_capture(self.handle, x, y, z, size_x, size_y, size_z, mode or flags.load)
+    if status == -1 then
+        return nil
+    end
+    check(status, "capture_structure")
+    return nbt
+end
