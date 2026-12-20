@@ -574,7 +574,6 @@ void ClientSession::enterPlay() {
         worldNames.push_back(loaded->levelKey());
     }
     const bool online = options_.onlineMode != nullptr;
-    chunkStreamer_->awaitSpawnChunks(player.x, player.z);
     sendCompressed(play::LoginPlayPacket::kId, [&](wire::io::ByteBuffer& buffer) {
         play::LoginPlayPacket{.entityId = entityId,
                               .isHardcore = currentWorld() != nullptr && currentWorld()->hardcore(),
