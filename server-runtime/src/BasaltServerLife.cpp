@@ -99,7 +99,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -250,44 +249,20 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
         options_.onReady();
     }
 
-    const auto serveOnThread = [this](wire::io::TcpConnection incoming) {
-        auto finished = std::make_shared<std::atomic<bool>>(false);
-        const std::int64_t socket = incoming.nativeHandle();
-        connections_.push_back(ConnectionThread{
-            finished, socket, std::jthread{[this, finished, connection = std::move(incoming)]() mutable {
-                wire::common::nameCurrentThread("Connection");
-                serveConnection(std::move(connection));
-                finished->store(true);
-            }}});
-        std::erase_if(connections_, [](const ConnectionThread& entry) { return entry.finished->load(); });
-    };
-    // Whoever tried to join while the server was loading comes in first.
-    std::vector<wire::io::TcpConnection> early;
-    if (listenerHeld && listener_.has_value()) {
-        early = options_.loading->takeWaiting();
-    }
-    if (early.empty()) {
-        // Loading leaves freed heap and code that will not run again resident.
-        memoryReleaser_.request(true);
-    } else {
-        world::LoadedWorld& home = worldRegistry_->defaultWorld();
-        const std::int32_t homeX = static_cast<std::int32_t>(std::floor(home.spawn()[0])) >> 4;
-        const std::int32_t homeZ = static_cast<std::int32_t>(std::floor(home.spawn()[2])) >> 4;
-        for (std::int32_t dx = -3; dx <= 3; dx++) {
-            for (std::int32_t dz = -3; dz <= 3; dz++) {
-                home.generationQueue().request(homeX + dx, homeZ + dz, 0);
-            }
-        }
-    }
-    for (wire::io::TcpConnection& waiting : early) {
-        serveOnThread(std::move(waiting));
-    }
     while (accepting_.load() && listener_.has_value()) {
         std::expected<wire::io::TcpConnection, wire::io::SocketError> accepted = listener_->accept();
         if (!accepted.has_value()) {
             break;
         }
-        serveOnThread(std::move(*accepted));
+        auto finished = std::make_shared<std::atomic<bool>>(false);
+        const std::int64_t socket = accepted->nativeHandle();
+        connections_.push_back(ConnectionThread{
+            finished, socket, std::jthread{[this, finished, connection = std::move(*accepted)]() mutable {
+                wire::common::nameCurrentThread("Connection");
+                serveConnection(std::move(connection));
+                finished->store(true);
+            }}});
+        std::erase_if(connections_, [](const ConnectionThread& entry) { return entry.finished->load(); });
     }
 
     awaitShutdown();
@@ -2407,11 +2382,7 @@ void BasaltServer::startBedrockListener() {
         };
         context.lang = sharedLang;
         context.logger = logger_;
-        context.uiConfigs = [this] {
-            std::shared_ptr<const config::ConfigSnapshot> snapshot = live_->current();
-            const config::UiConfigs* ui = &snapshot->ui;
-            return std::shared_ptr<const config::UiConfigs>{std::move(snapshot), ui};
-        };
+        context.uiConfigs = [this] { return live_->current()->ui; };
         context.placeholders = &placeholders_;
         context.pluginSurfaces = pluginHooks().surfaces;
         if (worldRegistry_ != nullptr) {

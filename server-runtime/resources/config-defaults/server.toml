@@ -440,6 +440,10 @@ enabled = true
 # The most memory one plugin's own objects may take, in megabytes.
 memory-mb = 32
 
+# What one Lua plugin callback may run before it is cut off, counted in loop iterations and calls.
+# Only Lua plugins are metered this way; WebAssembly plugins are limited by time.
+lua-instructions-per-turn = 250000
+
 # The data of a plugin that is no longer installed: "warn" names it at every startup,
 # "quiet" stops asking. Nothing is ever deleted on its own: /plugins purge does that.
 orphan-data = "warn"

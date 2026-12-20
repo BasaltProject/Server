@@ -7,12 +7,6 @@
 
 namespace basalt::server::world::terrain::decoration {
 
-std::uint64_t PlacementRegion::packed(std::int32_t x, std::int32_t y, std::int32_t z) noexcept {
-    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x) & 0x3FFFFFFU) << 38) |
-           (static_cast<std::uint64_t>(static_cast<std::uint32_t>(z) & 0x3FFFFFFU) << 12) |
-           (static_cast<std::uint32_t>(y) & 0xFFFU);
-}
-
 std::optional<std::int32_t> PlacementRegion::oceanFloorHeight(std::int32_t x, std::int32_t z) const {
     if ((x >> 4) == chunk_->chunkX() && (z >> 4) == chunk_->chunkZ()) {
         return chunk_->worldgenHeightAt(x & 15, z & 15, HeightmapType::OceanFloor);
@@ -63,8 +57,11 @@ std::optional<std::int32_t> PlacementRegion::blockStateId(std::int32_t x, std::i
     if ((x >> 4) == chunk_->chunkX() && (z >> 4) == chunk_->chunkZ()) {
         return chunk_->blockStateId(x & 15, y, z & 15);
     }
-    if (const auto written = externalWrites_.find(packed(x, y, z)); written != externalWrites_.end()) {
-        return written->second;
+    const std::array<std::int32_t, 3> key = {x, y, z};
+    for (const auto& [position, stateId] : externalWrites_) {
+        if (position == key) {
+            return stateId;
+        }
     }
     // parity: an earlier step may have queued a write here; only the chunk holds every step's buffer.
     if (const std::optional<std::int32_t> queued = chunk_->queuedDecorationStateId(x, y, z); queued.has_value()) {
@@ -83,18 +80,24 @@ void PlacementRegion::setBlockStateId(std::int32_t x, std::int32_t y, std::int32
         return;
     }
 
-    const std::uint64_t key = packed(x, y, z);
+    const std::array<std::int32_t, 3> key = {x, y, z};
     std::int32_t observed = registry::blocks::air().stateId;
-    if (const auto written = externalWrites_.find(key); written != externalWrites_.end()) {
-        observed = written->second;
-        written->second = stateId;
-    } else {
+    bool known = false;
+    for (auto& [position, value] : externalWrites_) {
+        if (position == key) {
+            observed = value;
+            value = stateId;
+            known = true;
+            break;
+        }
+    }
+    if (!known) {
         if (externalBlockState_) {
             if (const std::optional<std::int32_t> outside = externalBlockState_(x, y, z); outside.has_value()) {
                 observed = *outside;
             }
         }
-        externalWrites_.emplace(key, stateId);
+        externalWrites_.emplace_back(key, stateId);
     }
 
     const GeneratedBlockWritePolicy policy =

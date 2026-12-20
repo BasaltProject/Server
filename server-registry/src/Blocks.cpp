@@ -64,14 +64,6 @@ const BlockHardness* hardnessOf(const Identifier& block) {
     return found == tables().hardnessByBlock.end() ? nullptr : &found->second;
 }
 
-const Identifier* blockOf(std::int32_t stateId) {
-    if (const Identifier* owner = blockStateDefinitions::blockOf(stateId)) {
-        return owner;
-    }
-    const BlockState* entry = tables().registry.byId(stateId);
-    return entry == nullptr ? nullptr : &entry->block;
-}
-
 std::optional<BlockState> byStateId(std::int32_t stateId) {
     const Identifier* owner = blockStateDefinitions::blockOf(stateId);
     if (owner != nullptr) {

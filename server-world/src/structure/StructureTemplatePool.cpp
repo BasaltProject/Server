@@ -183,9 +183,6 @@ std::vector<StructurePoolElement> StructureTemplatePool::getShuffledTemplates(ra
 }
 
 std::int32_t StructureTemplatePool::maxHeight(const PoolTemplateLoader& loader) const {
-    if (const std::int32_t known = maxHeight_->load(std::memory_order_relaxed); known >= 0) {
-        return known;
-    }
     std::int32_t tallest = 0;
     for (const StructurePoolElement& element : templates_) {
         if (element.kind() == StructurePoolElement::Kind::Empty) {
@@ -194,7 +191,6 @@ std::int32_t StructureTemplatePool::maxHeight(const PoolTemplateLoader& loader) 
         const StructureBoundingBox box = element.getBoundingBox(loader, StructurePos{0, 0, 0}, StructureRotation::None);
         tallest = std::max(tallest, box.maxY - box.minY + 1);
     }
-    maxHeight_->store(tallest, std::memory_order_relaxed);
     return tallest;
 }
 

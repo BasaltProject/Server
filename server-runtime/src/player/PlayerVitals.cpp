@@ -31,9 +31,6 @@ void tickVitals(PlayerSession& player, const VitalsContext& context) {
     if (player.invulnerableTicks > 0) {
         player.invulnerableTicks--;
     }
-    if (player.clientLoadTicks > 0) {
-        player.clientLoadTicks--;
-    }
     // parity: `Player.tick`, which counts this up for as long as the player is not swinging.
     player.ticksSinceSwing++;
     if (context.armorWatch) {

@@ -615,7 +615,8 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         std::vector<timings::PluginFacts> found;
         if (plugins_ != nullptr) {
             for (const server::plugins::PluginStatus& status : plugins_->statuses()) {
-                found.push_back({status.id, status.name, status.version, status.errors, status.disabled});
+                found.push_back({status.id, status.name, status.version, status.errors, status.disabled,
+                                 status.runtime == "Lua" ? "lua" : "wasm"});
             }
         }
         for (const bukkit::JavaPluginJar& jar : javaPlugins_) {
@@ -630,6 +631,11 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         std::vector<std::string> threads;
         for (std::string& java : javaProfile()) {
             threads.push_back(std::move(java));
+        }
+        if (plugins_ != nullptr) {
+            for (std::string& lua : plugins_->luaProfile()) {
+                threads.push_back(std::move(lua));
+            }
         }
         return threads;
     };
@@ -1163,6 +1169,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
 
     // Read once, not swapped by a reload: the limits are baked into a plugin's state when it loads.
     plugins_ = std::make_unique<server::plugins::PluginHost>(*pluginServices_, config.pluginMemoryBytes);
+    plugins_->setLuaInstructionsPerTurn(config.pluginLuaInstructionsPerTurn);
     plugins_->setWasmCacheDirectory(".basalt/wasm-cache");
     static_cast<void>(wired_.dispatcher->registerCommand(std::make_shared<plugins::PluginsCommand>(
         *plugins_,

@@ -184,7 +184,7 @@ void UiStateSync::tickUi() {
         return;
     }
     const ClientSession::PluginHooks& plugins = owner_->options().plugins;
-    const bool anyEnabled = owner_->options().ui && owner_->options().ui()->anyEnabled();
+    const bool anyEnabled = owner_->options().ui && owner_->options().ui().anyEnabled();
     const bool pluginDraws = (plugins.surfaces.holdsSidebar && plugins.surfaces.holdsSidebar()) ||
                              (plugins.surfaces.holdsBossBar && plugins.surfaces.holdsBossBar());
     if (!anyEnabled && !pluginDraws) {

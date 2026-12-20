@@ -5,7 +5,6 @@
 #include <basalt/server/world/structure/StructureProcessor.hpp>
 #include <basalt/server/world/structure/StructureTemplate.hpp>
 
-#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -104,8 +103,6 @@ public:
 private:
     std::string fallback_;
     std::vector<StructurePoolElement> templates_;
-    // parity: `StructureTemplatePool.maxSize`, filled on first use and kept for the pool's life.
-    std::shared_ptr<std::atomic<std::int32_t>> maxHeight_ = std::make_shared<std::atomic<std::int32_t>>(-1);
 };
 
 } // namespace basalt::server::world::structure

@@ -73,6 +73,7 @@ struct BasaltConfig {
 
     bool pluginsEnabled = true;
     std::int64_t pluginMemoryBytes = 32LL * 1024 * 1024;
+    std::int64_t pluginLuaInstructionsPerTurn = 250000;
     std::map<std::string, std::vector<std::string>, std::less<>> pluginAllowances;
     std::string orphanData = "warn";
     std::vector<std::string> pluginTrustedKeys;

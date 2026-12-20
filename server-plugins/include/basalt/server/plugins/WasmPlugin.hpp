@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/wire/wasm/Engine.hpp>
+#include <basalt/wire/wasm/Guest.hpp>
 
 #include <cstdint>
 #include <expected>
@@ -16,13 +17,18 @@ namespace wasm {
 class State;
 }
 
-/// A plugin written against the WebAssembly ABI: one module instance, its handle tables and its registrations.
+/// A plugin written against the ABI, in WASM or Lua: its code, its handle tables and its registrations.
 class WasmPlugin {
 public:
     /// Compiles (through `cacheDir` when it is not empty), links the ABI imports and instantiates; init has not run.
     [[nodiscard]] static std::expected<std::unique_ptr<WasmPlugin>, std::string>
     create(PluginHost& host, LoadedPlugin& plugin, const wire::wasm::Engine& engine,
            std::span<const std::uint8_t> module, const std::string& cacheDir);
+
+    /// The same for a Lua script; init runs its main chunk.
+    [[nodiscard]] static std::expected<std::unique_ptr<WasmPlugin>, std::string>
+    createLua(PluginHost& host, LoadedPlugin& plugin, std::string source, std::size_t memoryBytes,
+              std::int64_t instructionsPerTurn);
 
     WasmPlugin(const WasmPlugin&) = delete;
     WasmPlugin& operator=(const WasmPlugin&) = delete;
@@ -39,6 +45,9 @@ public:
 
     /// Traps the guest call in progress, from any thread.
     void interrupt() noexcept;
+
+    /// The running code of the plugin, or null once it was closed.
+    [[nodiscard]] const wire::wasm::Guest* guest() const noexcept;
 
 private:
     struct Key {

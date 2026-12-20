@@ -1,8 +1,6 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
-#include <span>
 
 namespace basalt::server::runtime::net {
 
@@ -14,9 +12,6 @@ namespace basalt::server::runtime::net {
 
 /// Makes a blocking read give up after this long; zero removes the limit.
 [[nodiscard]] bool setReceiveTimeout(std::int64_t handle, std::int32_t millis) noexcept;
-
-/// Copies what has arrived without consuming it, waiting for the first byte; zero when nothing can be read.
-[[nodiscard]] std::size_t peekSocket(std::int64_t handle, std::span<std::uint8_t> into) noexcept;
 
 /// Ends both directions, waking a thread blocked on the socket without releasing its descriptor.
 void shutdownSocket(std::int64_t handle) noexcept;

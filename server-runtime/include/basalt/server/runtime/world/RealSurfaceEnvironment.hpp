@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -31,10 +32,12 @@ public:
                                             server::world::densityfunction::SamplerContext* context) const override;
 
 private:
-    [[nodiscard]] static const std::string& nameOf(std::string_view biome);
+    [[nodiscard]] const std::string& nameOf(std::string_view biome) const;
 
     std::int64_t biomeZoomSeed_;
     server::world::terrain::OverworldBiomeSource biomeSource_;
+    mutable std::mutex mutex_;
+    mutable std::map<std::string, std::string, std::less<>> biomeNames_;
 };
 
 } // namespace basalt::server::runtime::world

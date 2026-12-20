@@ -1,6 +1,8 @@
+#include "../lua/LuaHost.hpp"
 #include "WasmMenus.hpp"
 #include "WasmState.hpp"
 
+#include <basalt/wire/wasm/Instance.hpp>
 #include <basalt/wire/wasm/Module.hpp>
 
 #include <algorithm>
@@ -8,6 +10,15 @@
 
 namespace basalt::server::plugins {
 namespace {
+/// The part of a plugin that does not depend on its language.
+[[nodiscard]] std::unique_ptr<wasm::State> newState(PluginHost& host, LoadedPlugin& plugin) {
+    auto state = std::make_unique<wasm::State>(host, plugin);
+    wasm::addAllImports(*state, state->imports);
+    wasm::State* raw = state.get();
+    static_cast<void>(plugin.registrations.add("menus", [raw] { raw->menus->closeAll(*raw); }));
+    return state;
+}
+
 void wasiLog(void* user, std::int32_t fd, std::string_view text) {
     auto& state = *static_cast<wasm::State*>(user);
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
@@ -65,23 +76,34 @@ std::expected<std::unique_ptr<WasmPlugin>, std::string> WasmPlugin::create(Plugi
     if (!compiled) {
         return std::unexpected("the module was rejected: " + compiled.error().message);
     }
-    auto state = std::make_unique<wasm::State>(host, plugin);
-    wasm::addAllImports(*state, state->imports);
+    std::unique_ptr<wasm::State> state = newState(host, plugin);
     wire::wasm::Result<wire::wasm::Instance> instance = wire::wasm::Instance::create(
         *compiled,
         wire::wasm::InstanceOptions{state->imports, wire::wasm::WasiHooks{state.get(), wasiLog, nullptr, nullptr}});
     if (!instance) {
         return std::unexpected("the module could not be started: " + instance.error().message);
     }
-    state->instance.emplace(std::move(*instance));
-    wasm::State* raw = state.get();
-    static_cast<void>(plugin.registrations.add("menus", [raw] { raw->menus->closeAll(*raw); }));
+    state->guest = std::make_unique<wire::wasm::InstanceGuest>(std::move(*instance));
+    return std::make_unique<WasmPlugin>(Key{}, std::move(state));
+}
+
+std::expected<std::unique_ptr<WasmPlugin>, std::string> WasmPlugin::createLua(PluginHost& host, LoadedPlugin& plugin,
+                                                                              std::string source,
+                                                                              std::size_t memoryBytes,
+                                                                              std::int64_t instructionsPerTurn) {
+    std::unique_ptr<wasm::State> state = newState(host, plugin);
+    wire::wasm::Result<std::unique_ptr<wire::wasm::Guest>> guest =
+        lua::createLuaHost(*state, std::move(source), memoryBytes, instructionsPerTurn);
+    if (!guest) {
+        return std::unexpected(guest.error().message);
+    }
+    state->guest = std::move(*guest);
     return std::make_unique<WasmPlugin>(Key{}, std::move(state));
 }
 
 bool WasmPlugin::start() {
     wasm::State& state = *state_;
-    if (!guarded(state, "init", [&state] { return state.instance->init(); })) {
+    if (!guarded(state, "init", [&state] { return state.guest->init(); })) {
         return false;
     }
     runListeners(state, state.enable, "plugin.enable");
@@ -95,9 +117,11 @@ void WasmPlugin::stop() {
 
 void WasmPlugin::close() { state_->close(); }
 
+const wire::wasm::Guest* WasmPlugin::guest() const noexcept { return state_->guest.get(); }
+
 void WasmPlugin::interrupt() noexcept {
-    if (state_->instance.has_value()) {
-        state_->instance->interrupt();
+    if (state_->guest != nullptr) {
+        state_->guest->interrupt();
     }
 }
 } // namespace basalt::server::plugins

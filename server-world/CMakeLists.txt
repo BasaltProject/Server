@@ -37,7 +37,6 @@ basalt_module(server-world
     src/climate/SpawnFinder.cpp
         src/climate/OverworldBiomes.cpp
         src/light/Light.cpp
-        src/light/LightSection.cpp
         src/light/LightSpread.cpp
         src/light/LightUpdate.cpp
         src/light/LightWindow.cpp

@@ -433,6 +433,8 @@ std::expected<BasaltConfig, std::string> BasaltConfig::fromToml(const TomlTable&
             std::max<std::int64_t>(plugins->integer("memory-mb").value_or(defaults.pluginMemoryBytes / 1024 / 1024),
                                    1) *
             1024 * 1024;
+        config.pluginLuaInstructionsPerTurn = std::max<std::int64_t>(
+            plugins->integer("lua-instructions-per-turn").value_or(defaults.pluginLuaInstructionsPerTurn), 1000);
         config.orphanData = std::string{plugins->string("orphan-data").value_or(defaults.orphanData)};
         config.pluginTrustedKeys = plugins->stringList("trusted-keys");
         if (const TomlTable* allow = plugins->table("allow"); allow != nullptr) {

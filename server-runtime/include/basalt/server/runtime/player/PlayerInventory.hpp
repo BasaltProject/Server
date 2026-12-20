@@ -59,9 +59,6 @@ public:
     /// parity: `Inventory.setChanged`.
     [[nodiscard]] bool changed() const noexcept { return changed_; }
 
-    /// Differs from every earlier value, of any inventory, once a slot or the held slot may have changed.
-    [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
-
     void clearChanged() noexcept { changed_ = false; }
 
     [[nodiscard]] std::int32_t heldSlot() const noexcept { return heldSlot_; }
@@ -116,9 +113,6 @@ private:
     bool changed_ = true;
     std::int32_t heldSlot_ = 0;
     std::int32_t slotLimit_ = kSlotLimit;
-    std::uint64_t revision_ = nextRevision();
-
-    [[nodiscard]] static std::uint64_t nextRevision() noexcept;
 };
 
 } // namespace basalt::server::runtime::player

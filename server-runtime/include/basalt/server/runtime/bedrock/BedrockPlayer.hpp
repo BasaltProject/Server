@@ -112,7 +112,7 @@ public:
         std::function<void(player::PlayerSession&, float amount)> heal;
 
         std::function<void(player::PlayerSession&, std::int32_t x, std::int32_t y, std::int32_t z)> breakBlock;
-        std::function<std::shared_ptr<const config::UiConfigs>()> uiConfigs;
+        std::function<config::UiConfigs()> uiConfigs;
         ui::PluginSurfaces pluginSurfaces;
         const wire::common::placeholder::PlaceholderRegistry* placeholders = nullptr;
 

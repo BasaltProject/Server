@@ -39,9 +39,6 @@ namespace blocks {
 
 [[nodiscard]] std::optional<BlockState> byStateId(std::int32_t stateId);
 
-/// The block a state belongs to, without building the state; null for an unknown id.
-[[nodiscard]] const wire::common::Identifier* blockOf(std::int32_t stateId);
-
 // parity: `BlockStateParser`.
 [[nodiscard]] std::optional<std::int32_t> stateIdOf(const wire::common::Identifier& block,
                                                     const std::map<std::string, std::string>& properties);

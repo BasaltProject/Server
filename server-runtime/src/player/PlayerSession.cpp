@@ -129,7 +129,6 @@ void PlayerSession::resetForRespawn() {
     }
     keepLevelOnRespawn = false;
     dead = false;
-    clientLoadTicks = kClientLoadTimeoutTicks;
     flying = gamemode == wire::protocol::play::Gamemode::Spectator;
     sprinting = false;
     vehicleId.reset();

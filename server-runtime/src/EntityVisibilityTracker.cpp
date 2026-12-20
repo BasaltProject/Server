@@ -711,11 +711,6 @@ void EntityVisibilityTracker::syncPlayers() {
 void EntityVisibilityTracker::syncEquipmentOf(const PlayerSession& other) {
     if (const auto known = trackedEquipment_.find(other.entityId());
         known != trackedEquipment_.end() && known->second.size() == 2 + PlayerInventory::kArmourSlots) {
-        std::uint64_t& seen = equipmentRevisions_[other.entityId()];
-        if (seen == other.inventory.revision()) {
-            return;
-        }
-        seen = other.inventory.revision();
         const auto unchanged = [&](const std::size_t at, const std::int32_t slot) {
             return known->second[at] == other.inventory.at(slot);
         };
@@ -759,9 +754,7 @@ void EntityVisibilityTracker::syncPlayerData(const PlayerSession& player) {
     const auto last = lastPlayerData_.find(player.entityId());
     const std::vector<SetEntityDataPacket::Entry> changes =
         now.changesFrom(last == lastPlayerData_.end() ? nullptr : &last->second);
-    if (last == lastPlayerData_.end() || !changes.empty()) {
-        lastPlayerData_.insert_or_assign(player.entityId(), now);
-    }
+    lastPlayerData_.insert_or_assign(player.entityId(), now);
     if (changes.empty()) {
         return;
     }

@@ -450,7 +450,6 @@ void PlayerLifecycle::refreshProfile() {
         wire::protocol::play::PlayerInfoUpdatePacket::initializing({entry}).write(buffer);
     });
     // parity: `ServerPlayer.refreshPlayer`'s respawn in place keeps the data of the player and loses the world.
-    session->clientLoadTicks = PlayerSession::kClientLoadTimeoutTicks;
     owner_->entityTracker().forgetEverythingDrawn();
     owner_->sendCompressed(wire::protocol::play::RespawnPacket::kId, [&](wire::io::ByteBuffer& buffer) {
         wire::protocol::play::RespawnPacket{.spawnInfo = owner_->spawnInfo(session->gamemode), .dataToKeep = 3}.write(

@@ -1,0 +1,5 @@
+Basalt Server includes software developed by others.
+
+Lua 5.5, used to run Lua plugins (with the instruction budget patch in wire/vcpkg-overlays/ports/lua)
+Copyright (C) 1994-2025 Lua.org, PUC-Rio.
+Released under the MIT license: https://www.lua.org/license.html

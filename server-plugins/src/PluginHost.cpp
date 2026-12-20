@@ -63,6 +63,7 @@ std::vector<PluginStatus> PluginHost::statuses() const {
                                    .name = plugin->manifest.name,
                                    .version = plugin->manifest.version,
                                    .origin = plugin->pkg->origin(),
+                                   .runtime = plugin->manifest.main.ends_with(".lua") ? "Lua" : "WASM",
                                    .editable = plugin->pkg->editable(),
                                    .registrations = static_cast<std::int32_t>(plugin->registrations.size()),
                                    .errorStreak = plugin->strikes,
@@ -71,6 +72,34 @@ std::vector<PluginStatus> PluginHost::statuses() const {
                                    .commands = std::move(usages)});
     }
     return out;
+}
+
+std::vector<std::string> PluginHost::luaProfile() const {
+    std::string children;
+    double total = 0;
+    for (const std::unique_ptr<LoadedPlugin>& plugin : plugins_) {
+        const double millis =
+            static_cast<double>(profiler_->of("plugin." + plugin->manifest.id).snapshot().totalNanos) / 1'000'000.0;
+        const wire::wasm::Guest* guest = plugin->wasm == nullptr ? nullptr : plugin->wasm->guest();
+        if (millis <= 0 || guest == nullptr) {
+            continue;
+        }
+        const std::string frames = guest->profileChildren(millis);
+        if (frames.empty()) {
+            continue;
+        }
+        children += (children.empty() ? "" : ",") + std::string{"{\"name\":\"plugin."} + plugin->manifest.id +
+                    "\",\"calls\":0,\"total_millis\":" + std::to_string(millis) +
+                    ",\"self_millis\":0,\"max_millis\":0," + guest->profileWindows(millis) + ",\"children\":[" +
+                    frames + "]}";
+        total += millis;
+    }
+    if (children.empty()) {
+        return {};
+    }
+    return {"{\"name\":\"Lua plugins\",\"total_millis\":" + std::to_string(total) +
+            ",\"root\":{\"name\":\"root\",\"calls\":0,\"total_millis\":" + std::to_string(total) +
+            ",\"self_millis\":0,\"max_millis\":0,\"children\":[" + children + "]}}"};
 }
 
 bool PluginHost::isLoaded(std::string_view id) const { return pluginById(id) != nullptr; }

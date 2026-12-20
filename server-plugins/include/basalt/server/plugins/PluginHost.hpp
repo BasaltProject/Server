@@ -128,6 +128,8 @@ public:
     void setAllowed(Allowed allowed) { allowed_ = std::move(allowed); }
 
     /// Where compiled WebAssembly modules are kept between runs; empty compiles every time.
+    void setLuaInstructionsPerTurn(std::int64_t instructions) { luaInstructions_ = instructions; }
+
     void setWasmCacheDirectory(std::string directory) { wasmCache_ = std::move(directory); }
 
     void setTrustedKeys(std::vector<wire::plugins::signature::PublicKey> keys) { trustedKeys_ = std::move(keys); }
@@ -143,6 +145,9 @@ public:
     [[nodiscard]] PluginEventBus& events() noexcept { return events_; }
 
     [[nodiscard]] std::vector<PluginStatus> statuses() const;
+
+    /// Timings threads for the sampled stacks of Lua plugins, as JSON objects; empty when the profiler saw none.
+    [[nodiscard]] std::vector<std::string> luaProfile() const;
 
     [[nodiscard]] bool isLoaded(std::string_view id) const;
 
@@ -216,6 +221,7 @@ private:
     PluginServices* services_;
     std::int64_t memoryBytes_;
     std::string wasmCache_;
+    std::int64_t luaInstructions_ = 250000;
     std::optional<wire::wasm::Engine> wasmEngine_;
     std::int32_t strikeLimit_;
     wire::common::Logger log_{"plugins"};

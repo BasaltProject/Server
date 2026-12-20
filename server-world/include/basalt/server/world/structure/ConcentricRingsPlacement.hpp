@@ -23,9 +23,6 @@ public:
 
     [[nodiscard]] std::vector<std::pair<std::int32_t, std::int32_t>> ringPositions(std::int64_t seed) const;
 
-    /// No position of any seed lies closer to the origin chunk than this, in chunks.
-    [[nodiscard]] std::int32_t closestPossible() const noexcept { return (distance_ * 11 / 4) - 12; }
-
 private:
     std::int32_t distance_;
     std::int32_t spread_;

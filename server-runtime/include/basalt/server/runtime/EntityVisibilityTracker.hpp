@@ -138,11 +138,10 @@ private:
     std::unordered_map<std::int32_t, std::vector<entity::GeneratedEquipment>> lastMobEquipment_;
     std::unordered_map<std::int32_t, wire::nbt::NbtCompound> lastEquipmentNbt_;
     std::unordered_map<std::int32_t, std::string> lastDisplayText_;
-    std::unordered_set<std::int32_t> trackedPlayers_;
-    std::unordered_map<std::int32_t, std::int64_t> profileSeen_;
-    std::unordered_map<std::int32_t, player::PlayerEntityData> lastPlayerData_;
-    std::unordered_map<std::int32_t, std::vector<std::optional<storage::StoredItemStack>>> trackedEquipment_;
-    std::unordered_map<std::int32_t, std::uint64_t> equipmentRevisions_;
+    std::set<std::int32_t> trackedPlayers_;
+    std::map<std::int32_t, std::int64_t> profileSeen_;
+    std::map<std::int32_t, player::PlayerEntityData> lastPlayerData_;
+    std::map<std::int32_t, std::vector<std::optional<storage::StoredItemStack>>> trackedEquipment_;
     std::set<std::int32_t> trackedGeneratedEntities_;
 };
 
