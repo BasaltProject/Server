@@ -1193,6 +1193,12 @@ set_target_properties(basalt-server PROPERTIES
     CXX_EXTENSIONS OFF
 )
 basalt_name_binary(basalt-server)
+if(BASALT_JEMALLOC)
+    find_library(BASALT_JEMALLOC_LIBRARY jemalloc REQUIRED)
+    target_sources(basalt-server PRIVATE src/JemallocOptions.cpp)
+    target_link_libraries(basalt-server
+        PRIVATE -Wl,--push-state,--no-as-needed ${BASALT_JEMALLOC_LIBRARY} -Wl,--pop-state)
+endif()
 
 if(ANDROID)
     # The NDK adds debug information even in Release; do not ship hundreds of MB

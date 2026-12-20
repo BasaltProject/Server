@@ -18,7 +18,8 @@ configure() {
     cmake -S "$source_dir" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         -DCMAKE_C_COMPILER="${CC:-clang}" -DCMAKE_CXX_COMPILER="${CXX:-clang++}" \
         -DCMAKE_C_FLAGS="$1" -DCMAKE_CXX_FLAGS="$1" -DCMAKE_EXE_LINKER_FLAGS="$2" \
-        -DCMAKE_INTERPROCEDURAL_OPTIMIZATION="$3"
+        -DCMAKE_INTERPROCEDURAL_OPTIMIZATION="$3" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" \
+        -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DBASALT_JEMALLOC="${BASALT_JEMALLOC:-OFF}"
     cmake --build "$build" --target basalt-server
 }
 
