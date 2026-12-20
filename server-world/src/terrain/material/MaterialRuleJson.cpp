@@ -57,21 +57,17 @@ using wire::common::JsonValue;
 }
 
 /// parity: `MaterialRuleContext.LazyYCondition` and `LazyXZCondition`.
-[[nodiscard]] ConditionEvaluator lazy(MaterialRuleContext& context, bool perColumn, std::function<bool()> compute) {
-    struct State {
-        std::int64_t stamp;
-        bool value = false;
-    };
-
-    auto state =
-        std::make_shared<State>(State{(perColumn ? context.updateXZStamp() : context.updateYStamp()) - 1, false});
-    return [&context, perColumn, state, compute = std::move(compute)]() {
-        const std::int64_t stamp = perColumn ? context.updateXZStamp() : context.updateYStamp();
-        if (state->stamp != stamp) {
-            state->stamp = stamp;
-            state->value = compute();
+template <typename Compute>
+[[nodiscard]] ConditionEvaluator lazy(MaterialRuleContext& context, bool perColumn, Compute compute) {
+    // One object holds the answer and how to get it: these run for every block, so no second indirection.
+    return [&context, perColumn, stamp = (perColumn ? context.updateXZStamp() : context.updateYStamp()) - 1,
+            value = false, compute = std::move(compute)]() mutable {
+        const std::int64_t now = perColumn ? context.updateXZStamp() : context.updateYStamp();
+        if (stamp != now) {
+            stamp = now;
+            value = compute();
         }
-        return state->value;
+        return value;
     };
 }
 
@@ -262,6 +258,8 @@ public:
         return [state = state_](std::int32_t, std::int32_t, std::int32_t) { return std::optional{state}; };
     }
 
+    [[nodiscard]] std::optional<std::int32_t> constantState() const noexcept override { return state_; }
+
 private:
     std::int32_t state_;
 };
@@ -284,9 +282,7 @@ public:
         }
         std::vector<RuleEvaluator> compiled;
         compiled.reserve(rules_.size());
-        for (const auto& rule : rules_) {
-            compiled.push_back(rule->compile(context));
-        }
+        compileInto(context, compiled);
         return [compiled = std::move(compiled)](std::int32_t x, std::int32_t y,
                                                 std::int32_t z) -> std::optional<std::int32_t> {
             for (const RuleEvaluator& rule : compiled) {
@@ -296,6 +292,12 @@ public:
             }
             return std::nullopt;
         };
+    }
+
+    void compileInto(MaterialRuleContext& context, std::vector<RuleEvaluator>& out) const override {
+        for (const auto& rule : rules_) {
+            rule->compileInto(context, out);
+        }
     }
 
 private:
@@ -309,6 +311,12 @@ public:
 
     [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override {
         ConditionEvaluator condition = condition_->compile(context);
+        if (const std::optional<std::int32_t> state = rule_->constantState(); state.has_value()) {
+            return [condition = std::move(condition), state = *state](std::int32_t, std::int32_t,
+                                                                      std::int32_t) -> std::optional<std::int32_t> {
+                return condition() ? std::optional{state} : std::nullopt;
+            };
+        }
         RuleEvaluator rule = rule_->compile(context);
         return [condition = std::move(condition),
                 rule = std::move(rule)](std::int32_t x, std::int32_t y, std::int32_t z) -> std::optional<std::int32_t> {
