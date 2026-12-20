@@ -246,7 +246,12 @@ bool gSafeMode = false;
     }
     options.lang = lang.get();
     options.loading = loading;
-    options.onReady = [] { command::consoleReader::markReady(); };
+    options.onReady = [jar = instance->serverJar.get()] {
+        command::consoleReader::markReady();
+        if (jar != nullptr) {
+            jar->releasePack();
+        }
+    };
 
     instance->server =
         std::make_unique<BasaltServer>(instance->config, instance->worlds, *instance->live, std::move(options));
