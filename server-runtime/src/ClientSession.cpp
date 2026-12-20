@@ -217,6 +217,10 @@ ClientSession::~ClientSession() {
         outbound_.request_stop();
         outbound_.join();
     }
+    // It hands its answer to the owner, so it is over before owner work is closed.
+    if (skinLookup_.joinable()) {
+        skinLookup_.join();
+    }
     // Nothing queued runs from here on and running tasks are waited for: the tick thread holds this session.
     ownerWork_->alive.store(false);
     while (ownerWork_->running.load() > 0) {
