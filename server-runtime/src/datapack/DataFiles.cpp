@@ -1,4 +1,5 @@
 #include <basalt/server/runtime/datapack/DataFiles.hpp>
+#include <basalt/server/runtime/datapack/PackFiles.hpp>
 
 #include <algorithm>
 
@@ -38,7 +39,12 @@ std::vector<std::pair<Identifier, std::string>> dataFiles(const EntriesUnder& en
         return found;
     }
     const std::string wanted = std::string{directory} + "/";
-    for (const std::string& entry : entriesUnder(kDataRoot)) {
+    // A reader with an index lists the one directory; any other answers nothing and is asked for everything.
+    std::vector<std::string> entries = entriesUnder(std::string{kEveryNamespace} + wanted);
+    if (entries.empty()) {
+        entries = entriesUnder(kDataRoot);
+    }
+    for (const std::string& entry : entries) {
         const std::string_view rest = std::string_view{entry}.substr(kDataRoot.size());
         const std::size_t slash = rest.find('/');
         if (slash == std::string_view::npos || slash == 0) {
