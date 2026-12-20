@@ -249,20 +249,29 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
         options_.onReady();
     }
 
-    while (accepting_.load() && listener_.has_value()) {
-        std::expected<wire::io::TcpConnection, wire::io::SocketError> accepted = listener_->accept();
-        if (!accepted.has_value()) {
-            break;
-        }
+    const auto serveOnThread = [this](wire::io::TcpConnection incoming) {
         auto finished = std::make_shared<std::atomic<bool>>(false);
-        const std::int64_t socket = accepted->nativeHandle();
+        const std::int64_t socket = incoming.nativeHandle();
         connections_.push_back(ConnectionThread{
-            finished, socket, std::jthread{[this, finished, connection = std::move(*accepted)]() mutable {
+            finished, socket, std::jthread{[this, finished, connection = std::move(incoming)]() mutable {
                 wire::common::nameCurrentThread("Connection");
                 serveConnection(std::move(connection));
                 finished->store(true);
             }}});
         std::erase_if(connections_, [](const ConnectionThread& entry) { return entry.finished->load(); });
+    };
+    // Whoever tried to join while the server was loading comes in first.
+    if (listenerHeld && listener_.has_value()) {
+        for (wire::io::TcpConnection& early : options_.loading->takeWaiting()) {
+            serveOnThread(std::move(early));
+        }
+    }
+    while (accepting_.load() && listener_.has_value()) {
+        std::expected<wire::io::TcpConnection, wire::io::SocketError> accepted = listener_->accept();
+        if (!accepted.has_value()) {
+            break;
+        }
+        serveOnThread(std::move(*accepted));
     }
 
     awaitShutdown();
