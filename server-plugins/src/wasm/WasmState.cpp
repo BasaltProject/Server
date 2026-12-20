@@ -161,7 +161,7 @@ std::int32_t State::check(std::int32_t id, Context::Kind kind, Context*& out) {
 }
 
 bool State::run(std::int32_t token, const Context& context, std::string_view why) {
-    if (plugin->disabled || !instance.has_value()) {
+    if (plugin->disabled || guest == nullptr) {
         return false;
     }
     if (depth > 0) {
@@ -174,7 +174,7 @@ bool State::run(std::int32_t token, const Context& context, std::string_view why
     current.live = true;
     ++depth;
     host->beginWasmTurn(*plugin);
-    const abi::Result<void> result = instance->callback(token, current.id);
+    const abi::Result<void> result = guest->callback(token, current.id);
     --depth;
     current.live = false;
     current.event = nullptr;

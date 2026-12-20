@@ -44,7 +44,7 @@ void StructureTemplates::reload(Jar jar) {
 
 const Template* StructureTemplates::find(const Identifier& id) {
     {
-        const std::shared_lock lock{mutex_};
+        const std::scoped_lock lock{mutex_};
         const auto found = cache_.find(id);
         if (found != cache_.end()) {
             return found->second.has_value() ? &*found->second : nullptr;

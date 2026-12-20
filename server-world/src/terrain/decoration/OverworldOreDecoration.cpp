@@ -37,8 +37,8 @@ constexpr std::array<std::array<std::int32_t, 3>, 6> kDirections = {
     if (!stateId.has_value()) {
         return false;
     }
-    const wire::common::Identifier* block = registry::blocks::blockOf(*stateId);
-    return block != nullptr && block->path() == "water";
+    const std::optional<registry::BlockState> block = registry::blocks::byStateId(*stateId);
+    return block.has_value() && block->block.path() == "water";
 }
 
 void removeContainedSpheres(std::vector<double>& spheres, std::int32_t size) {
@@ -90,11 +90,11 @@ void removeContainedSpheres(std::vector<double>& spheres, std::int32_t size) {
     if (!stateId.has_value()) {
         return false;
     }
-    const wire::common::Identifier* block = registry::blocks::blockOf(*stateId);
-    if (block == nullptr) {
+    const std::optional<registry::BlockState> block = registry::blocks::byStateId(*stateId);
+    if (!block.has_value()) {
         return false;
     }
-    const std::string& blockPath = block->path();
+    const std::string blockPath = block->block.path();
     const Target* target = nullptr;
     for (const Target& candidate : config.targets) {
         if (targetMatches(candidate, blockPath, y)) {
@@ -157,11 +157,7 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
 
     const ChunkHeight bounds = region.chunk().verticalBounds();
     std::int32_t placed = 0;
-    // parity: `OreFeature.doPlace`'s `BitSet`, kept per thread so a vein costs no allocation.
-    thread_local std::vector<std::uint64_t> tested;
-    tested.assign(
-        static_cast<std::size_t>(sizeXZ) * static_cast<std::size_t>(sizeY) * static_cast<std::size_t>(sizeXZ) / 64 + 1,
-        0);
+    std::set<std::int32_t> tested;
     for (std::int32_t index = 0; index < config.size; ++index) {
         const auto slot = static_cast<std::size_t>(index) * 4;
         const double radius = spheres[slot + 3];
@@ -194,14 +190,7 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
                         continue;
                     }
                     const std::int32_t testedIndex = x - xStart + (y - yStart) * sizeXZ + (z - zStart) * sizeXZ * sizeY;
-                    const auto word = static_cast<std::size_t>(testedIndex) / 64;
-                    const std::uint64_t bit = std::uint64_t{1} << (static_cast<std::uint32_t>(testedIndex) % 64U);
-                    if (word >= tested.size()) {
-                        tested.resize(word + 1, 0);
-                    }
-                    const bool seen = (tested[word] & bit) != 0;
-                    tested[word] |= bit;
-                    if (seen) {
+                    if (!tested.insert(testedIndex).second) {
                         continue;
                     }
                     if (placeTarget(region, random, x, y, z, config)) {

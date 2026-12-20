@@ -51,8 +51,6 @@ public:
     [[nodiscard]] std::vector<std::string> packIds() const;
 
 private:
-    [[nodiscard]] std::vector<std::string> entriesIn(std::string_view directory) const;
-
     struct CompiledPattern {
         std::optional<std::regex> nameSpace;
         std::optional<std::regex> path;

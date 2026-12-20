@@ -8,7 +8,6 @@
 #include <basalt/wire/protocol/login/LoginPackets.hpp>
 #include <basalt/wire/text/MiniMessage.hpp>
 
-#include <array>
 #include <chrono>
 #include <string>
 #include <utility>
@@ -93,21 +92,11 @@ void sendPacket(Connection& connection, std::int32_t id, Body&& body) {
     return false;
 }
 
-/// Whether the first packet asks to log in, read without taking it from the socket.
-[[nodiscard]] bool asksToLogIn(std::int64_t handle) {
-    std::array<std::uint8_t, 512> first{};
-    wire::io::ByteBuffer packet{first.size()};
-    packet.writeBytes(std::span{first}.first(net::peekSocket(handle, first)));
-    const std::int32_t length = wire::protocol::varInt::read(packet);
-    if (packet.failed() || length <= 0 || packet.readableBytes() < static_cast<std::size_t>(length) ||
-        wire::protocol::varInt::read(packet) != HandshakePacket::kId) {
-        return false;
-    }
-    const auto handshake = HandshakePacket::read(packet);
-    return handshake.has_value() && handshake->intent != ClientIntent::Status;
-}
-
 void serve(wire::io::TcpConnection socket, const LoadingServer::Look& look) {
+    if (!socket.setNonBlocking(false).has_value() ||
+        !net::setReceiveTimeout(socket.nativeHandle(), kReadTimeoutMillis)) {
+        return;
+    }
     Connection connection{std::move(socket)};
     wire::io::ByteBuffer packet{4096};
     while (connection.isOpen()) {
@@ -221,19 +210,8 @@ void LoadingServer::acceptLoop() {
             continue;
         }
         open_->fetch_add(1);
-        std::thread{[look = look_, open = open_, waiting = waiting_, connection = std::move(*accepted)]() mutable {
-            if (connection.setNonBlocking(false).has_value() &&
-                net::setReceiveTimeout(connection.nativeHandle(), kReadTimeoutMillis)) {
-                if (asksToLogIn(connection.nativeHandle()) && net::setReceiveTimeout(connection.nativeHandle(), 0)) {
-                    const std::lock_guard lock{waiting->mutex};
-                    if (!waiting->closed && waiting->logins.size() < kMaxOpenConnections) {
-                        waiting->logins.push_back(std::move(connection));
-                        open->fetch_sub(1);
-                        return;
-                    }
-                }
-                serve(std::move(connection), *look);
-            }
+        std::thread{[look = look_, open = open_, connection = std::move(*accepted)]() mutable {
+            serve(std::move(connection), *look);
             open->fetch_sub(1);
         }}.detach();
     }
@@ -252,12 +230,6 @@ std::optional<wire::io::TcpListener> LoadingServer::release() {
     std::optional<wire::io::TcpListener> released = std::move(listener_);
     listener_.reset();
     return released;
-}
-
-std::vector<wire::io::TcpConnection> LoadingServer::takeWaiting() {
-    const std::lock_guard lock{waiting_->mutex};
-    waiting_->closed = true;
-    return std::exchange(waiting_->logins, {});
 }
 
 } // namespace basalt::server::runtime

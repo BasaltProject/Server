@@ -143,45 +143,29 @@ struct Table {
         }
         table.blockOfState.assign(table.byState.size(), -1);
         table.waterlike.assign(table.byState.size(), false);
-        // A block's states are consecutive, so what depends on the block alone is looked up once.
-        const wire::common::Identifier* last = nullptr;
-        std::int32_t blockId = -1;
-        bool water = false;
-        std::int32_t waterloggedStride = 0;
-        std::int32_t firstState = 0;
-        const std::vector<std::string>* waterloggedValues = nullptr;
         for (std::size_t state = 0; state < table.byState.size(); ++state) {
             const wire::common::Identifier* block = blockStateDefinitions::blockOf(static_cast<std::int32_t>(state));
             if (block == nullptr) {
                 continue;
             }
-            if (last == nullptr || *block != *last) {
-                last = block;
-                const auto id = blockIds.find(block->path());
-                blockId = id == blockIds.end() ? -1 : id->second;
-                water = block->path() == "water";
-                waterloggedValues = nullptr;
-                if (const blockStateDefinitions::Definition* definition = blockStateDefinitions::of(*block)) {
-                    const std::vector<std::string>& names = definition->propertyNames();
-                    if (const auto at = std::ranges::find(names, "waterlogged"); at != names.end()) {
-                        firstState = definition->firstStateId();
-                        waterloggedValues = &definition->valuesOf(*at);
-                        waterloggedStride = 1;
-                        for (auto after = at + 1; after != names.end(); ++after) {
-                            waterloggedStride *= static_cast<std::int32_t>(definition->valuesOf(*after).size());
-                        }
-                    }
-                }
-            }
-            table.blockOfState[state] = blockId;
-            if (water) {
+            const auto id = blockIds.find(block->path());
+            table.blockOfState[state] = id == blockIds.end() ? -1 : id->second;
+            if (block->path() == "water") {
                 table.waterlike[state] = true;
-            } else if (waterloggedValues != nullptr) {
-                const auto position =
-                    static_cast<std::size_t>(((static_cast<std::int32_t>(state) - firstState) / waterloggedStride) %
-                                             static_cast<std::int32_t>(waterloggedValues->size()));
-                table.waterlike[state] = (*waterloggedValues)[position] == "true";
+                continue;
             }
+            const blockStateDefinitions::Definition* definition = blockStateDefinitions::of(*block);
+            if (definition == nullptr) {
+                continue;
+            }
+            const std::vector<std::string>& names = definition->propertyNames();
+            if (std::ranges::find(names, "waterlogged") == names.end()) {
+                continue;
+            }
+            const std::map<std::string, std::string> properties =
+                blockStateDefinitions::propertiesOf(static_cast<std::int32_t>(state));
+            const auto waterlogged = properties.find("waterlogged");
+            table.waterlike[state] = waterlogged != properties.end() && waterlogged->second == "true";
         }
         return table;
     }();

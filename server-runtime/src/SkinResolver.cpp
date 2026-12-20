@@ -42,27 +42,9 @@ SkinResolver::SkinResolver(storage::SkinRepository& repository, Lookup lookup)
     }
 }
 
-std::optional<std::vector<wire::auth::SessionProfileProperty>> SkinResolver::knownFor(std::string_view name) {
-    if (!plausibleName(name)) {
-        return std::vector<wire::auth::SessionProfileProperty>{};
-    }
-    std::string key{name};
-    std::ranges::transform(key, key.begin(), [](unsigned char character) { return std::tolower(character); });
-    const std::lock_guard<std::mutex> lock{mutex_};
-    const std::optional<storage::StoredSkin> cached = repository_->get(key);
-    const std::int64_t age = cached.has_value() ? nowSeconds() - cached->fetchedAtEpochSeconds : 0;
-    if (cached.has_value() && age < (cached->found ? kFoundSeconds : kMissingSeconds)) {
-        return propertiesOf(*cached);
-    }
-    if (std::chrono::steady_clock::now() < pausedUntil_) {
-        return cached.has_value() ? propertiesOf(*cached) : std::vector<wire::auth::SessionProfileProperty>{};
-    }
-    return std::nullopt;
-}
-
 std::vector<wire::auth::SessionProfileProperty> SkinResolver::propertiesFor(std::string_view name) {
-    if (std::optional<std::vector<wire::auth::SessionProfileProperty>> known = knownFor(name)) {
-        return std::move(*known);
+    if (!plausibleName(name)) {
+        return {};
     }
     std::string key{name};
     std::ranges::transform(key, key.begin(), [](unsigned char character) { return std::tolower(character); });
@@ -70,6 +52,13 @@ std::vector<wire::auth::SessionProfileProperty> SkinResolver::propertiesFor(std:
     {
         const std::lock_guard<std::mutex> lock{mutex_};
         cached = repository_->get(key);
+        const std::int64_t age = cached.has_value() ? nowSeconds() - cached->fetchedAtEpochSeconds : 0;
+        if (cached.has_value() && age < (cached->found ? kFoundSeconds : kMissingSeconds)) {
+            return propertiesOf(*cached);
+        }
+        if (std::chrono::steady_clock::now() < pausedUntil_) {
+            return cached.has_value() ? propertiesOf(*cached) : std::vector<wire::auth::SessionProfileProperty>{};
+        }
     }
 
     const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + kBudget;

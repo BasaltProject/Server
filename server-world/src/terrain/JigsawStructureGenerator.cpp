@@ -35,12 +35,12 @@ JigsawStructureGenerator::JigsawStructureGenerator(JigsawStructureSettings setti
       biomes_(std::move(biomes)), poolLookup_(std::move(poolLookup)), templateLoader_(std::move(templateLoader)) {}
 
 std::pair<std::size_t, std::int64_t> JigsawStructureGenerator::assemblyStats() const {
-    const std::vector<std::shared_ptr<const std::vector<PlacedStructurePiece>>> starts = cache_.values();
+    const std::scoped_lock lock{mutex_};
     std::int64_t pieces = 0;
-    for (const auto& start : starts) {
+    for (const auto& [key, start] : cache_) {
         pieces += start == nullptr ? 0 : static_cast<std::int64_t>(start->size());
     }
-    return {starts.size(), pieces};
+    return {cache_.size(), pieces};
 }
 
 StructureBoundingBox JigsawStructureGenerator::chunkClip(std::int32_t chunkX, std::int32_t chunkZ,
@@ -138,10 +138,27 @@ std::vector<PlacedStructurePiece> JigsawStructureGenerator::buildStart(std::int3
 std::shared_ptr<const std::vector<PlacedStructurePiece>>
 JigsawStructureGenerator::assembledStart(std::int32_t candidateChunkX, std::int32_t candidateChunkZ,
                                          std::int64_t seed) {
-    return cache_.get(CandidateKey{seed, candidateChunkX, candidateChunkZ}, [&] {
-        return std::make_shared<const std::vector<PlacedStructurePiece>>(
-            buildStart(candidateChunkX, candidateChunkZ, seed, false));
-    });
+    const CandidateKey key{seed, candidateChunkX, candidateChunkZ};
+    {
+        const std::scoped_lock lock{mutex_};
+        const auto found = cache_.find(key);
+        if (found != cache_.end()) {
+            return found->second;
+        }
+    }
+
+    std::vector<PlacedStructurePiece> assembled = buildStart(candidateChunkX, candidateChunkZ, seed, false);
+
+    const std::scoped_lock lock{mutex_};
+    const auto found = cache_.find(key);
+    if (found != cache_.end()) {
+        return found->second;
+    }
+    if (cache_.size() >= settings_.cacheCapacity) {
+        cache_.clear();
+    }
+    return cache_.emplace(key, std::make_shared<const std::vector<PlacedStructurePiece>>(std::move(assembled)))
+        .first->second;
 }
 
 std::optional<std::vector<PlacedStructurePiece>>

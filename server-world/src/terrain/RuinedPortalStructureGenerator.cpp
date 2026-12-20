@@ -37,6 +37,7 @@ constexpr float kLeavesChance = 0.5F;
 
 /// A giant portal is 20 wide at most, so two chunks out covers every block it can reach.
 constexpr std::int32_t kReachChunks = 3;
+constexpr std::size_t kCacheCapacity = 64;
 
 constexpr std::array<StructureRotation, 4> kRotations{StructureRotation::None, StructureRotation::Clockwise90,
                                                       StructureRotation::Clockwise180,
@@ -319,15 +320,23 @@ RuinedPortalStructureGenerator::assemble(std::int64_t seed, std::int32_t chunkX,
 
 std::shared_ptr<const RuinedPortalStructureGenerator::Portal>
 RuinedPortalStructureGenerator::portalAt(std::int64_t seed, std::int32_t chunkX, std::int32_t chunkZ) {
-    if (!grid_.isStructureChunk(seed, chunkX, chunkZ)) {
-        return nullptr;
-    }
     const std::int64_t key =
         (static_cast<std::int64_t>(chunkX) << 32) | (static_cast<std::int64_t>(chunkZ) & 0xFFFFFFFFLL);
-    return placed_.get(key, [&]() -> std::shared_ptr<const Portal> {
-        std::optional<Portal> assembled = assemble(seed, chunkX, chunkZ);
-        return assembled.has_value() ? std::make_shared<const Portal>(std::move(*assembled)) : nullptr;
-    });
+    const std::scoped_lock lock{mutex_};
+    const auto found = placed_.find(key);
+    if (found != placed_.end()) {
+        return found->second;
+    }
+    std::shared_ptr<const Portal> portal;
+    if (grid_.isStructureChunk(seed, chunkX, chunkZ)) {
+        if (std::optional<Portal> assembled = assemble(seed, chunkX, chunkZ); assembled.has_value()) {
+            portal = std::make_shared<const Portal>(std::move(*assembled));
+        }
+    }
+    if (placed_.size() >= kCacheCapacity) {
+        placed_.clear();
+    }
+    return placed_.emplace(key, std::move(portal)).first->second;
 }
 
 std::vector<std::string> RuinedPortalStructureGenerator::variantNames() const {

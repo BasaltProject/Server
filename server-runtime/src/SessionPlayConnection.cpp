@@ -12,7 +12,6 @@
 #include <basalt/server/runtime/FireworkSystem.hpp>
 #include <basalt/server/runtime/ItemUseTimers.hpp>
 #include <basalt/server/runtime/PlayerLifecycle.hpp>
-#include <basalt/server/runtime/SkinResolver.hpp>
 #include <basalt/server/runtime/UiStateSync.hpp>
 #include <basalt/server/runtime/VillagerTradeController.hpp>
 #include <basalt/server/runtime/command/CommandDispatcher.hpp>
@@ -563,7 +562,6 @@ void ClientSession::enterPlay() {
     session->chatVisibility.store(static_cast<PlayerSession::ChatVisibility>(std::clamp(pendingChatVisibility_, 0, 2)));
     playerSession_ = std::move(session);
     PlayerSession& player = *playerSession_;
-    player.clientLoadTicks = PlayerSession::kClientLoadTimeoutTicks;
     if (options_.events != nullptr) {
         plugins::playerHooks::install(player, *options_.events);
     }
@@ -576,6 +574,7 @@ void ClientSession::enterPlay() {
         worldNames.push_back(loaded->levelKey());
     }
     const bool online = options_.onlineMode != nullptr;
+    chunkStreamer_->awaitSpawnChunks(player.x, player.z);
     sendCompressed(play::LoginPlayPacket::kId, [&](wire::io::ByteBuffer& buffer) {
         play::LoginPlayPacket{.entityId = entityId,
                               .isHardcore = currentWorld() != nullptr && currentWorld()->hardcore(),
@@ -734,33 +733,6 @@ void ClientSession::enterPlay() {
 
     // Last: started earlier, this thread interleaves chunk batches with join packets, which the client reads as desync.
     startOutboundLoop();
-    fetchSkinInBackground();
-}
-
-void ClientSession::fetchSkinInBackground() {
-    if (!skinToFetch_.has_value()) {
-        return;
-    }
-    skinLookup_ = std::jthread{[this, name = std::move(*skinToFetch_)] {
-        const std::vector<wire::auth::SessionProfileProperty> found = options_.skins->propertiesFor(name);
-        if (found.empty()) {
-            return;
-        }
-        onOwner([this, found] {
-            PlayerSession* session = playerSession_.get();
-            // A plugin that dressed the player meanwhile wins.
-            if (session == nullptr || !session->profileProperties.empty()) {
-                return;
-            }
-            for (const wire::auth::SessionProfileProperty& property : found) {
-                session->profileProperties.push_back(wire::protocol::login::GameProfileProperty{
-                    .name = property.name, .value = property.value, .signature = property.signature});
-            }
-            ++session->extras.profileVersion;
-            lifecycle_->refreshProfile();
-        });
-    }};
-    skinToFetch_.reset();
 }
 
 } // namespace basalt::server::runtime

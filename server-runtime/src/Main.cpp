@@ -20,7 +20,6 @@
 #include <basalt/server/runtime/registry/VanillaConfigurationRegistries.hpp>
 #include <basalt/server/runtime/world/VanillaWorldGeneratorFactory.hpp>
 #include <basalt/server/runtime/world/VariantSpawnConditions.hpp>
-#include <basalt/server/world/terrain/OverworldBiomeSource.hpp>
 #include <basalt/wire/auth/HttpsClient.hpp>
 #include <basalt/wire/auth/MojangSessionService.hpp>
 #include <basalt/wire/auth/SessionKeyPair.hpp>
@@ -31,9 +30,6 @@
 #include <basalt/wire/io/LogFile.hpp>
 #include <basalt/wire/io/Platform.hpp>
 
-#include <future>
-#include <thread>
-
 #ifdef BASALT_WITH_BUKKIT
 #include <basalt/stratum/bukkit/ShimHost.hpp>
 #endif
@@ -42,11 +38,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
-#include <future>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <vector>
 
 using namespace basalt;
@@ -179,11 +173,6 @@ bool gSafeMode = false;
         });
     }
 
-    const std::jthread biomeTree{&server::world::terrain::OverworldBiomeSource::prepare};
-
-    std::future<decltype(server::assets::langAssets::loadCachedOrEmpty(dataRoot))> lang =
-        std::async(std::launch::async, [&dataRoot] { return server::assets::langAssets::loadCachedOrEmpty(dataRoot); });
-
     // The packs load before anything that reads data: the world generators read the selected packs' worldgen.
     datapack::DataPacks::Options packOptions{
         .jar = VanillaGameData::jarFilesOf(instance->serverJar.get()),
@@ -249,14 +238,9 @@ bool gSafeMode = false;
         }
         options.servicesKeys = instance->servicesKeys.get();
     }
-    options.lang = lang.get();
+    options.lang = server::assets::langAssets::loadCachedOrEmpty(dataRoot);
     options.loading = loading;
-    options.onReady = [jar = instance->serverJar.get()] {
-        command::consoleReader::markReady();
-        if (jar != nullptr) {
-            jar->releasePack();
-        }
-    };
+    options.onReady = [] { command::consoleReader::markReady(); };
 
     instance->server =
         std::make_unique<BasaltServer>(instance->config, instance->worlds, *instance->live, std::move(options));

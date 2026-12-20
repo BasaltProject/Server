@@ -45,19 +45,6 @@ bool setReceiveTimeout(std::int64_t handle, std::int32_t millis) noexcept {
 #endif
 }
 
-std::size_t peekSocket(std::int64_t handle, std::span<std::uint8_t> into) noexcept {
-    if (handle < 0) {
-        return 0;
-    }
-    const auto got = ::recv(static_cast<Handle>(handle), static_cast<char*>(static_cast<void*>(into.data())),
-#if defined(_WIN32)
-                            static_cast<int>(into.size()), MSG_PEEK);
-#else
-                            into.size(), MSG_PEEK);
-#endif
-    return got > 0 ? static_cast<std::size_t>(got) : 0;
-}
-
 void shutdownSocket(std::int64_t handle) noexcept {
     if (handle < 0) {
         return;

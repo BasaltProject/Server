@@ -50,15 +50,14 @@ std::optional<float> parseFloat(std::string_view text) {
 
 } // namespace
 
-PlayerUi::PlayerUi(std::function<std::shared_ptr<const config::UiConfigs>()> configs,
+PlayerUi::PlayerUi(std::function<config::UiConfigs()> configs,
                    const wire::common::placeholder::PlaceholderRegistry& placeholders, Send send, Plugin plugin,
                    wire::common::Logger logger)
     : configs_(std::move(configs)), placeholders_(&placeholders), send_(std::move(send)), plugin_(std::move(plugin)),
       logger_(std::move(logger)) {}
 
 void PlayerUi::tick(std::int64_t tick, const PlaceholderContext& context) {
-    const std::shared_ptr<const config::UiConfigs> held = configs_();
-    const config::UiConfigs& configs = *held;
+    const config::UiConfigs configs = configs_();
     const bool redraw = std::exchange(redrawPending_, false);
     const bool tabOn = configs.tabList.enabled || (plugin_.holdsTabList && plugin_.holdsTabList());
     const std::int32_t tabEvery =
@@ -137,8 +136,7 @@ void PlayerUi::updateTabList(const PlaceholderContext& context) {
             return;
         }
     }
-    const std::shared_ptr<const config::UiConfigs> held = configs_();
-    const config::UiConfigs& configs = *held;
+    const config::UiConfigs configs = configs_();
     const config::TabListProfile profile =
         config::selectProfile(configs.tabList.profiles, configs.tabList.defaultProfile(), *placeholders_, context,
                               logger_, reporter_, "tab list")
@@ -151,31 +149,16 @@ void PlayerUi::updateTabList(const PlaceholderContext& context) {
     if (lastTabList_.has_value() && lastTabList_->first == header && lastTabList_->second == footer) {
         return;
     }
-
-    // Most players are shown the same words, so the last body built answers for the next of them.
-    struct Built {
-        std::string header;
-        std::string footer;
-        std::vector<std::uint8_t> body;
-    };
-
-    thread_local Built built;
-    if (built.body.empty() || built.header != header || built.footer != footer) {
-        wire::io::ByteBuffer body;
-        TabListPacket{.header = parseLines(!headerLines.empty(), header),
-                      .footer = parseLines(!footerLines.empty(), footer)}
-            .write(body);
-        built.header = header;
-        built.footer = footer;
-        built.body.assign(body.readable().begin(), body.readable().end());
-    }
+    const Component headerComponent = parseLines(!headerLines.empty(), header);
+    const Component footerComponent = parseLines(!footerLines.empty(), footer);
     lastTabList_ = std::pair{std::move(header), std::move(footer)};
-    send_(TabListPacket::kId, [&](wire::io::ByteBuffer& buffer) { buffer.writeBytes(built.body); });
+    send_(TabListPacket::kId, [&](wire::io::ByteBuffer& buffer) {
+        TabListPacket{.header = headerComponent, .footer = footerComponent}.write(buffer);
+    });
 }
 
 void PlayerUi::updateScoreboard(const PlaceholderContext& context) {
-    const std::shared_ptr<const config::UiConfigs> held = configs_();
-    const config::UiConfigs& configs = *held;
+    const config::UiConfigs configs = configs_();
     if (plugin_.sidebar) {
         const std::optional<SurfaceContent> fromPlugin = plugin_.sidebar();
         if (fromPlugin.has_value()) {
@@ -270,8 +253,7 @@ void PlayerUi::drawScoreboard(const std::string& title, const std::vector<std::s
 }
 
 void PlayerUi::updateBossBar(const PlaceholderContext& context) {
-    const std::shared_ptr<const config::UiConfigs> held = configs_();
-    const config::UiConfigs& configs = *held;
+    const config::UiConfigs configs = configs_();
     if (plugin_.bossBar) {
         const std::optional<SurfaceContent> fromPlugin = plugin_.bossBar();
         if (fromPlugin.has_value()) {

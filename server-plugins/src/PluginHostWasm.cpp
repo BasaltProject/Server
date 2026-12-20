@@ -17,17 +17,23 @@ bool PluginHost::startWasm(std::unique_ptr<LoadedPlugin> plugin, bool verified) 
         });
         return false;
     }
-    if (!wasmEngine_.has_value()) {
-        const wire::wasm::EngineLimits limits{.maxMemoryBytes = static_cast<std::uint64_t>(memoryBytes_)};
-        wire::wasm::Result<wire::wasm::Engine> engine = wire::wasm::Engine::create(limits);
-        if (!engine) {
-            loaded.log.error([&engine] { return "the WebAssembly engine did not start: " + engine.error().message; });
-            return false;
+    std::expected<std::unique_ptr<WasmPlugin>, std::string> created;
+    if (manifest.main.ends_with(".lua")) {
+        created = WasmPlugin::createLua(*this, loaded, std::string{module->begin(), module->end()},
+                                        static_cast<std::size_t>(memoryBytes_), luaInstructions_);
+    } else {
+        if (!wasmEngine_.has_value()) {
+            const wire::wasm::EngineLimits limits{.maxMemoryBytes = static_cast<std::uint64_t>(memoryBytes_)};
+            wire::wasm::Result<wire::wasm::Engine> engine = wire::wasm::Engine::create(limits);
+            if (!engine) {
+                loaded.log.error(
+                    [&engine] { return "the WebAssembly engine did not start: " + engine.error().message; });
+                return false;
+            }
+            wasmEngine_ = *engine;
         }
-        wasmEngine_ = *engine;
+        created = WasmPlugin::create(*this, loaded, *wasmEngine_, *module, wasmCache_);
     }
-    std::expected<std::unique_ptr<WasmPlugin>, std::string> created =
-        WasmPlugin::create(*this, loaded, *wasmEngine_, *module, wasmCache_);
     if (!created.has_value()) {
         loaded.log.error([&manifest, &created] { return manifest.id + " did not load: " + created.error(); });
         return false;
@@ -48,7 +54,8 @@ bool PluginHost::startWasm(std::unique_ptr<LoadedPlugin> plugin, bool verified) 
         return false;
     }
     loaded.log.info([&manifest, &loaded] {
-        return manifest.name + " " + manifest.version + " loaded from " + loaded.pkg->origin() + " (WebAssembly)";
+        return manifest.name + " " + manifest.version + " loaded from " + loaded.pkg->origin() +
+               (manifest.main.ends_with(".lua") ? " (Lua)" : " (WebAssembly)");
     });
     return true;
 }

@@ -4,7 +4,6 @@
 #include <basalt/server/world/densityfunction/DensityFunction.hpp>
 #include <basalt/server/world/structure/JigsawAssembly.hpp>
 #include <basalt/server/world/structure/StructurePlacementGrid.hpp>
-#include <basalt/server/world/terrain/AssemblyCache.hpp>
 #include <basalt/server/world/terrain/DensityChunkSampler.hpp>
 #include <basalt/server/world/terrain/NoiseRouterData.hpp>
 #include <basalt/server/world/terrain/StructureBeardifier.hpp>
@@ -137,7 +136,7 @@ private:
     std::vector<Variant> variants_;
     std::vector<const Variant*> placementVariants_;
     mutable std::mutex mutex_;
-    AssemblyCache<CandidateKey, VillageStart> cache_{256};
+    std::map<CandidateKey, std::shared_ptr<const VillageStart>> cache_;
 };
 
 } // namespace basalt::server::world::terrain

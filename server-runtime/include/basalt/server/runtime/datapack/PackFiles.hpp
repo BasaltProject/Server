@@ -14,9 +14,6 @@
 
 namespace basalt::server::runtime::datapack {
 
-/// Put before a directory, asks an indexed reader for what every namespace holds under it.
-inline constexpr std::string_view kEveryNamespace = "data/*/";
-
 struct PackFiles {
     std::function<std::vector<std::string>()> list;
     std::function<std::optional<std::vector<std::uint8_t>>(std::string_view path)> read;

@@ -6,7 +6,7 @@
 #include <basalt/server/plugins/WasmPlugin.hpp>
 #include <basalt/wire/wasm/Abi.hpp>
 #include <basalt/wire/wasm/Call.hpp>
-#include <basalt/wire/wasm/Instance.hpp>
+#include <basalt/wire/wasm/Guest.hpp>
 #include <basalt/wire/wasm/Value.hpp>
 
 #include <array>
@@ -123,7 +123,7 @@ public:
 
     /// Callbacks that other threads can trigger hold this; it goes null once the plugin is closed.
     std::shared_ptr<State*> link;
-    std::optional<abi::Instance> instance;
+    std::unique_ptr<abi::Guest> guest;
     std::vector<abi::HostImport> imports;
     PlayerTable players;
     TaskTable tasks;

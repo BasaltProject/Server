@@ -223,11 +223,7 @@ void BasaltServer::serveConnection(wire::io::TcpConnection connection) {
     options.difficulty = difficulty_;
     options.playerStore = playerStore_.get();
     options.rememberIp = live_->current()->serverList.rememberIp();
-    options.ui = [this] {
-        std::shared_ptr<const config::ConfigSnapshot> snapshot = live_->current();
-        const config::UiConfigs* ui = &snapshot->ui;
-        return std::shared_ptr<const config::UiConfigs>{std::move(snapshot), ui};
-    };
+    options.ui = [this] { return live_->current()->ui; };
     options.placeholders = &placeholders_;
     options.lootTables = &vanillaData_.lootTables;
     options.recipes = &vanillaData_.recipes;

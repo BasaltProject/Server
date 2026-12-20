@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
 
 namespace basalt::server::world::terrain {
@@ -109,13 +108,6 @@ bool StrongholdStructureGenerator::validBiome(std::int32_t chunkX, std::int32_t 
 
 std::vector<std::pair<std::int32_t, std::int32_t>>
 StrongholdStructureGenerator::nearbyStarts(std::int32_t chunkX, std::int32_t chunkZ) const {
-    // Locating the rings samples every candidate biome, so it waits for a chunk that could hold one.
-    const std::int64_t farX = std::abs(static_cast<std::int64_t>(chunkX)) + kReachChunks;
-    const std::int64_t farZ = std::abs(static_cast<std::int64_t>(chunkZ)) + kReachChunks;
-    const std::int64_t closest = rings_.closestPossible();
-    if (farX * farX + farZ * farZ < closest * closest) {
-        return {};
-    }
     ensureRings();
     if (ringChunks_.empty()) {
         return {};
