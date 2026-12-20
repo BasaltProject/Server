@@ -13,6 +13,13 @@
 #include <unordered_map>
 #include <utility>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace basalt::server::assets {
 namespace {
 constexpr std::string_view kDataPrefix = "data/";
@@ -85,8 +92,54 @@ void putSized(std::vector<std::uint8_t>& out, std::span<const std::uint8_t> byte
 } // namespace
 
 struct ServerJarAssets::Pack {
-    std::vector<std::uint8_t> bytes;
     std::unordered_map<std::string_view, std::span<const std::uint8_t>> entries;
+
+    Pack() = default;
+    Pack(const Pack&) = delete;
+    Pack& operator=(const Pack&) = delete;
+
+    ~Pack() {
+#ifndef _WIN32
+        if (mapped_ != MAP_FAILED) {
+            ::munmap(mapped_, size_);
+        }
+#endif
+    }
+
+    /// The file's bytes, mapped where the platform allows it, or empty when there is none to use.
+    [[nodiscard]] std::span<const std::uint8_t> read(const std::string& path) {
+#ifndef _WIN32
+        const int file = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (file < 0) {
+            return {};
+        }
+        struct stat status{};
+        if (::fstat(file, &status) == 0 && status.st_size > 0) {
+            size_ = static_cast<std::size_t>(status.st_size);
+            int flags = MAP_PRIVATE;
+#ifdef MAP_POPULATE
+            flags |= MAP_POPULATE;
+#endif
+            mapped_ = ::mmap(nullptr, size_, PROT_READ, flags, file, 0);
+        }
+        ::close(file);
+        return mapped_ == MAP_FAILED ? std::span<const std::uint8_t>{}
+                                     : std::span<const std::uint8_t>{static_cast<const std::uint8_t*>(mapped_), size_};
+#else
+        if (std::optional<std::vector<std::uint8_t>> stored = wire::io::fileIO::readBytes(path)) {
+            bytes_ = std::move(*stored);
+        }
+        return bytes_;
+#endif
+    }
+
+private:
+#ifndef _WIN32
+    void* mapped_ = MAP_FAILED;
+    std::size_t size_ = 0;
+#else
+    std::vector<std::uint8_t> bytes_;
+#endif
 };
 
 struct ServerJarAssets::PackSlot {
@@ -101,9 +154,8 @@ ServerJarAssets::ServerJarAssets(std::string dataRoot, std::vector<std::string> 
 void ServerJarAssets::loadPack() const {
     const std::string path = dataRoot_ + std::string{kPackName};
     auto pack = std::make_shared<Pack>();
-    if (std::optional<std::vector<std::uint8_t>> stored = wire::io::fileIO::readBytes(path)) {
-        pack->bytes = std::move(*stored);
-        std::span<const std::uint8_t> rest{pack->bytes};
+    if (std::span<const std::uint8_t> rest = pack->read(path); !rest.empty()) {
+        pack->entries.reserve(entryNames_.size());
         const auto magic = takeSized(rest);
         if (magic.has_value() && std::ranges::equal(*magic, asBytes(kPackMagic))) {
             while (const auto name = takeSized(rest)) {
