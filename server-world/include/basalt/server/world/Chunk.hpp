@@ -3,6 +3,7 @@
 #include <basalt/server/world/ChunkHeight.hpp>
 #include <basalt/server/world/ChunkSection.hpp>
 #include <basalt/server/world/ChunkTypes.hpp>
+#include <basalt/server/world/light/LightSection.hpp>
 #include <basalt/server/world/structure/StructureBounds.hpp>
 
 #include <array>
@@ -128,7 +129,7 @@ public:
 
     void invalidateHeightmaps();
 
-    using PackedLight = std::vector<std::vector<std::uint8_t>>;
+    using PackedLight = std::vector<light::LightSection>;
 
     [[nodiscard]] PackedLight skyLight(const std::function<PackedLight()>& compute);
 
