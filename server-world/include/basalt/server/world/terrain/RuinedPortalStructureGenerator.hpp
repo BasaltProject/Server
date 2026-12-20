@@ -3,6 +3,7 @@
 #include <basalt/server/world/Chunk.hpp>
 #include <basalt/server/world/structure/StructurePlacementGrid.hpp>
 #include <basalt/server/world/structure/StructureTemplate.hpp>
+#include <basalt/server/world/terrain/AssemblyCache.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -137,8 +138,7 @@ private:
     HeightAt oceanFloorAt_;
     IsSolidAt isSolidAt_;
     structure::StructurePlacementGrid grid_;
-    mutable std::mutex mutex_;
-    std::map<std::int64_t, std::shared_ptr<const Portal>> placed_;
+    AssemblyCache<std::int64_t, Portal> placed_{64};
 };
 
 } // namespace basalt::server::world::terrain
