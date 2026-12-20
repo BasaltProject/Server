@@ -20,6 +20,7 @@
 #include <basalt/server/runtime/registry/VanillaConfigurationRegistries.hpp>
 #include <basalt/server/runtime/world/VanillaWorldGeneratorFactory.hpp>
 #include <basalt/server/runtime/world/VariantSpawnConditions.hpp>
+#include <basalt/server/world/terrain/OverworldBiomeSource.hpp>
 #include <basalt/wire/auth/HttpsClient.hpp>
 #include <basalt/wire/auth/MojangSessionService.hpp>
 #include <basalt/wire/auth/SessionKeyPair.hpp>
@@ -31,6 +32,7 @@
 #include <basalt/wire/io/Platform.hpp>
 
 #include <future>
+#include <thread>
 
 #ifdef BASALT_WITH_BUKKIT
 #include <basalt/stratum/bukkit/ShimHost.hpp>
@@ -44,6 +46,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 using namespace basalt;
@@ -175,6 +178,8 @@ bool gSafeMode = false;
             return std::string{"No server data: the worlds this build can generate are limited to what needs no jar."};
         });
     }
+
+    const std::jthread biomeTree{&server::world::terrain::OverworldBiomeSource::prepare};
 
     std::future<decltype(server::assets::langAssets::loadCachedOrEmpty(dataRoot))> lang =
         std::async(std::launch::async, [&dataRoot] { return server::assets::langAssets::loadCachedOrEmpty(dataRoot); });
