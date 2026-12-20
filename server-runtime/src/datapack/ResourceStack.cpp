@@ -152,6 +152,10 @@ std::optional<std::string> ResourceStack::mergedTag(std::string_view name) const
     if (sources.empty()) {
         return std::nullopt;
     }
+    // The built-in data alone has nothing to merge with and needs no validating, so its reader gets it as it is.
+    if (sources.size() == 1 && sources.front().packId == "vanilla") {
+        return std::string{sources.front().bytes.begin(), sources.front().bytes.end()};
+    }
     std::vector<JsonValue> values;
     bool any = false;
     for (const Source& source : sources) {
