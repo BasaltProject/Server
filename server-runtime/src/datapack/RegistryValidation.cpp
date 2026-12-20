@@ -90,6 +90,12 @@ std::vector<std::string> builtInPackIds(const PackRepository& repository) {
 std::vector<ElementError> invalidElements(const ResourceStack& resources, const std::vector<std::string>& builtInPacks,
                                           bool worldRegistries) {
     std::vector<ElementError> errors;
+    // Built-in packs are not checked, so with nothing else stacked there is no file to list.
+    if (std::ranges::all_of(resources.packIds(), [&builtInPacks](const std::string& pack) {
+            return std::ranges::contains(builtInPacks, pack);
+        })) {
+        return errors;
+    }
     std::size_t index = 0;
     const EntriesUnder entriesUnder = [&resources](std::string_view prefix) { return resources.entriesUnder(prefix); };
     std::optional<ItemTags> itemTags;
