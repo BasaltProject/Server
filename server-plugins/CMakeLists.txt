@@ -22,7 +22,8 @@ basalt_embed_text(server-plugins-lua-prelude
         ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/ui.lua
         ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/items.lua
         ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/packets.lua
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/services.lua)
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/services.lua
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/lua/control.lua)
 
 basalt_module(server-plugins
     SOURCES

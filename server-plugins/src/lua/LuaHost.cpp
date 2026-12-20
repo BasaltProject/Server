@@ -23,7 +23,8 @@ createLuaHost(wasm::State& state, std::string source, std::size_t memoryBytes, s
                        {"basalt.ui", kUiText},
                        {"basalt.items", kItemsText},
                        {"basalt.packets", kPacketsText},
-                       {"basalt.services", kServicesText}};
+                       {"basalt.services", kServicesText},
+                       {"basalt.control", kControlText}};
     options.main = std::move(source);
     options.limits = {.instructionsPerTurn = instructionsPerTurn, .memoryBytes = memoryBytes};
     options.sources = [plugin](std::string_view name) -> std::optional<std::vector<std::uint8_t>> {
