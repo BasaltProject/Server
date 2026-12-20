@@ -16,9 +16,19 @@ constexpr std::string_view kDataRoot = "data/";
 } // namespace
 
 bool registryFileOrder(const Identifier& left, const Identifier& right, std::string_view extension) {
-    const std::string a = left.path() + std::string{extension};
-    const std::string b = right.path() + std::string{extension};
-    return a != b ? a < b : left.namespaceName() < right.namespaceName();
+    // The order of `path + extension`, without building either string.
+    const std::string_view a = left.path();
+    const std::string_view b = right.path();
+    const std::size_t lengthA = a.size() + extension.size();
+    const std::size_t lengthB = b.size() + extension.size();
+    for (std::size_t at = 0; at < std::min(lengthA, lengthB); ++at) {
+        const auto x = static_cast<unsigned char>(at < a.size() ? a[at] : extension[at - a.size()]);
+        const auto y = static_cast<unsigned char>(at < b.size() ? b[at] : extension[at - b.size()]);
+        if (x != y) {
+            return x < y;
+        }
+    }
+    return lengthA != lengthB ? lengthA < lengthB : left.namespaceName() < right.namespaceName();
 }
 
 std::vector<std::pair<Identifier, std::string>> dataFiles(const EntriesUnder& entriesUnder, std::string_view directory,
