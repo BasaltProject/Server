@@ -562,6 +562,7 @@ void ClientSession::enterPlay() {
     session->chatVisibility.store(static_cast<PlayerSession::ChatVisibility>(std::clamp(pendingChatVisibility_, 0, 2)));
     playerSession_ = std::move(session);
     PlayerSession& player = *playerSession_;
+    player.clientLoadTicks = PlayerSession::kClientLoadTimeoutTicks;
     if (options_.events != nullptr) {
         plugins::playerHooks::install(player, *options_.events);
     }

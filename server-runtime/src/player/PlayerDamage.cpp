@@ -630,7 +630,8 @@ void hurtPlayer(PlayerSession& player, const float amount, const std::string_vie
                 const DamageContext& context) {
     PlayerSession* session = &player;
     session->lastHurtLanded = false;
-    if (session->dead || (session->invulnerable() && !tagged(context, "bypasses_invulnerability", damageType))) {
+    if (session->dead || session->clientLoadTicks > 0 ||
+        (session->invulnerable() && !tagged(context, "bypasses_invulnerability", damageType))) {
         return;
     }
     // parity: `ServerPlayer.hurtServer`.

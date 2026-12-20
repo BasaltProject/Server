@@ -222,6 +222,12 @@ void ClientSession::handlePlay(std::int32_t packetId, wire::io::ByteBuffer& body
         }
         return;
     }
+    if (packetId == play::kPlayerLoadedId) {
+        if (session != nullptr) {
+            session->clientLoadTicks = 0;
+        }
+        return;
+    }
     if (packetId == play::PlayerCommandPacket::kId) {
         const std::optional<play::PlayerCommandPacket> command = play::PlayerCommandPacket::read(body);
         if (!command.has_value()) {
