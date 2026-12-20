@@ -500,8 +500,14 @@ std::shared_ptr<const WorldCarver> CarverRegistry::carver(const std::string& id)
 }
 
 const std::vector<std::shared_ptr<const WorldCarver>>& CarverRegistry::forBiome(const std::string& biome) {
-    const std::lock_guard<std::mutex> guard{mutex_};
     const std::string key = withNamespace(biome);
+    {
+        const std::shared_lock guard{mutex_};
+        if (const auto found = biomes_.find(key); found != biomes_.end()) {
+            return found->second;
+        }
+    }
+    const std::unique_lock guard{mutex_};
     if (const auto found = biomes_.find(key); found != biomes_.end()) {
         return found->second;
     }

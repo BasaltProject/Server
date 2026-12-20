@@ -245,9 +245,15 @@ void ClientSession::handleLoginStart(wire::io::ByteBuffer& body) {
     }
     wire::auth::SessionService* online = options_.onlineMode;
     if (online == nullptr) {
-        finishLogin(Uuid::offlinePlayer(loginStart->name), loginStart->name,
-                    options_.skins != nullptr ? options_.skins->propertiesFor(loginStart->name)
-                                              : std::vector<wire::auth::SessionProfileProperty>{});
+        std::vector<wire::auth::SessionProfileProperty> skin;
+        if (options_.skins != nullptr) {
+            if (auto known = options_.skins->knownFor(loginStart->name)) {
+                skin = std::move(*known);
+            } else {
+                skinToFetch_ = loginStart->name;
+            }
+        }
+        finishLogin(Uuid::offlinePlayer(loginStart->name), loginStart->name, std::move(skin));
         return;
     }
     if (!acceptProfileKey()) {

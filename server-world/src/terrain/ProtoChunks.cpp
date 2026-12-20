@@ -20,14 +20,10 @@ namespace {
     return std::max(std::abs(xOf(first) - xOf(second)), std::abs(zOf(first) - zOf(second)));
 }
 
-void lower(std::unordered_map<std::int64_t, std::int32_t>& wants, const std::int64_t key, const std::int32_t priority) {
-    const auto [at, inserted] = wants.try_emplace(key, priority);
-    if (!inserted && priority < at->second) {
-        at->second = priority;
-    }
-}
-
 constexpr std::chrono::milliseconds kWaitPoll{1};
+
+// Past this many blocked decorations the ones behind them wait for the front to clear.
+constexpr std::size_t kBlockedWindow = 1024;
 
 } // namespace
 
@@ -82,34 +78,103 @@ void ProtoChunks::drainInbox() {
         inboxSize_.store(0, std::memory_order_release);
     }
     for (const Demand& demand : taken) {
-        const auto [request, inserted] = requests_.try_emplace(demand.at, Request{.priority = demand.priority});
-        if (!inserted && demand.priority >= request->second.priority) {
-            continue;
-        }
-        request->second.priority = demand.priority;
-        wantsStale_ = true;
+        lowerRequest(demand.at, demand.priority, false);
     }
+}
+
+void ProtoChunks::lowerRequest(const std::int64_t at, const std::int32_t priority, const bool member) {
+    const auto [request, inserted] = requests_.try_emplace(at, Request{.priority = priority, .member = member});
+    if (inserted) {
+        unresolved_.insert(at);
+        resolveQueue_.emplace(priority, at);
+        return;
+    }
+    if (priority >= request->second.priority) {
+        return;
+    }
+    if (!request->second.resolved) {
+        resolveQueue_.erase({request->second.priority, at});
+        resolveQueue_.emplace(priority, at);
+    } else if (!request->second.member) {
+        addUnit(priority, at, 0, 0);
+    }
+    request->second.priority = priority;
+}
+
+void ProtoChunks::resolved(const std::int64_t at) {
+    const auto request = requests_.find(at);
+    if (request == requests_.end() || request->second.resolved) {
+        return;
+    }
+    request->second.resolved = true;
+    unresolved_.erase(at);
+    resolveQueue_.erase({request->second.priority, at});
+    const auto entry = entries_.find(at);
+    if (entry != entries_.end() && entry->second->stage == ChunkStage::Decorated) {
+        finishable_.insert(at);
+    }
+    if (!request->second.member) {
+        addUnit(request->second.priority, at, 0, 0);
+    }
+    addReadyAreas(at);
+}
+
+void ProtoChunks::requestGone(const std::int64_t at) {
+    const auto request = requests_.find(at);
+    if (request == requests_.end()) {
+        return;
+    }
+    resolveQueue_.erase({request->second.priority, at});
+    finishable_.erase(at);
+    const bool waiting = unresolved_.erase(at) != 0;
+    requests_.erase(request);
+    if (waiting) {
+        addReadyAreas(at);
+    }
+}
+
+void ProtoChunks::addReadyAreas(const std::int64_t at) {
+    if (areas_.empty()) {
+        return;
+    }
+    for (std::int32_t dx = -widestArea_; dx <= widestArea_; ++dx) {
+        for (std::int32_t dz = -widestArea_; dz <= widestArea_; ++dz) {
+            const auto area = areas_.find(key(xOf(at) + dx, zOf(at) + dz));
+            if (area != areas_.end() && distance(at, area->first) <= area->second.fullRadius) {
+                addArea(area->first, area->second);
+            }
+        }
+    }
+}
+
+void ProtoChunks::addArea(const std::int64_t at, const Area& area) {
+    for (std::int32_t dx = -area.fullRadius; dx <= area.fullRadius; ++dx) {
+        for (std::int32_t dz = -area.fullRadius; dz <= area.fullRadius; ++dz) {
+            if (unresolved_.contains(key(xOf(at) + dx, zOf(at) + dz))) {
+                return;
+            }
+        }
+    }
+    addUnit(area.priority, at, area.fullRadius, area.decorateRadius);
 }
 
 void ProtoChunks::demandArea(const std::int32_t chunkX, const std::int32_t chunkZ, const std::int32_t fullRadius,
                              const std::int32_t decorateRadius, const std::int32_t priority) {
     const std::lock_guard lock{mutex_};
     drainInbox();
-    areas_.insert_or_assign(key(chunkX, chunkZ),
-                            Area{.priority = priority, .fullRadius = fullRadius, .decorateRadius = decorateRadius});
+    const Area area{.priority = priority, .fullRadius = fullRadius, .decorateRadius = decorateRadius};
+    areas_.insert_or_assign(key(chunkX, chunkZ), area);
+    widestArea_ = std::max(widestArea_, fullRadius);
     for (std::int32_t dx = -fullRadius; dx <= fullRadius; ++dx) {
         for (std::int32_t dz = -fullRadius; dz <= fullRadius; ++dz) {
             const std::int64_t at = key(chunkX + dx, chunkZ + dz);
             if (full_.contains(at)) {
                 continue;
             }
-            const auto [request, inserted] = requests_.try_emplace(at, Request{.priority = priority, .member = true});
-            if (!inserted && priority < request->second.priority) {
-                request->second.priority = priority;
-            }
+            lowerRequest(at, priority, true);
         }
     }
-    wantsStale_ = true;
+    addArea(key(chunkX, chunkZ), area);
 }
 
 void ProtoChunks::releaseArea(const std::int32_t chunkX, const std::int32_t chunkZ) {
@@ -136,8 +201,14 @@ std::size_t ProtoChunks::retainWhere(const std::function<bool(std::int32_t, std:
     drainInbox();
     const std::size_t before = requests_.size();
     std::erase_if(requests_, [&](const auto& entry) {
-        return !entry.second.waited && !entry.second.member && !busy_.contains(entry.first) &&
-               !keep(xOf(entry.first), zOf(entry.first));
+        const bool drop = !entry.second.waited && !entry.second.member && !busy_.contains(entry.first) &&
+                          !keep(xOf(entry.first), zOf(entry.first));
+        if (drop) {
+            resolveQueue_.erase({entry.second.priority, entry.first});
+            unresolved_.erase(entry.first);
+            finishable_.erase(entry.first);
+        }
+        return drop;
     });
     if (requests_.size() != before) {
         wantsStale_ = true;
@@ -149,8 +220,15 @@ void ProtoChunks::clearDemands() {
     const std::lock_guard lock{mutex_};
     drainInbox();
     // A waited request has a caller inside `generateNow`, which only returns once the chunk is made.
-    std::erase_if(requests_,
-                  [this](const auto& entry) { return !entry.second.waited && !busy_.contains(entry.first); });
+    std::erase_if(requests_, [this](const auto& entry) {
+        const bool drop = !entry.second.waited && !busy_.contains(entry.first);
+        if (drop) {
+            resolveQueue_.erase({entry.second.priority, entry.first});
+            unresolved_.erase(entry.first);
+            finishable_.erase(entry.first);
+        }
+        return drop;
+    });
     areas_.clear();
     wantsStale_ = true;
 }
@@ -194,101 +272,101 @@ void ProtoChunks::refreshWants() {
     }
     wantsStale_ = false;
     decorationWants_.clear();
+    decorationQueue_.clear();
     terrainWants_.clear();
-    unresolved_.clear();
-
-    // Each unit is a request or an area, and brings the squares it needs decorated, in order.
-    struct Unit {
-        std::int32_t priority = 0;
-        std::int64_t at = 0;
-        std::int32_t firstRadius = 1;
-        std::int32_t secondRadius = 0;
-    };
-
-    std::vector<Unit> units;
-    units.reserve(requests_.size() + areas_.size());
+    terrainQueue_.clear();
     for (const auto& [at, request] : requests_) {
-        if (!request.resolved) {
-            unresolved_.push_back(at);
-            continue;
-        }
-        if (!request.member) {
-            units.push_back(Unit{.priority = request.priority, .at = at});
+        if (request.resolved && !request.member) {
+            addUnit(request.priority, at, 0, 0);
         }
     }
     for (const auto& [at, area] : areas_) {
-        bool ready = true;
-        for (std::int32_t dx = -area.fullRadius; dx <= area.fullRadius && ready; ++dx) {
-            for (std::int32_t dz = -area.fullRadius; dz <= area.fullRadius && ready; ++dz) {
-                const auto member = requests_.find(key(xOf(at) + dx, zOf(at) + dz));
-                ready = member == requests_.end() || member->second.resolved;
-            }
-        }
-        if (ready) {
-            units.push_back(Unit{.priority = area.priority,
-                                 .at = at,
-                                 .firstRadius = area.fullRadius + 1,
-                                 .secondRadius = area.decorateRadius});
-        }
+        addArea(at, area);
     }
-    std::ranges::sort(units, [](const Unit& left, const Unit& right) {
-        return std::tuple{left.priority, xOf(left.at), zOf(left.at)} <
-               std::tuple{right.priority, xOf(right.at), zOf(right.at)};
-    });
-    // parity: `ChunkGenerationTask` order is the executor's in vanilla; here priority, then x, then z.
-    decorationOrder_.clear();
-    const auto want = [this](std::int64_t around, std::int32_t priority) {
-        if (full_.contains(around) || decorationWants_.contains(around)) {
+}
+
+// Each chunk the unit needs full brings its own 3x3, x outermost, and then the unit's outer rings.
+void ProtoChunks::addUnit(const std::int32_t priority, const std::int64_t at, const std::int32_t full,
+                          const std::int32_t outer) {
+    const std::int32_t reach = std::max(full + 1, outer);
+    const std::int32_t side = 2 * reach + 1;
+    std::vector<std::uint8_t> seen(static_cast<std::size_t>(side) * static_cast<std::size_t>(side), 0);
+    std::int32_t sequence = 0;
+    const auto wantOnce = [&](std::int32_t dx, std::int32_t dz) {
+        std::uint8_t& mark = seen[static_cast<std::size_t>((dx + reach) * side + dz + reach)];
+        if (mark != 0) {
             return;
         }
-        const auto entry = entries_.find(around);
-        if (entry != entries_.end() && entry->second->stage == ChunkStage::Decorated) {
-            return;
-        }
-        decorationWants_.emplace(around, priority);
-        decorationOrder_.push_back(around);
+        mark = 1;
+        wantDecoration(key(xOf(at) + dx, zOf(at) + dz),
+                       Order{.priority = priority, .x = xOf(at), .z = zOf(at), .sequence = sequence++});
     };
-    std::vector<std::uint8_t> seen;
-    for (const Unit& unit : units) {
-        // Each chunk the unit needs full brings its own 3x3, x outermost, and then the unit's outer rings.
-        const std::int32_t full = unit.firstRadius - 1;
-        // `want` answers the same for a key it has seen, so each square of the unit is asked once.
-        const std::int32_t reach = std::max(full + 1, unit.secondRadius);
-        const std::int32_t side = 2 * reach + 1;
-        seen.assign(static_cast<std::size_t>(side) * static_cast<std::size_t>(side), 0);
-        const auto wantOnce = [&](std::int32_t dx, std::int32_t dz) {
-            std::uint8_t& mark = seen[static_cast<std::size_t>((dx + reach) * side + dz + reach)];
-            if (mark != 0) {
-                return;
-            }
-            mark = 1;
-            want(key(xOf(unit.at) + dx, zOf(unit.at) + dz), unit.priority);
-        };
-        for (std::int32_t fx = -full; fx <= full; ++fx) {
-            for (std::int32_t fz = -full; fz <= full; ++fz) {
-                for (std::int32_t dx = -1; dx <= 1; ++dx) {
-                    for (std::int32_t dz = -1; dz <= 1; ++dz) {
-                        wantOnce(fx + dx, fz + dz);
-                    }
+    for (std::int32_t fx = -full; fx <= full; ++fx) {
+        for (std::int32_t fz = -full; fz <= full; ++fz) {
+            for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                for (std::int32_t dz = -1; dz <= 1; ++dz) {
+                    wantOnce(fx + dx, fz + dz);
                 }
-            }
-        }
-        for (std::int32_t dx = -unit.secondRadius; dx <= unit.secondRadius; ++dx) {
-            for (std::int32_t dz = -unit.secondRadius; dz <= unit.secondRadius; ++dz) {
-                wantOnce(dx, dz);
             }
         }
     }
-    for (const std::int64_t at : decorationOrder_) {
-        const std::int32_t priority = decorationWants_.at(at);
-        for (std::int32_t dx = -1; dx <= 1; ++dx) {
-            for (std::int32_t dz = -1; dz <= 1; ++dz) {
-                const std::int64_t around = key(xOf(at) + dx, zOf(at) + dz);
-                if (!entries_.contains(around) && !full_.contains(around)) {
-                    lower(terrainWants_, around, priority);
-                }
-            }
+    for (std::int32_t dx = -outer; dx <= outer; ++dx) {
+        for (std::int32_t dz = -outer; dz <= outer; ++dz) {
+            wantOnce(dx, dz);
         }
+    }
+}
+
+void ProtoChunks::wantDecoration(const std::int64_t at, const Order& order) {
+    if (full_.contains(at)) {
+        return;
+    }
+    const auto entry = entries_.find(at);
+    if (entry != entries_.end() && entry->second->stage == ChunkStage::Decorated) {
+        return;
+    }
+    const auto [want, inserted] = decorationWants_.try_emplace(at, order);
+    if (!inserted) {
+        if (!(order < want->second)) {
+            return;
+        }
+        decorationQueue_.erase({want->second, at});
+        want->second = order;
+    }
+    decorationQueue_.emplace(order, at);
+    for (std::int32_t dx = -1; dx <= 1; ++dx) {
+        for (std::int32_t dz = -1; dz <= 1; ++dz) {
+            wantTerrain(key(xOf(at) + dx, zOf(at) + dz), order.priority);
+        }
+    }
+}
+
+void ProtoChunks::wantTerrain(const std::int64_t at, const std::int32_t priority) {
+    if (entries_.contains(at) || full_.contains(at)) {
+        return;
+    }
+    const auto [want, inserted] = terrainWants_.try_emplace(at, priority);
+    if (!inserted) {
+        if (priority >= want->second) {
+            return;
+        }
+        terrainQueue_.erase({want->second, xOf(at), zOf(at)});
+        want->second = priority;
+    }
+    terrainQueue_.emplace(priority, xOf(at), zOf(at));
+}
+
+void ProtoChunks::dropDecorationWant(const std::int64_t at) {
+    if (const auto want = decorationWants_.find(at); want != decorationWants_.end()) {
+        decorationQueue_.erase({want->second, at});
+        decorationWants_.erase(want);
+    }
+}
+
+void ProtoChunks::dropTerrainWant(const std::int64_t at) {
+    if (const auto want = terrainWants_.find(at); want != terrainWants_.end()) {
+        terrainQueue_.erase({want->second, xOf(at), zOf(at)});
+        terrainWants_.erase(want);
     }
 }
 
@@ -309,44 +387,64 @@ bool ProtoChunks::decorationMayRun(const std::int64_t chunk, const std::unordere
             }
         }
     }
-    return std::ranges::none_of(unresolved_, [chunk](const std::int64_t at) { return distance(at, chunk) <= 3; });
-}
-
-std::optional<ProtoChunks::Task> ProtoChunks::pick() {
-    for (auto& [at, request] : requests_) {
-        if (!request.resolved || busy_.contains(at)) {
-            continue;
-        }
-        const auto entry = entries_.find(at);
-        if (entry == entries_.end() || entry->second->stage != ChunkStage::Decorated) {
-            continue;
-        }
-        bool ready = true;
-        for (std::int32_t dx = -1; dx <= 1 && ready; ++dx) {
-            for (std::int32_t dz = -1; dz <= 1 && ready; ++dz) {
-                const std::int64_t around = key(xOf(at) + dx, zOf(at) + dz);
-                const auto neighbour = entries_.find(around);
-                ready = full_.contains(around) ||
-                        (neighbour != entries_.end() && neighbour->second->stage == ChunkStage::Decorated);
+    constexpr std::int32_t kReach = 3;
+    constexpr std::size_t kSquare = (2 * kReach + 1) * (2 * kReach + 1);
+    if (unresolved_.size() <= kSquare) {
+        return std::ranges::none_of(unresolved_,
+                                    [chunk](const std::int64_t at) { return distance(at, chunk) <= kReach; });
+    }
+    for (std::int32_t dx = -kReach; dx <= kReach; ++dx) {
+        for (std::int32_t dz = -kReach; dz <= kReach; ++dz) {
+            if (unresolved_.contains(key(xOf(chunk) + dx, zOf(chunk) + dz))) {
+                return false;
             }
         }
-        if (!ready) {
+    }
+    return true;
+}
+
+bool ProtoChunks::finishMayRun(const std::int64_t at) const {
+    for (std::int32_t dx = -1; dx <= 1; ++dx) {
+        for (std::int32_t dz = -1; dz <= 1; ++dz) {
+            const std::int64_t around = key(xOf(at) + dx, zOf(at) + dz);
+            if (full_.contains(around)) {
+                continue;
+            }
+            const auto neighbour = entries_.find(around);
+            if (neighbour == entries_.end() || neighbour->second->stage != ChunkStage::Decorated) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+std::optional<ProtoChunks::Task> ProtoChunks::pickFinish() {
+    for (const std::int64_t at : finishable_) {
+        const auto entry = entries_.find(at);
+        if (busy_.contains(at) || entry == entries_.end() || !finishMayRun(at)) {
             continue;
         }
         Task task{.kind = Task::Kind::Finish, .key = at};
         task.finishing.emplace(std::move(entry->second->terrain->chunk()));
         entries_.erase(entry);
         full_.insert(at);
+        dropDecorationWant(at);
+        finishable_.erase(at);
         busy_.insert(at);
-        wantsStale_ = true;
         return task;
     }
+    return std::nullopt;
+}
 
-    refreshWants();
+std::optional<ProtoChunks::Task> ProtoChunks::pickDecoration() {
     std::unordered_set<std::int64_t> earlier;
-    for (const std::int64_t at : decorationOrder_) {
+    for (const auto& [order, at] : decorationQueue_) {
         if (!decorationMayRun(at, earlier)) {
             earlier.insert(at);
+            if (earlier.size() >= kBlockedWindow) {
+                break;
+            }
             continue;
         }
         Task task{.kind = Task::Kind::Decorate, .key = at};
@@ -366,42 +464,39 @@ std::optional<ProtoChunks::Task> ProtoChunks::pick() {
         decorating_.insert(at);
         return task;
     }
+    return std::nullopt;
+}
 
-    std::optional<std::int64_t> resolve;
-    for (auto& [at, request] : requests_) {
-        if (request.resolved || busy_.contains(at) || persisting_.contains(at)) {
-            continue;
-        }
-        if (entries_.contains(at)) {
-            request.resolved = true;
-            wantsStale_ = true;
-            continue;
-        }
-        if (!resolve.has_value() || request.priority < requests_.at(*resolve).priority) {
-            resolve = at;
-        }
+std::optional<ProtoChunks::Task> ProtoChunks::pick() {
+    if (std::optional<Task> finish = pickFinish()) {
+        return finish;
     }
-    if (resolve.has_value()) {
-        busy_.insert(*resolve);
-        return Task{.kind = Task::Kind::Resolve, .key = *resolve};
-    }
-
     refreshWants();
-    std::optional<std::int64_t> terrain;
-    std::int32_t best = 0;
-    for (const auto& [at, priority] : terrainWants_) {
+    if (std::optional<Task> decoration = pickDecoration()) {
+        return decoration;
+    }
+
+    for (auto at = resolveQueue_.begin(); at != resolveQueue_.end();) {
+        const std::int64_t chunk = at->second;
+        ++at;
+        if (busy_.contains(chunk) || persisting_.contains(chunk)) {
+            continue;
+        }
+        if (entries_.contains(chunk)) {
+            resolved(chunk);
+            continue;
+        }
+        busy_.insert(chunk);
+        return Task{.kind = Task::Kind::Resolve, .key = chunk};
+    }
+
+    for (const auto& [priority, x, z] : terrainQueue_) {
+        const std::int64_t at = key(x, z);
         if (busy_.contains(at) || persisting_.contains(at) || entries_.contains(at)) {
             continue;
         }
-        if (!terrain.has_value() || priority < best ||
-            (priority == best && std::pair{xOf(at), zOf(at)} < std::pair{xOf(*terrain), zOf(*terrain)})) {
-            terrain = at;
-            best = priority;
-        }
-    }
-    if (terrain.has_value()) {
-        busy_.insert(*terrain);
-        return Task{.kind = Task::Kind::Terrain, .key = *terrain};
+        busy_.insert(at);
+        return Task{.kind = Task::Kind::Terrain, .key = at};
     }
     return std::nullopt;
 }
@@ -464,42 +559,58 @@ bool ProtoChunks::step() {
         const std::lock_guard lock{mutex_};
         drainInbox();
         busy_.erase(task->key);
-        wantsStale_ = true;
         const auto request = requests_.find(task->key);
         switch (task->kind) {
         case Task::Kind::Resolve:
             if (task->stored.has_value() && task->stored->stage == ChunkStage::Full) {
                 full_.insert(task->key);
+                dropDecorationWant(task->key);
+                dropTerrainWant(task->key);
+                unclaimed_.store(true, std::memory_order_release);
                 finished_.push_back(Finished{.key = task->key,
                                              .chunk = std::move(task->stored->chunk),
                                              .waited = request != requests_.end() && request->second.waited});
-                if (request != requests_.end()) {
-                    requests_.erase(request);
-                }
+                requestGone(task->key);
                 break;
             }
-            full_.erase(task->key);
+            if (full_.erase(task->key) != 0) {
+                wantsStale_ = true;
+            }
             if (task->made != nullptr) {
-                entries_.emplace(task->key, std::make_unique<Entry>(Entry{.terrain = std::move(task->made),
-                                                                          .stage = task->stored->stage,
-                                                                          .used = ++clock_}));
+                const ChunkStage stage = task->stored->stage;
+                entries_.emplace(task->key, std::make_unique<Entry>(Entry{
+                                                .terrain = std::move(task->made), .stage = stage, .used = ++clock_}));
+                dropTerrainWant(task->key);
+                if (stage == ChunkStage::Decorated) {
+                    dropDecorationWant(task->key);
+                }
             }
-            if (request != requests_.end()) {
-                request->second.resolved = true;
-            }
+            resolved(task->key);
             break;
         case Task::Kind::Terrain:
+            dropTerrainWant(task->key);
             if (task->made == nullptr) {
                 full_.insert(task->key);
+                dropDecorationWant(task->key);
             } else {
                 const ChunkStage stage = task->made->chunk().stage();
                 entries_.emplace(task->key, std::make_unique<Entry>(Entry{
                                                 .terrain = std::move(task->made), .stage = stage, .used = ++clock_}));
+                if (stage == ChunkStage::Decorated) {
+                    dropDecorationWant(task->key);
+                    if (request != requests_.end() && request->second.resolved) {
+                        finishable_.insert(task->key);
+                    }
+                }
             }
             break;
         case Task::Kind::Decorate:
             decorating_.erase(task->key);
             entries_.at(task->key)->stage = ChunkStage::Decorated;
+            dropDecorationWant(task->key);
+            if (request != requests_.end() && request->second.resolved) {
+                finishable_.insert(task->key);
+            }
             for (std::int32_t dx = -1; dx <= 1; ++dx) {
                 for (std::int32_t dz = -1; dz <= 1; ++dz) {
                     if (const auto neighbour = entries_.find(key(xOf(task->key) + dx, zOf(task->key) + dz));
@@ -510,12 +621,11 @@ bool ProtoChunks::step() {
             }
             break;
         case Task::Kind::Finish:
+            unclaimed_.store(true, std::memory_order_release);
             finished_.push_back(Finished{.key = task->key,
                                          .chunk = std::move(*task->finishing),
                                          .waited = request != requests_.end() && request->second.waited});
-            if (request != requests_.end()) {
-                requests_.erase(request);
-            }
+            requestGone(task->key);
             break;
         }
         leaving = evict();
@@ -525,7 +635,7 @@ bool ProtoChunks::step() {
 }
 
 std::vector<Chunk> ProtoChunks::evict() {
-    if (entries_.size() <= capacity_) {
+    if (entries_.size() <= capacity_ || entries_.size() < evictAt_) {
         return {};
     }
     refreshWants();
@@ -575,9 +685,11 @@ std::vector<Chunk> ProtoChunks::evict() {
             leaving.push_back(std::move(chunk));
             persisting_.insert(at);
         }
+        finishable_.erase(at);
         entries_.erase(entry);
     }
-    wantsStale_ = true;
+    // While everything held is needed, looking again after every task only stalls the other workers.
+    evictAt_ = entries_.size() + (capacity_ / 8);
     return leaving;
 }
 
@@ -620,6 +732,7 @@ void ProtoChunks::persistAll() {
             chunk.setStage(entry.stage);
             leaving.push_back(std::move(chunk));
             persisting_.insert(at->first);
+            finishable_.erase(at->first);
             at = entries_.erase(at);
         }
         wantsStale_ = true;
@@ -629,6 +742,7 @@ void ProtoChunks::persistAll() {
 
 std::vector<Chunk> ProtoChunks::takeFinished() {
     const std::lock_guard lock{mutex_};
+    unclaimed_.store(false, std::memory_order_release);
     std::vector<Chunk> taken;
     for (auto at = finished_.begin(); at != finished_.end();) {
         if (at->waited) {
@@ -650,15 +764,13 @@ std::optional<Chunk> ProtoChunks::generateNow(const std::int32_t chunkX, const s
             std::ranges::none_of(finished_, [at](const Finished& done) { return done.key == at; })) {
             return std::nullopt;
         }
-        Request& request = requests_[at];
-        request.priority = kImmediate;
-        request.waited = true;
+        lowerRequest(at, kImmediate, false);
+        requests_.at(at).waited = true;
         for (Finished& done : finished_) {
             if (done.key == at) {
                 done.waited = true;
             }
         }
-        wantsStale_ = true;
     }
     while (true) {
         {

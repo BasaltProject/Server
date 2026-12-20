@@ -24,8 +24,8 @@ constexpr std::int32_t kMushroomIslandIndex = 82;
 /// parity: block tag `overrides_mushroom_light_requirement`.
 [[nodiscard]] bool overridesLightRequirement(std::int32_t stateId) {
     static const std::set<std::string, std::less<>> paths = {"mycelium", "podzol", "crimson_nylium", "warped_nylium"};
-    const std::optional<registry::BlockState> block = registry::blocks::byStateId(stateId);
-    return block.has_value() && paths.find(block->block.path()) != paths.end();
+    const wire::common::Identifier* block = registry::blocks::blockOf(stateId);
+    return block != nullptr && paths.find(block->path()) != paths.end();
 }
 
 /// Whether the sky reaches this block at full strength; parity: `ChunkSkyLightSources`.

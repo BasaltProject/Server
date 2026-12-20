@@ -60,22 +60,32 @@ constexpr float kMaxBurstChunks = 64.0F;
     if (surfaces.sidebar) {
         plugin.sidebar = [&session]() -> std::optional<ui::SurfaceContent> {
             const player::PlayerSession* player = session.playerSession();
-            return player == nullptr ? std::nullopt
-                                     : session.options().plugins.surfaces.sidebar(player->uuid().toString());
+            const ClientSession::PluginHooks::Surfaces& held = session.options().plugins.surfaces;
+            // Asking costs the id as text for every player, every redraw, even with no plugin claiming anything.
+            if (player == nullptr || (held.holdsSidebar && !held.holdsSidebar())) {
+                return std::nullopt;
+            }
+            return held.sidebar(player->uuid().toString());
         };
     }
     if (surfaces.tabList) {
         plugin.tabList = [&session]() -> std::optional<ui::SurfaceContent> {
             const player::PlayerSession* player = session.playerSession();
-            return player == nullptr ? std::nullopt
-                                     : session.options().plugins.surfaces.tabList(player->uuid().toString());
+            const ClientSession::PluginHooks::Surfaces& held = session.options().plugins.surfaces;
+            if (player == nullptr || (held.holdsTabList && !held.holdsTabList())) {
+                return std::nullopt;
+            }
+            return held.tabList(player->uuid().toString());
         };
     }
     if (surfaces.bossBar) {
         plugin.bossBar = [&session]() -> std::optional<ui::SurfaceContent> {
             const player::PlayerSession* player = session.playerSession();
-            return player == nullptr ? std::nullopt
-                                     : session.options().plugins.surfaces.bossBar(player->uuid().toString());
+            const ClientSession::PluginHooks::Surfaces& held = session.options().plugins.surfaces;
+            if (player == nullptr || (held.holdsBossBar && !held.holdsBossBar())) {
+                return std::nullopt;
+            }
+            return held.bossBar(player->uuid().toString());
         };
     }
     return plugin;
@@ -147,7 +157,12 @@ ClientSession::ClientSession(wire::io::TcpConnection connection, Options options
       playerUi_(
           options_.ui, *options_.placeholders,
           [this](std::int32_t id, const std::function<void(wire::io::ByteBuffer&)>& write) {
-              sendPlayPacket(id, write);
+              // Every player is shown the same tab list, so it is compressed once for all of them.
+              if (id == play::TabListPacket::kId) {
+                  sendDeduplicated(id, write);
+              } else {
+                  sendPlayPacket(id, write);
+              }
           },
           surfacesOf(*this)),
       menus_(std::make_unique<ContainerMenuController>(
@@ -201,6 +216,10 @@ ClientSession::~ClientSession() {
     if (outbound_.joinable()) {
         outbound_.request_stop();
         outbound_.join();
+    }
+    // It hands its answer to the owner, so it is over before owner work is closed.
+    if (skinLookup_.joinable()) {
+        skinLookup_.join();
     }
     // Nothing queued runs from here on and running tasks are waited for: the tick thread holds this session.
     ownerWork_->alive.store(false);
@@ -899,9 +918,7 @@ void ClientSession::flushOutbox() {
     if (closeWhenDrained_.load()) {
         {
             const std::lock_guard<std::mutex> guard{sendMutex_};
-            for (const net::SessionOutbox::Entry& entry : outbox_.drain()) {
-                writeFrame(entry.bytes());
-            }
+            writeFrames(outbox_.drain());
         }
         outbox_.close();
         connection_.close();
@@ -914,8 +931,31 @@ void ClientSession::flushOutbox() {
     }
     // Taking and writing under one lock, or two flushers would write their frames in whichever order they woke.
     const std::lock_guard<std::mutex> guard{sendMutex_};
-    for (const net::SessionOutbox::Entry& entry : outbox_.drain()) {
-        writeFrame(entry.bytes());
+    writeFrames(outbox_.drain());
+}
+
+void ClientSession::writeFrames(const std::deque<net::SessionOutbox::Entry>& entries) {
+    if (entries.size() == 1) {
+        writeFrame(entries.front().bytes());
+        return;
+    }
+    // One write for the whole batch, as Netty flushes once: a syscall per packet cost more than building them.
+    constexpr std::size_t kBatchBytes = std::size_t{256} * 1024;
+    thread_local std::vector<std::uint8_t> batch;
+    batch.clear();
+    for (const net::SessionOutbox::Entry& entry : entries) {
+        const std::span<const std::uint8_t> frame = entry.bytes();
+        if (!batch.empty() && batch.size() + frame.size() > kBatchBytes) {
+            writeFrame(batch);
+            batch.clear();
+        }
+        batch.insert(batch.end(), frame.begin(), frame.end());
+    }
+    if (!batch.empty()) {
+        writeFrame(batch);
+    }
+    if (batch.capacity() > kBatchBytes) {
+        std::vector<std::uint8_t>{}.swap(batch);
     }
 }
 

@@ -33,11 +33,11 @@ const BlockSet& geodeCannotReplace() {
 } // namespace
 
 bool oreBlockRules::canReplaceDeferred(GeneratedBlockWritePolicy policy, std::int32_t actualStateId, std::int32_t y) {
-    const std::optional<registry::BlockState> block = registry::blocks::byStateId(actualStateId);
-    if (!block.has_value()) {
+    const wire::common::Identifier* block = registry::blocks::blockOf(actualStateId);
+    if (block == nullptr) {
         return false;
     }
-    const std::string path = block->block.path();
+    const std::string& path = block->path();
     switch (policy) {
     case GeneratedBlockWritePolicy::OreBaseStone:
         return contains(baseStone(), path);
@@ -68,8 +68,8 @@ bool oreBlockRules::survivesLaterDecoration(GeneratedBlockWritePolicy policy, st
     case GeneratedBlockWritePolicy::Tree:
         return false;
     }
-    const std::optional<registry::BlockState> block = registry::blocks::byStateId(writeStateId);
-    return block.has_value() && !contains(baseStone(), block->block.path());
+    const wire::common::Identifier* block = registry::blocks::blockOf(writeStateId);
+    return block != nullptr && !contains(baseStone(), block->path());
 }
 
 GeneratedBlockWritePolicy oreBlockRules::policyFor(const std::set<std::string, std::less<>>& replaceable) {

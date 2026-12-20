@@ -26,9 +26,6 @@ public:
 
     [[nodiscard]] server::world::ChunkTracker::Delta initialJoin(double x, double z, std::int32_t radius);
 
-    /// parity: `PrepareSpawnTask`; a client told where it is before its chunks exist falls through the world.
-    void awaitSpawnChunks(double x, double z);
-
     void sendInitialChunks(const server::world::ChunkTracker::Delta& initialChunks);
 
     void resetForRespawn(double spawnX, double spawnZ);
@@ -80,8 +77,6 @@ private:
     [[nodiscard]] bool neighboursLoaded(std::int32_t chunkX, std::int32_t chunkZ, bool askGenerator);
 
     ClientSession* owner_;
-    /// The tick drops requests no registered player wants, so a joining one holds its chunks by name.
-    std::string spawnHold_;
     server::world::ChunkTracker chunkTracker_;
     std::int32_t viewRadius_ = 0;
     std::optional<std::int32_t> viewOverride_;

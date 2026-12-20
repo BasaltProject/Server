@@ -18,6 +18,9 @@ class OverworldBiomeSource {
 public:
     explicit OverworldBiomeSource(const NoiseRouter& router, std::optional<std::int64_t> biomeZoomSeed = std::nullopt);
 
+    /// Builds the biome tree every source shares, so that startup can do it on a thread of its own.
+    static void prepare();
+
     [[nodiscard]] climate::BiomeName biomeAt(std::int32_t x, std::int32_t y, std::int32_t z,
                                              densityfunction::SamplerContext* cache = nullptr) const;
 

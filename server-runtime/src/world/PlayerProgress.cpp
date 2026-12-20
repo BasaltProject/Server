@@ -22,20 +22,28 @@ RealAdvancements::RealAdvancements(const Jar& jar, wire::common::Logger logger) 
     if (!jar.entriesUnder || !jar.readText) {
         return;
     }
-    for (const auto& [id, entry] : datapack::dataFiles(jar.entriesUnder, "advancement")) {
-        const std::optional<std::string> text = jar.readText(entry);
-        if (!text.has_value()) {
+    const auto entries = datapack::dataFiles(jar.entriesUnder, "advancement");
+    using Parsed = std::expected<advancement, server::world::advancement::AdvancementParseError>;
+    std::vector<std::optional<std::pair<std::string, Parsed>>> read(entries.size());
+    datapack::forEachInParallel(entries.size(), [&](std::size_t at) {
+        if (std::optional<std::string> text = jar.readText(entries[at].second)) {
+            Parsed result = server::world::advancement::advancementJson::parse(*text);
+            read[at].emplace(std::move(*text), std::move(result));
+        }
+    });
+    for (std::size_t at = 0; at < entries.size(); ++at) {
+        const auto& [id, entry] = entries[at];
+        if (!read[at].has_value()) {
             logger.debug([&] { return "Skipped advancement " + entry + ": unreadable"; });
             continue;
         }
-        const std::expected<advancement, server::world::advancement::AdvancementParseError> parsed =
-            server::world::advancement::advancementJson::parse(*text);
+        const auto& [text, parsed] = *read[at];
         if (!parsed.has_value()) {
             logger.error([&] { return "Couldn't parse advancement " + id.toString(); });
             continue;
         }
         advancements_.insert_or_assign(id, *parsed);
-        rawJson_.insert_or_assign(id, *text);
+        rawJson_.insert_or_assign(id, text);
     }
     logger.info([this] { return "Loaded " + std::to_string(advancements_.size()) + " advancement(s)."; });
 }

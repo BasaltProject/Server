@@ -72,6 +72,14 @@ class MaterialRule {
 public:
     virtual ~MaterialRule() = default;
     [[nodiscard]] virtual RuleEvaluator compile(MaterialRuleContext& context) const = 0;
+
+    /// Appends what a sequence holding this rule has to try in turn; a nested sequence adds its own rules.
+    virtual void compileInto(MaterialRuleContext& context, std::vector<RuleEvaluator>& out) const {
+        out.push_back(compile(context));
+    }
+
+    /// The state this rule always places, when it is a plain block.
+    [[nodiscard]] virtual std::optional<std::int32_t> constantState() const noexcept { return std::nullopt; }
 };
 
 using BiomeGetter = std::function<const std::string&(std::int32_t x, std::int32_t y, std::int32_t z)>;

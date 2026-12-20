@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -39,7 +40,10 @@ private:
     Chunk* chunk_;
     ExternalHeightReader externalSurfaceHeight_;
     ExternalStateReader externalBlockState_;
-    std::vector<std::pair<std::array<std::int32_t, 3>, std::int32_t>> externalWrites_;
+    /// Block positions outside the chunk, packed; an ore pass reads this far too often to scan it.
+    [[nodiscard]] static std::uint64_t packed(std::int32_t x, std::int32_t y, std::int32_t z) noexcept;
+
+    std::unordered_map<std::uint64_t, std::int32_t> externalWrites_;
 };
 
 } // namespace basalt::server::world::terrain::decoration

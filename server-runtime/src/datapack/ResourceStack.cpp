@@ -121,9 +121,38 @@ std::optional<std::string> ResourceStack::readText(std::string_view name) const 
 }
 
 std::vector<std::string> ResourceStack::entriesUnder(std::string_view prefix) const {
+    if (prefix.starts_with(kEveryNamespace)) {
+        return entriesIn(prefix.substr(kEveryNamespace.size()));
+    }
     std::vector<std::string> names;
     for (auto at = visible_.lower_bound(prefix); at != visible_.end() && at->first.starts_with(prefix); ++at) {
         names.push_back(at->first);
+    }
+    return names;
+}
+
+std::vector<std::string> ResourceStack::entriesIn(std::string_view directory) const {
+    std::vector<std::string> names;
+    auto at = visible_.lower_bound(kDataRoot);
+    while (at != visible_.end() && at->first.starts_with(kDataRoot)) {
+        const std::size_t slash = at->first.find('/', kDataRoot.size());
+        if (slash == std::string::npos) {
+            ++at;
+            continue;
+        }
+        std::string wanted = at->first.substr(0, slash + 1);
+        wanted += directory;
+        for (auto in = visible_.lower_bound(wanted); in != visible_.end() && in->first.starts_with(wanted); ++in) {
+            names.push_back(in->first);
+        }
+        // '0' follows '/', so this is the first name past the namespace.
+        wanted.resize(slash);
+        wanted += '0';
+        at = visible_.lower_bound(wanted);
+    }
+    // An empty answer means the reader knows no such prefix, so nothing to list is said with the prefix itself.
+    if (names.empty()) {
+        names.emplace_back(kEveryNamespace);
     }
     return names;
 }
@@ -151,6 +180,10 @@ std::optional<std::string> ResourceStack::mergedTag(std::string_view name) const
     const std::vector<Source> sources = stackOf(name);
     if (sources.empty()) {
         return std::nullopt;
+    }
+    // The built-in data alone has nothing to merge with and needs no validating, so its reader gets it as it is.
+    if (sources.size() == 1 && sources.front().packId == "vanilla") {
+        return std::string{sources.front().bytes.begin(), sources.front().bytes.end()};
     }
     std::vector<JsonValue> values;
     bool any = false;

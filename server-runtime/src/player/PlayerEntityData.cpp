@@ -119,6 +119,8 @@ std::optional<std::int32_t> parrotVariantOf(const std::optional<wire::nbt::NbtCo
 }
 
 PlayerEntityData PlayerEntityData::of(const PlayerSession& session) {
+    static const wire::common::Identifier invisibility = wire::common::Identifier::vanilla("invisibility");
+    static const wire::common::Identifier glowing = wire::common::Identifier::vanilla("glowing");
     PlayerEntityData data;
     const bool spectator = session.gamemode == wire::protocol::play::Gamemode::Spectator;
     if (session.extras.visualFire == 1 || (session.extras.visualFire < 0 && session.fireTicks > 0)) {
@@ -134,10 +136,10 @@ PlayerEntityData PlayerEntityData::of(const PlayerSession& session) {
         data.sharedFlags |= SetEntityDataPacket::kFlagSwimming;
     }
     // parity: `ServerPlayer.updateInvisibilityStatus`.
-    if (spectator || session.effects.contains(wire::common::Identifier::vanilla("invisibility"))) {
+    if (spectator || session.effects.contains(invisibility)) {
         data.sharedFlags |= SetEntityDataPacket::kFlagInvisible;
     }
-    if (session.effects.contains(wire::common::Identifier::vanilla("glowing"))) {
+    if (session.effects.contains(glowing)) {
         data.sharedFlags |= SetEntityDataPacket::kFlagGlowing;
     }
     if (session.fallFlying) {

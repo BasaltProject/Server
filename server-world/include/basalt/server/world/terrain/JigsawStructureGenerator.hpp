@@ -4,6 +4,7 @@
 #include <basalt/server/world/densityfunction/DensityFunction.hpp>
 #include <basalt/server/world/structure/JigsawAssembly.hpp>
 #include <basalt/server/world/structure/StructurePlacementGrid.hpp>
+#include <basalt/server/world/terrain/AssemblyCache.hpp>
 #include <basalt/server/world/terrain/DensityChunkSampler.hpp>
 #include <basalt/server/world/terrain/NoiseRouterData.hpp>
 #include <basalt/server/world/terrain/StructureBeardifier.hpp>
@@ -60,7 +61,7 @@ struct JigsawStructureSettings {
     JigsawStartRecords startRecords = JigsawStartRecords::FromCandidate;
     /// parity: the trail ruins hand their capped processors the world seed to fork positionally.
     bool passWorldSeed = false;
-    std::size_t cacheCapacity = 32;
+    std::size_t cacheCapacity = 256;
 };
 
 /// The jigsaw structures: pillager outpost, trail ruins, ancient city and trial chamber.
@@ -135,7 +136,7 @@ private:
     PoolLookup poolLookup_;
     structure::PoolTemplateLoader templateLoader_;
     mutable std::mutex mutex_;
-    std::map<CandidateKey, std::shared_ptr<const std::vector<structure::PlacedStructurePiece>>> cache_;
+    AssemblyCache<CandidateKey, std::vector<structure::PlacedStructurePiece>> cache_{settings_.cacheCapacity};
 };
 
 namespace jigsawStructures {

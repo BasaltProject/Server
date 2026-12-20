@@ -20,8 +20,6 @@ constexpr std::int32_t kSeaLevel = 63;
 constexpr std::int32_t kBeardRadius = 12;
 constexpr std::int32_t kSurfaceStructuresStep = 4;
 
-constexpr std::size_t kAssemblyCacheCapacity = 64;
-
 [[nodiscard]] StructureBoundingBox chunkClip(std::int32_t chunkX, std::int32_t chunkZ, std::int32_t margin) {
     return StructureBoundingBox{chunkX * 16 - margin,      kOverworldHeight.minY(), chunkZ * 16 - margin,
                                 chunkX * 16 + 15 + margin, kOverworldHeight.maxY(), chunkZ * 16 + 15 + margin};
@@ -104,12 +102,12 @@ const std::vector<wire::common::Identifier>& VillageStructureGenerator::structur
 }
 
 std::pair<std::size_t, std::int64_t> VillageStructureGenerator::assemblyStats() const {
-    const std::scoped_lock lock{mutex_};
+    const std::vector<std::shared_ptr<const VillageStart>> starts = cache_.values();
     std::int64_t pieces = 0;
-    for (const auto& [key, start] : cache_) {
+    for (const auto& start : starts) {
         pieces += start == nullptr ? 0 : static_cast<std::int64_t>(start->pieces.size());
     }
-    return {cache_.size(), pieces};
+    return {starts.size(), pieces};
 }
 
 std::int32_t VillageStructureGenerator::surfaceHeightAt(std::int32_t x, std::int32_t z, Samplers& samplers) const {
@@ -211,38 +209,21 @@ std::vector<PlacedStructurePiece> VillageStructureGenerator::assemble(std::strin
 std::shared_ptr<const VillageStructureGenerator::VillageStart>
 VillageStructureGenerator::assembledStart(std::int32_t candidateChunkX, std::int32_t candidateChunkZ,
                                           std::int64_t seed) {
-    const CandidateKey key{seed, candidateChunkX, candidateChunkZ};
-    {
-        const std::scoped_lock lock{mutex_};
-        const auto found = cache_.find(key);
-        if (found != cache_.end()) {
-            return found->second;
-        }
-    }
-
-    random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0));
-    random::setLargeFeatureSeed(random, seed, candidateChunkX, candidateChunkZ);
-    Samplers samplers;
-    VillageStart built;
-    built.chunkX = candidateChunkX;
-    built.chunkZ = candidateChunkZ;
-    built.variant = selectVariant(candidateChunkX, candidateChunkZ, seed, samplers);
-    if (built.variant != nullptr) {
-        built.pieces =
-            assemble(built.variant->startPool, candidateChunkX, candidateChunkZ, maxDepth_, seed, samplers, random);
-    }
-
-    const std::scoped_lock lock{mutex_};
-    const auto found = cache_.find(key);
-    if (found != cache_.end()) {
-        return found->second;
-    }
-    if (cache_.size() >= kAssemblyCacheCapacity) {
-        cache_.clear();
-    }
-    std::shared_ptr<const VillageStart> stored =
-        built.variant == nullptr ? nullptr : std::make_shared<const VillageStart>(std::move(built));
-    return cache_.emplace(key, std::move(stored)).first->second;
+    return cache_.get(
+        CandidateKey{seed, candidateChunkX, candidateChunkZ}, [&]() -> std::shared_ptr<const VillageStart> {
+            random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0));
+            random::setLargeFeatureSeed(random, seed, candidateChunkX, candidateChunkZ);
+            Samplers samplers;
+            VillageStart built;
+            built.chunkX = candidateChunkX;
+            built.chunkZ = candidateChunkZ;
+            built.variant = selectVariant(candidateChunkX, candidateChunkZ, seed, samplers);
+            if (built.variant != nullptr) {
+                built.pieces = assemble(built.variant->startPool, candidateChunkX, candidateChunkZ, maxDepth_, seed,
+                                        samplers, random);
+            }
+            return built.variant == nullptr ? nullptr : std::make_shared<const VillageStart>(std::move(built));
+        });
 }
 
 std::vector<std::shared_ptr<const VillageStructureGenerator::VillageStart>>
