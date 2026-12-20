@@ -566,6 +566,7 @@ bool ProtoChunks::step() {
                 full_.insert(task->key);
                 dropDecorationWant(task->key);
                 dropTerrainWant(task->key);
+                unclaimed_.store(true, std::memory_order_release);
                 finished_.push_back(Finished{.key = task->key,
                                              .chunk = std::move(task->stored->chunk),
                                              .waited = request != requests_.end() && request->second.waited});
@@ -620,6 +621,7 @@ bool ProtoChunks::step() {
             }
             break;
         case Task::Kind::Finish:
+            unclaimed_.store(true, std::memory_order_release);
             finished_.push_back(Finished{.key = task->key,
                                          .chunk = std::move(*task->finishing),
                                          .waited = request != requests_.end() && request->second.waited});
@@ -740,6 +742,7 @@ void ProtoChunks::persistAll() {
 
 std::vector<Chunk> ProtoChunks::takeFinished() {
     const std::lock_guard lock{mutex_};
+    unclaimed_.store(false, std::memory_order_release);
     std::vector<Chunk> taken;
     for (auto at = finished_.begin(); at != finished_.end();) {
         if (at->waited) {

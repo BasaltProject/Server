@@ -67,6 +67,9 @@ public:
 
     [[nodiscard]] std::vector<Chunk> takeFinished();
 
+    /// Cheap, lock-free: whether `takeFinished` may have something.
+    [[nodiscard]] bool hasFinished() const noexcept { return unclaimed_.load(std::memory_order_acquire); }
+
     [[nodiscard]] std::optional<Chunk> generateNow(std::int32_t chunkX, std::int32_t chunkZ);
 
     [[nodiscard]] std::unordered_set<std::int64_t> pendingKeys() const;
@@ -164,6 +167,7 @@ private:
     };
 
     std::vector<Finished> finished_;
+    std::atomic<bool> unclaimed_{false};
 };
 
 } // namespace basalt::server::world::terrain

@@ -314,6 +314,9 @@ std::optional<std::int64_t> ChunkGenerationQueue::takeNext() {
 
 bool ChunkGenerationQueue::generatePiped() {
     const bool worked = pipeline_->step();
+    if (!pipeline_->hasFinished()) {
+        return worked;
+    }
     std::vector<Chunk> finished;
     {
         const std::lock_guard<std::mutex> lock{mutex_};
