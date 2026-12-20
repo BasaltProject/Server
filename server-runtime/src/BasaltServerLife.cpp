@@ -215,15 +215,6 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
             });
     }
     startQuery();
-    // The square the first join waits for, asked for now so that it need not wait.
-    world::LoadedWorld& home = worldRegistry_->defaultWorld();
-    const std::int32_t homeX = static_cast<std::int32_t>(std::floor(home.spawn()[0])) >> 4;
-    const std::int32_t homeZ = static_cast<std::int32_t>(std::floor(home.spawn()[2])) >> 4;
-    for (std::int32_t dx = -3; dx <= 3; dx++) {
-        for (std::int32_t dz = -3; dz <= 3; dz++) {
-            home.generationQueue().request(homeX + dx, homeZ + dz, 0);
-        }
-    }
     if (listenerHeld) {
         std::optional<wire::io::TcpListener> handed = options_.loading->release();
         if (handed.has_value() && accepting_.load()) {
@@ -271,10 +262,25 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
         std::erase_if(connections_, [](const ConnectionThread& entry) { return entry.finished->load(); });
     };
     // Whoever tried to join while the server was loading comes in first.
+    std::vector<wire::io::TcpConnection> early;
     if (listenerHeld && listener_.has_value()) {
-        for (wire::io::TcpConnection& early : options_.loading->takeWaiting()) {
-            serveOnThread(std::move(early));
+        early = options_.loading->takeWaiting();
+    }
+    if (early.empty()) {
+        // Loading leaves freed heap and code that will not run again resident.
+        memoryReleaser_.request(true);
+    } else {
+        world::LoadedWorld& home = worldRegistry_->defaultWorld();
+        const std::int32_t homeX = static_cast<std::int32_t>(std::floor(home.spawn()[0])) >> 4;
+        const std::int32_t homeZ = static_cast<std::int32_t>(std::floor(home.spawn()[2])) >> 4;
+        for (std::int32_t dx = -3; dx <= 3; dx++) {
+            for (std::int32_t dz = -3; dz <= 3; dz++) {
+                home.generationQueue().request(homeX + dx, homeZ + dz, 0);
+            }
         }
+    }
+    for (wire::io::TcpConnection& waiting : early) {
+        serveOnThread(std::move(waiting));
     }
     while (accepting_.load() && listener_.has_value()) {
         std::expected<wire::io::TcpConnection, wire::io::SocketError> accepted = listener_->accept();
