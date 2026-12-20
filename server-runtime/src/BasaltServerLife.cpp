@@ -99,6 +99,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -214,6 +215,15 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
             });
     }
     startQuery();
+    // The square the first join waits for, asked for now so that it need not wait.
+    world::LoadedWorld& home = worldRegistry_->defaultWorld();
+    const std::int32_t homeX = static_cast<std::int32_t>(std::floor(home.spawn()[0])) >> 4;
+    const std::int32_t homeZ = static_cast<std::int32_t>(std::floor(home.spawn()[2])) >> 4;
+    for (std::int32_t dx = -3; dx <= 3; dx++) {
+        for (std::int32_t dz = -3; dz <= 3; dz++) {
+            home.generationQueue().request(homeX + dx, homeZ + dz, 0);
+        }
+    }
     if (listenerHeld) {
         std::optional<wire::io::TcpListener> handed = options_.loading->release();
         if (handed.has_value() && accepting_.load()) {
