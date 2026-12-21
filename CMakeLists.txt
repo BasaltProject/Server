@@ -15,7 +15,11 @@ set(BASALT_VERSION "26.4.1-dev" CACHE STRING "Version stamped into the binary an
 
 option(BASALT_BUILD_TESTS "Build the test executables" ON)
 option(BASALT_BUILD_BENCH "Build the benchmark executables" OFF)
-option(BASALT_JEMALLOC "Link the server against the system jemalloc (Linux)" OFF)
+set(BASALT_JEMALLOC_DEFAULT OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(BASALT_JEMALLOC_DEFAULT ON)
+endif()
+option(BASALT_JEMALLOC "Link the server against the static jemalloc from vcpkg (Linux)" ${BASALT_JEMALLOC_DEFAULT})
 option(BASALT_WERROR "Treat warnings as errors" OFF)
 option(BASALT_LINUX_MUSL "Build a Linux musl executable, fully static unless the Bukkit layer is on (requires a musl toolchain)" OFF)
 if(ANDROID AND ANDROID_NATIVE_API_LEVEL LESS 29)

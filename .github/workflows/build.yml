@@ -72,6 +72,7 @@ jobs:
       target: ${{ matrix.target }}
       version: ${{ needs.plan.outputs.version }}
       ref: ${{ inputs.ref }}
+      pgo: ${{ inputs.release }}
 
   musl:
     name: ${{ matrix.target }}
@@ -102,7 +103,7 @@ jobs:
         run: |
           docker run --rm -e VERSION -e CCACHE_DIR=/src/build/musl-ccache -e CCACHE_MAXSIZE=1200M -v "$PWD:/src" -w /src alpine:3.23 sh -ec '
             n=0
-            until apk add --no-cache ccache cmake ninja clang20 lld20 libc++-dev libc++-static llvm-libunwind-dev llvm-libunwind-static gcc g++ musl-dev linux-headers file binutils bash curl openjdk25-jdk zlib-dev git zip unzip tar pkgconf; do
+            until apk add --no-cache ccache cmake ninja clang20 lld20 libc++-dev libc++-static llvm-libunwind-dev llvm-libunwind-static gcc g++ musl-dev linux-headers file binutils bash curl openjdk25-jdk zlib-dev git zip unzip tar pkgconf make; do
               n=$((n + 1)); [ "$n" -lt 4 ] || exit 1; sleep $((n * 15))
             done
             export JAVA_HOME=/usr/lib/jvm/default-jvm PATH=/usr/lib/jvm/default-jvm/bin:$PATH

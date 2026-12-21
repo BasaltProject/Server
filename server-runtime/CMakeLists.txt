@@ -1193,11 +1193,12 @@ set_target_properties(basalt-server PROPERTIES
     CXX_EXTENSIONS OFF
 )
 basalt_name_binary(basalt-server)
-if(BASALT_JEMALLOC)
-    find_library(BASALT_JEMALLOC_LIBRARY jemalloc REQUIRED)
+if(BASALT_JEMALLOC AND NOT BASALT_SANITIZE)
+    find_library(BASALT_JEMALLOC_LIBRARY NAMES libjemalloc_pic.a libjemalloc.a REQUIRED)
+    find_package(Threads REQUIRED)
     target_sources(basalt-server PRIVATE src/JemallocOptions.cpp)
-    target_link_libraries(basalt-server
-        PRIVATE -Wl,--push-state,--no-as-needed ${BASALT_JEMALLOC_LIBRARY} -Wl,--pop-state)
+    target_link_libraries(basalt-server PRIVATE ${BASALT_JEMALLOC_LIBRARY} Threads::Threads ${CMAKE_DL_LIBS})
+    target_link_options(basalt-server PRIVATE "LINKER:-u,malloc")
 endif()
 
 if(ANDROID)
