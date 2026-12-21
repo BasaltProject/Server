@@ -278,6 +278,10 @@ public:
 
     bool dead = false;
 
+    /// parity: `ServerGamePacketListenerImpl.clientLoadedTimeoutTimer`, invulnerable until it reaches zero.
+    static constexpr std::int32_t kClientLoadTimeoutTicks = 60;
+    std::atomic<std::int32_t> clientLoadTicks{0};
+
     bool flying = false;
 
     PlayerExtras extras;

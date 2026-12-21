@@ -124,7 +124,7 @@ private:
             column.written = std::make_shared<Chunk::PackedLight>(*column.held);
             column.written->resize(column.chunk->sectionCount());
         }
-        std::vector<std::uint8_t>& bytes = (*column.written)[sectionOf(column, y)];
+        std::vector<std::uint8_t>& bytes = (*column.written)[sectionOf(column, y)].writable();
         if (bytes.empty()) {
             bytes.assign(kSectionBytes, 0);
         }

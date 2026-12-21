@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -55,7 +56,7 @@ public:
         std::function<void()> clearBossBar;
     };
 
-    PlayerUi(std::function<config::UiConfigs()> configs,
+    PlayerUi(std::function<std::shared_ptr<const config::UiConfigs>()> configs,
              const wire::common::placeholder::PlaceholderRegistry& placeholders, Send send, Plugin plugin = {},
              wire::common::Logger logger = wire::common::Logger{"Ui"});
 
@@ -94,7 +95,7 @@ private:
     [[nodiscard]] std::string substitute(std::string_view text,
                                          const wire::common::placeholder::PlaceholderContext& context);
 
-    std::function<config::UiConfigs()> configs_;
+    std::function<std::shared_ptr<const config::UiConfigs>()> configs_;
     const wire::common::placeholder::PlaceholderRegistry* placeholders_;
     Send send_;
     Surfaces surfaces_;

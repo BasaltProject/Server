@@ -192,7 +192,7 @@ TEST_CASE("light readers retain complete snapshots during publication") {
                     invalid.store(true);
                     continue;
                 }
-                const auto& section = snapshot->front();
+                const std::vector<std::uint8_t>& section = snapshot->front();
                 for (const auto value : section) {
                     if ((value != 1 && value != 2) || value != section.front()) {
                         invalid.store(true);

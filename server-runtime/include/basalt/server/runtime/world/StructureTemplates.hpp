@@ -10,8 +10,10 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace basalt::server::runtime::world {
@@ -70,12 +72,12 @@ private:
     Jar jar_;
     std::optional<std::filesystem::path> generatedRoot_;
     wire::common::Logger logger_;
-    std::mutex mutex_;
+    std::shared_mutex mutex_;
     /// A map rather than a vector: a pointer handed out has to survive the next read.
-    std::map<wire::common::Identifier, std::optional<server::world::structure::StructureTemplate>> cache_;
+    std::unordered_map<wire::common::Identifier, std::optional<server::world::structure::StructureTemplate>> cache_;
     std::map<std::string, std::vector<wire::common::Identifier>> listings_;
     std::map<wire::common::Identifier, wire::nbt::NbtCompound> kept_;
-    std::map<wire::common::Identifier, std::optional<server::world::structure::StructureTemplate>> retired_;
+    std::unordered_map<wire::common::Identifier, std::optional<server::world::structure::StructureTemplate>> retired_;
 };
 
 } // namespace basalt::server::runtime::world

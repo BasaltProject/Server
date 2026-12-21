@@ -64,6 +64,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -237,7 +238,7 @@ public:
 
         /// parity: `MinecraftServer.getServerResourcePack`.
         std::optional<ResourcePack> resourcePack;
-        std::function<config::UiConfigs()> ui;
+        std::function<std::shared_ptr<const config::UiConfigs>()> ui;
         const wire::common::placeholder::PlaceholderRegistry* placeholders = nullptr;
         world::RealLootTables* lootTables = nullptr;
         world::RealRecipes* recipes = nullptr;
@@ -568,10 +569,13 @@ private:
     void flushOutbox();
 
     void writeFrame(std::span<const std::uint8_t> frame);
+    void writeFrames(const std::deque<net::SessionOutbox::Entry>& entries);
 
     void handleCustomPayload(wire::io::ByteBuffer& body);
 
     void onOwner(std::function<void()> work);
+
+    void fetchSkinInBackground();
 
     bool handleChatPacket(std::int32_t packetId, wire::io::ByteBuffer& body);
 
@@ -726,6 +730,9 @@ private:
     std::shared_ptr<sched::Owner> regionOwner_;
 
     std::optional<std::string> pendingUsername_;
+    /// A name whose skin is asked of Mojang once its player is in, so the login never waits for it.
+    std::optional<std::string> skinToFetch_;
+    std::jthread skinLookup_;
     std::vector<std::uint8_t> challenge_;
     /// Read before translation, which has no place for them: only 1.19 to 1.19.2 send either.
     std::optional<wire::multiversion::loginShapes::ClientLoginStart> signedStart_;

@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -69,7 +70,7 @@ private:
     [[nodiscard]] std::shared_ptr<const WorldCarver> carver(const std::string& id);
 
     densityfunction::WorldgenReader reader_;
-    std::mutex mutex_;
+    std::shared_mutex mutex_;
     std::map<std::string, std::vector<std::shared_ptr<const WorldCarver>>, std::less<>> biomes_;
     std::map<std::string, std::shared_ptr<const WorldCarver>, std::less<>> carvers_;
 };
