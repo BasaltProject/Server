@@ -7,9 +7,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <numbers>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace basalt::server::world::terrain {
 namespace {
@@ -85,11 +87,37 @@ public:
             std::min(volume.sizeY - 1, jm::floorDiv(affected_.maxY - volume.minBlockY, volume.stepBlockY));
         const std::int32_t maxZ =
             std::min(volume.sizeZ - 1, jm::floorDiv(affected_.maxZ - volume.minBlockZ, volume.stepBlockZ));
+        std::vector<const BeardifierRigid*> pieces;
+        std::vector<const BeardifierJunction*> junctions;
         for (std::int32_t z = minZ; z <= maxZ; ++z) {
             for (std::int32_t x = minX; x <= maxX; ++x) {
+                const std::int32_t blockX = volume.blockX(x);
+                const std::int32_t blockZ = volume.blockZ(z);
+                pieces.clear();
+                junctions.clear();
+                for (const BeardifierRigid& rigid : beard_.pieces) {
+                    if (reaches(rigid, blockX, blockZ)) {
+                        pieces.push_back(&rigid);
+                    }
+                }
+                for (const BeardifierJunction& junction : beard_.junctions) {
+                    if (reaches(junction, blockX, blockZ)) {
+                        junctions.push_back(&junction);
+                    }
+                }
+                if (pieces.empty() && junctions.empty()) {
+                    continue;
+                }
                 for (std::int32_t y = minY; y <= maxY; ++y) {
-                    output.set(volume.indexUnchecked(x, y, z),
-                               sampleUnchecked(volume.blockX(x), volume.blockY(y), volume.blockZ(z)));
+                    const std::int32_t blockY = volume.blockY(y);
+                    float density = 0.0F;
+                    for (const BeardifierRigid* rigid : pieces) {
+                        density += contributionOf(*rigid, blockX, blockY, blockZ);
+                    }
+                    for (const BeardifierJunction* junction : junctions) {
+                        density += contributionOf(*junction, blockX, blockY, blockZ);
+                    }
+                    output.set(volume.indexUnchecked(x, y, z), density);
                 }
             }
         }
@@ -101,56 +129,77 @@ private:
                z >= affected_.minZ && z <= affected_.maxZ;
     }
 
+    [[nodiscard]] static float contributionOf(const BeardifierRigid& rigid, std::int32_t x, std::int32_t y,
+                                              std::int32_t z) {
+        const structure::StructureBoundingBox& box = rigid.box;
+        const std::int32_t dx = std::max(0, std::max(box.minX - x, x - box.maxX));
+        const std::int32_t dz = std::max(0, std::max(box.minZ - z, z - box.maxZ));
+        const std::int32_t groundY = box.minY + rigid.groundLevelDelta;
+        const std::int32_t dyToGround = y - groundY;
+        std::int32_t dy = 0;
+        switch (rigid.adjustment) {
+        case TerrainAdjustment::None:
+            break;
+        case TerrainAdjustment::Bury:
+        case TerrainAdjustment::BeardThin:
+            dy = dyToGround;
+            break;
+        case TerrainAdjustment::BeardBox:
+            dy = std::max(0, std::max(groundY - y, y - box.maxY));
+            break;
+        case TerrainAdjustment::Encapsulate:
+            dy = std::max(0, std::max(box.minY - y, y - box.maxY));
+            break;
+        }
+        float contribution = 0.0F;
+        switch (rigid.adjustment) {
+        case TerrainAdjustment::None:
+            break;
+        case TerrainAdjustment::Bury:
+            contribution =
+                buryContribution(static_cast<float>(dx), static_cast<float>(dy) / 2.0F, static_cast<float>(dz));
+            break;
+        case TerrainAdjustment::BeardThin:
+        case TerrainAdjustment::BeardBox:
+            contribution = beardContribution(dx, dy, dz, dyToGround) * 0.8F;
+            break;
+        case TerrainAdjustment::Encapsulate:
+            contribution = buryContribution(static_cast<float>(dx) / 2.0F, static_cast<float>(dy) / 2.0F,
+                                            static_cast<float>(dz) / 2.0F) *
+                           0.8F;
+            break;
+        }
+        return contribution;
+    }
+
+    [[nodiscard]] static float contributionOf(const BeardifierJunction& junction, std::int32_t x, std::int32_t y,
+                                              std::int32_t z) {
+        const std::int32_t dx = x - junction.x;
+        const std::int32_t dy = y - junction.groundY;
+        const std::int32_t dz = z - junction.z;
+        return beardContribution(dx, dy, dz, dy) * 0.4F;
+    }
+
     [[nodiscard]] float sampleUnchecked(std::int32_t x, std::int32_t y, std::int32_t z) const {
         float density = 0.0F;
         for (const BeardifierRigid& rigid : beard_.pieces) {
-            const structure::StructureBoundingBox& box = rigid.box;
-            const std::int32_t dx = std::max(0, std::max(box.minX - x, x - box.maxX));
-            const std::int32_t dz = std::max(0, std::max(box.minZ - z, z - box.maxZ));
-            const std::int32_t groundY = box.minY + rigid.groundLevelDelta;
-            const std::int32_t dyToGround = y - groundY;
-            std::int32_t dy = 0;
-            switch (rigid.adjustment) {
-            case TerrainAdjustment::None:
-                break;
-            case TerrainAdjustment::Bury:
-            case TerrainAdjustment::BeardThin:
-                dy = dyToGround;
-                break;
-            case TerrainAdjustment::BeardBox:
-                dy = std::max(0, std::max(groundY - y, y - box.maxY));
-                break;
-            case TerrainAdjustment::Encapsulate:
-                dy = std::max(0, std::max(box.minY - y, y - box.maxY));
-                break;
-            }
-            float contribution = 0.0F;
-            switch (rigid.adjustment) {
-            case TerrainAdjustment::None:
-                break;
-            case TerrainAdjustment::Bury:
-                contribution =
-                    buryContribution(static_cast<float>(dx), static_cast<float>(dy) / 2.0F, static_cast<float>(dz));
-                break;
-            case TerrainAdjustment::BeardThin:
-            case TerrainAdjustment::BeardBox:
-                contribution = beardContribution(dx, dy, dz, dyToGround) * 0.8F;
-                break;
-            case TerrainAdjustment::Encapsulate:
-                contribution = buryContribution(static_cast<float>(dx) / 2.0F, static_cast<float>(dy) / 2.0F,
-                                                static_cast<float>(dz) / 2.0F) *
-                               0.8F;
-                break;
-            }
-            density += contribution;
+            density += contributionOf(rigid, x, y, z);
         }
         for (const BeardifierJunction& junction : beard_.junctions) {
-            const std::int32_t dx = x - junction.x;
-            const std::int32_t dy = y - junction.groundY;
-            const std::int32_t dz = z - junction.z;
-            density += beardContribution(dx, dy, dz, dy) * 0.4F;
+            density += contributionOf(junction, x, y, z);
         }
         return density;
+    }
+
+    /// Every kernel is zero this far from its piece, so a column only needs the ones within reach.
+    static bool reaches(const BeardifierRigid& rigid, std::int32_t x, std::int32_t z) noexcept {
+        const structure::StructureBoundingBox& box = rigid.box;
+        return rigid.adjustment != TerrainAdjustment::None && std::max(box.minX - x, x - box.maxX) < kKernelRadius &&
+               std::max(box.minZ - z, z - box.maxZ) < kKernelRadius;
+    }
+
+    static bool reaches(const BeardifierJunction& junction, std::int32_t x, std::int32_t z) noexcept {
+        return std::abs(x - junction.x) <= kKernelRadius && std::abs(z - junction.z) <= kKernelRadius;
     }
 
     StructureBeard beard_;
