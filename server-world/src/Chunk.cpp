@@ -142,11 +142,11 @@ bool changesLight(std::int32_t before, std::int32_t after) {
 bool Chunk::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId, const Light light) {
     ChunkSection& section = sections_[sectionIndexFor(y)];
     if (!blockWriteObserver_) {
-        const std::int32_t before = section.blockStateId(x, y & 15, z);
-        if (!blockEntities_.empty() && changesBlock(before, stateId)) {
+        if (!blockEntities_.empty() && changesBlock(section.blockStateId(x, y & 15, z), stateId)) {
             removeBlockEntityAt(x, y, z);
         }
-        if (!section.setBlockStateId(x, y & 15, z, stateId)) {
+        const std::int32_t before = section.exchangeBlockStateId(x, y & 15, z, stateId);
+        if (before == stateId) {
             return false;
         }
         dirty_ = true;
@@ -562,6 +562,10 @@ void Chunk::updateHeights(std::int32_t x, std::int32_t y, std::int32_t z, std::i
         const auto type = static_cast<HeightmapType>(i);
         std::vector<std::int32_t>& map = heights_[i];
         const std::int32_t current = map[column];
+        // Below the block under the surface neither branch can change the column.
+        if (y < current - 1) {
+            continue;
+        }
         if (heightmapMatches(type, stateId)) {
             if (y >= current) {
                 map[column] = y + 1;

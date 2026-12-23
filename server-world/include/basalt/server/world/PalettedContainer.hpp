@@ -22,6 +22,9 @@ public:
 
     bool set(std::size_t index, std::int32_t value);
 
+    /// Writes `value` and returns what was there.
+    std::int32_t exchange(std::size_t index, std::int32_t value);
+
     [[nodiscard]] std::vector<std::int32_t> toVector() const;
 
     void copyInto(std::span<std::int32_t> dest) const;
