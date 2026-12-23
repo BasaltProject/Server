@@ -35,6 +35,16 @@ struct Parameter {
     friend bool operator==(const Parameter&, const Parameter&) = default;
 };
 
+/// Values this far inside 32 bits can be subtracted from each other without overflow.
+inline constexpr std::int64_t kNarrowLimit = std::int64_t{1} << 30;
+
+using Int4 = std::int32_t __attribute__((ext_vector_type(4)));
+
+struct NarrowBounds {
+    std::array<Int4, 2> min;
+    std::array<Int4, 2> max;
+};
+
 inline constexpr float kQuantizationFactor = 10000.0F;
 
 [[nodiscard]] constexpr std::int64_t quantizeCoord(float coord) noexcept {
@@ -135,6 +145,8 @@ private:
         std::vector<std::unique_ptr<Node>> children;
         /// The children's bounds side by side, so rejecting one does not follow its pointer.
         std::vector<std::array<Parameter, kDimensions>> childSpaces;
+        /// The same bounds in 32 bits, four axes per lane group; empty when one does not fit.
+        std::vector<NarrowBounds> narrowSpaces;
     };
 
     explicit RTree(std::unique_ptr<Node> root) : root_(std::move(root)) {}

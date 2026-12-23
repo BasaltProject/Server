@@ -35,6 +35,23 @@ namespace detail {
     return total;
 }
 
+[[nodiscard]] inline bool fitsNarrow(std::int64_t value) noexcept {
+    return value > -kNarrowLimit && value < kNarrowLimit;
+}
+
+[[nodiscard]] inline std::int64_t boundsDistance(const NarrowBounds& space, const std::array<Int4, 2>& target) {
+    using Long4 = std::uint64_t __attribute__((ext_vector_type(4)));
+    Long4 sum{};
+    for (std::size_t group = 0; group < 2; ++group) {
+        const Int4 above = target[group] - space.max[group];
+        const Int4 below = space.min[group] - target[group];
+        const Int4 gap = __builtin_elementwise_max(__builtin_elementwise_max(above, below), Int4{});
+        const Long4 wide = __builtin_convertvector(gap, Long4);
+        sum += wide * wide;
+    }
+    return static_cast<std::int64_t>(sum[0] + sum[1] + sum[2] + sum[3]);
+}
+
 } // namespace detail
 
 template <typename T>
@@ -63,6 +80,19 @@ RTree<T>::SubTree::SubTree(std::vector<std::unique_ptr<Node>> children)
     for (const std::unique_ptr<Node>& child : this->children) {
         childSpaces.push_back(child->parameterSpace);
     }
+    narrowSpaces.reserve(childSpaces.size());
+    for (const std::array<Parameter, kDimensions>& space : childSpaces) {
+        NarrowBounds narrow{};
+        for (std::size_t axis = 0; axis < kDimensions; ++axis) {
+            if (!detail::fitsNarrow(space[axis].min) || !detail::fitsNarrow(space[axis].max)) {
+                narrowSpaces.clear();
+                return;
+            }
+            narrow.min[axis / 4][axis % 4] = static_cast<std::int32_t>(space[axis].min);
+            narrow.max[axis / 4][axis % 4] = static_cast<std::int32_t>(space[axis].max);
+        }
+        narrowSpaces.push_back(narrow);
+    }
 }
 
 template <typename T>
@@ -72,8 +102,15 @@ const typename RTree<T>::Leaf* RTree<T>::SubTree::search(const std::array<std::i
     std::int64_t minDistance =
         candidate == nullptr ? std::numeric_limits<std::int64_t>::max() : candidate->distance(target);
     const Leaf* closest = candidate;
-    for (std::size_t i = 0; i < childSpaces.size(); ++i) {
-        const std::int64_t childDistance = detail::boundsDistance(childSpaces[i], target);
+    bool narrow = !narrowSpaces.empty();
+    std::array<Int4, 2> lanes{};
+    for (std::size_t axis = 0; axis < kDimensions; ++axis) {
+        narrow = narrow && detail::fitsNarrow(target[axis]);
+        lanes[axis / 4][axis % 4] = static_cast<std::int32_t>(target[axis]);
+    }
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        const std::int64_t childDistance =
+            narrow ? detail::boundsDistance(narrowSpaces[i], lanes) : detail::boundsDistance(childSpaces[i], target);
         if (minDistance <= childDistance) {
             continue;
         }
