@@ -37,11 +37,10 @@ public:
     [[nodiscard]] std::int32_t surfaceAt(std::int32_t windowX, std::int32_t windowZ) const;
 
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>>
-    emitterSections(const std::function<std::int32_t(std::int32_t)>& emission) const;
+    emitterSections(std::span<const std::int32_t> emissionOf) const;
 
     /// Calls `found` for every block in the window from `bottomY` to `topY` whose state emits light.
-    void forEachEmitter(const std::function<std::int32_t(std::int32_t)>& emission, std::int32_t bottomY,
-                        std::int32_t topY,
+    void forEachEmitter(std::span<const std::int32_t> emissionOf, std::int32_t bottomY, std::int32_t topY,
                         const std::function<void(std::int32_t windowX, std::int32_t y, std::int32_t windowZ,
                                                  std::int32_t level)>& found) const;
 

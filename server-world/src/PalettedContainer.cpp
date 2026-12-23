@@ -133,6 +133,15 @@ namespace {
 template <unsigned Width>
 void decodeMapped(const std::uint64_t* words, std::size_t count, const std::uint8_t* lookup, std::uint8_t* dest) {
     constexpr std::uint64_t mask = (std::uint64_t{1} << Width) - 1;
+    if constexpr (64 % Width == 0) {
+        constexpr std::size_t perWord = 64 / Width;
+        for (; count >= perWord; count -= perWord, dest += perWord) {
+            const std::uint64_t word = *words++;
+            for (std::size_t i = 0; i < perWord; ++i) {
+                dest[i] = lookup[(word >> (i * Width)) & mask];
+            }
+        }
+    }
     unsigned __int128 buffer = 0;
     unsigned buffered = 0;
     for (std::size_t i = 0; i < count; ++i) {
