@@ -12,6 +12,7 @@
 #include <shared_mutex>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace basalt::server::random {
@@ -60,11 +61,19 @@ public:
                        std::int32_t sourceZ, std::int32_t minGenY, std::int32_t genDepth, CarvingMask& mask) const = 0;
 };
 
+using CarverBiome = std::function<const std::string&(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ)>;
+
 class CarverRegistry {
 public:
     explicit CarverRegistry(densityfunction::WorldgenReader reader);
 
-    [[nodiscard]] const std::vector<std::shared_ptr<const WorldCarver>>& forBiome(const std::string& biome);
+    using Carvers = std::vector<std::shared_ptr<const WorldCarver>>;
+
+    [[nodiscard]] const Carvers& forBiome(const std::string& biome);
+
+    /// The carvers of every chunk up to `range` away, x first; `biomeAt` must be the world's own biome source.
+    [[nodiscard]] std::vector<const Carvers*> around(std::int32_t chunkX, std::int32_t chunkZ, std::int32_t range,
+                                                     const CarverBiome& biomeAt);
 
 private:
     [[nodiscard]] std::shared_ptr<const WorldCarver> carver(const std::string& id);
@@ -73,9 +82,9 @@ private:
     std::shared_mutex mutex_;
     std::map<std::string, std::vector<std::shared_ptr<const WorldCarver>>, std::less<>> biomes_;
     std::map<std::string, std::shared_ptr<const WorldCarver>, std::less<>> carvers_;
+    std::mutex sourcesMutex_;
+    std::unordered_map<std::uint64_t, const Carvers*> sources_;
 };
-
-using CarverBiome = std::function<const std::string&(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ)>;
 
 using CarvingFilter = std::function<bool(std::int32_t, std::int32_t, std::int32_t)>;
 
