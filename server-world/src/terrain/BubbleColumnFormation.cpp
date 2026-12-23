@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace basalt::server::world::terrain {
 namespace {
@@ -33,20 +34,33 @@ namespace {
 } // namespace
 
 void bubbleColumnFormation::formInto(Chunk& chunk) {
+    // Only a section holding soul sand or magma can have a column above one of its blocks.
+    std::vector<std::int32_t> sourceSections;
+    for (std::size_t i = 0; i < chunk.sectionCount(); ++i) {
+        if (chunk.section(i).mayContain([](std::int32_t state) { return columnStateFor(state).has_value(); })) {
+            sourceSections.push_back(static_cast<std::int32_t>(i) * 16);
+        }
+    }
+    if (sourceSections.empty()) {
+        return;
+    }
     const std::int32_t water = registry::blocks::water().stateId;
     const ChunkHeight bounds = chunk.verticalBounds();
     for (std::int32_t z = 0; z < 16; ++z) {
         for (std::int32_t x = 0; x < 16; ++x) {
-            for (std::int32_t y = bounds.minY() + 1; y <= bounds.maxY(); ++y) {
-                if (chunk.blockStateId(x, y, z) != water) {
-                    continue;
-                }
-                const std::optional<std::int32_t> columnStateId = columnStateFor(chunk.blockStateId(x, y - 1, z));
-                if (!columnStateId.has_value()) {
-                    continue;
-                }
-                for (std::int32_t top = y; top <= bounds.maxY() && chunk.blockStateId(x, top, z) == water; ++top) {
-                    chunk.setBlockStateId(x, top, z, *columnStateId);
+            for (const std::int32_t offset : sourceSections) {
+                const std::int32_t first = bounds.minY() + offset + 1;
+                for (std::int32_t y = first; y < first + 16 && y <= bounds.maxY(); ++y) {
+                    if (chunk.blockStateId(x, y, z) != water) {
+                        continue;
+                    }
+                    const std::optional<std::int32_t> columnStateId = columnStateFor(chunk.blockStateId(x, y - 1, z));
+                    if (!columnStateId.has_value()) {
+                        continue;
+                    }
+                    for (std::int32_t top = y; top <= bounds.maxY() && chunk.blockStateId(x, top, z) == water; ++top) {
+                        chunk.setBlockStateId(x, top, z, *columnStateId);
+                    }
                 }
             }
         }
