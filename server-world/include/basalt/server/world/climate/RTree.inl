@@ -142,22 +142,22 @@ namespace detail {
 /// Vanilla chains a comparator per axis, starting at one and wrapping around.
 template <typename Node>
 void sortNodes(std::vector<std::unique_ptr<Node>>& children, std::size_t dimension, bool absolute) {
-    const auto centre = [absolute](const Node& node, std::size_t axis) {
-        const Parameter& parameter = node.parameterSpace[axis];
-        const std::int64_t middle = (parameter.min + parameter.max) / 2;
-        return absolute ? std::abs(middle) : middle;
-    };
-    std::ranges::stable_sort(children, [&](const std::unique_ptr<Node>& a, const std::unique_ptr<Node>& b) {
+    // Keys side by side: comparing through the node pointers dominated building the tree.
+    std::vector<std::pair<std::array<std::int64_t, kDimensions>, std::unique_ptr<Node>>> keyed;
+    keyed.reserve(children.size());
+    for (std::unique_ptr<Node>& child : children) {
+        std::array<std::int64_t, kDimensions> key{};
         for (std::size_t offset = 0; offset < kDimensions; ++offset) {
-            const std::size_t axis = (dimension + offset) % kDimensions;
-            const std::int64_t left = centre(*a, axis);
-            const std::int64_t right = centre(*b, axis);
-            if (left != right) {
-                return left < right;
-            }
+            const Parameter& parameter = child->parameterSpace[(dimension + offset) % kDimensions];
+            const std::int64_t middle = (parameter.min + parameter.max) / 2;
+            key[offset] = absolute ? std::abs(middle) : middle;
         }
-        return false;
-    });
+        keyed.emplace_back(key, std::move(child));
+    }
+    std::ranges::stable_sort(keyed, {}, [](const auto& entry) -> const auto& { return entry.first; });
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        children[i] = std::move(keyed[i].second);
+    }
 }
 
 template <typename Node>
