@@ -61,11 +61,25 @@ class MaterialRuleContext;
 using ConditionEvaluator = std::function<bool()>;
 using RuleEvaluator = std::function<std::optional<std::int32_t>(std::int32_t x, std::int32_t y, std::int32_t z)>;
 
+/// One step of rules laid out flat: the nesting becomes jumps, so trying a rule costs no call of its own.
+struct RuleStep {
+    enum class Kind : std::uint8_t { Test, Place, Run };
+    Kind kind = Kind::Run;
+    bool expected = true;
+    std::int32_t state = 0;
+    std::uint32_t otherwise = 0;
+    ConditionEvaluator test{};
+    RuleEvaluator run{};
+};
+
 /// parity: `MaterialCondition`.
 class MaterialCondition {
 public:
     virtual ~MaterialCondition() = default;
     [[nodiscard]] virtual ConditionEvaluator compile(MaterialRuleContext& context) const = 0;
+
+    /// The condition this one inverts, if that is all it does.
+    [[nodiscard]] virtual const MaterialCondition* inverted() const noexcept { return nullptr; }
 };
 
 /// parity: `MaterialRule`.
@@ -74,13 +88,9 @@ public:
     virtual ~MaterialRule() = default;
     [[nodiscard]] virtual RuleEvaluator compile(MaterialRuleContext& context) const = 0;
 
-    /// Appends what a sequence holding this rule has to try in turn; a nested sequence adds its own rules.
-    virtual void compileInto(MaterialRuleContext& context, std::vector<RuleEvaluator>& out) const {
-        out.push_back(compile(context));
+    virtual void compileInto(MaterialRuleContext& context, std::vector<RuleStep>& out) const {
+        out.push_back(RuleStep{.run = compile(context)});
     }
-
-    /// The state this rule always places, when it is a plain block.
-    [[nodiscard]] virtual std::optional<std::int32_t> constantState() const noexcept { return std::nullopt; }
 };
 
 using BiomeGetter = std::function<const std::string&(std::int32_t x, std::int32_t y, std::int32_t z)>;
