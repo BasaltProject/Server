@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace basalt::server::world {
@@ -141,6 +142,7 @@ private:
     densityfunction::DensityVolume expectedVolume_;
     densityfunction::SamplerContext* samplers_;
     BiomeGetter biomes_;
+    std::map<std::pair<std::string, bool>, std::function<double()>> noiseSamplers_;
     std::int32_t minGenY_;
     std::int32_t genDepth_;
     densityfunction::DensityVolume preliminaryVolume_;
