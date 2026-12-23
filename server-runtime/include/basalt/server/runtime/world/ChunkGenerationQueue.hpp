@@ -77,11 +77,11 @@ public:
     /// Shutdown saves what is in memory, so it must wait for the last chunk to land.
     void awaitIdle(std::int64_t timeoutMillis);
 
+    void wakeWorkers();
+
 private:
     [[nodiscard]] std::optional<std::int64_t> takeNext();
     void runWorker();
-
-    void wakeWorkers();
 
     wire::common::Logger logger_{"ChunkGen"};
     std::int64_t awaitTimeoutMillis_;

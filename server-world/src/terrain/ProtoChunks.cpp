@@ -755,7 +755,8 @@ std::vector<Chunk> ProtoChunks::takeFinished() {
     return taken;
 }
 
-std::optional<Chunk> ProtoChunks::generateNow(const std::int32_t chunkX, const std::int32_t chunkZ) {
+std::optional<Chunk> ProtoChunks::generateNow(const std::int32_t chunkX, const std::int32_t chunkZ,
+                                              const std::function<void()>& requested) {
     const std::int64_t at = key(chunkX, chunkZ);
     {
         const std::lock_guard lock{mutex_};
@@ -771,6 +772,9 @@ std::optional<Chunk> ProtoChunks::generateNow(const std::int32_t chunkX, const s
                 done.waited = true;
             }
         }
+    }
+    if (requested) {
+        requested();
     }
     while (true) {
         {

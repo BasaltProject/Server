@@ -70,7 +70,8 @@ public:
     /// Cheap, lock-free: whether `takeFinished` may have something.
     [[nodiscard]] bool hasFinished() const noexcept { return unclaimed_.load(std::memory_order_acquire); }
 
-    [[nodiscard]] std::optional<Chunk> generateNow(std::int32_t chunkX, std::int32_t chunkZ);
+    [[nodiscard]] std::optional<Chunk> generateNow(std::int32_t chunkX, std::int32_t chunkZ,
+                                                   const std::function<void()>& requested = {});
 
     [[nodiscard]] std::unordered_set<std::int64_t> pendingKeys() const;
 

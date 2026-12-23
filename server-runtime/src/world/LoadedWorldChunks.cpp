@@ -136,7 +136,8 @@ std::optional<Chunk> LoadedWorld::loadOrGenerateChunk(std::int32_t chunkX, std::
         (!stored.has_value() || stored->stage() != server::world::ChunkStage::Full)) {
         // A proto chunk on disk is the pipeline's to finish, and it reads it back itself.
         const auto started = std::chrono::steady_clock::now();
-        std::optional<Chunk> made = protoChunks_->generateNow(chunkX, chunkZ);
+        std::optional<Chunk> made =
+            protoChunks_->generateNow(chunkX, chunkZ, [this] { generationQueue_.wakeWorkers(); });
         timings_.of("world.generate")
             .record(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started)
                         .count());
