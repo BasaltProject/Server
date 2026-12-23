@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -17,9 +18,8 @@ struct Parameter {
     std::int64_t max = 0;
 
     [[nodiscard]] constexpr std::int64_t distance(std::int64_t target) const noexcept {
-        const std::int64_t above = target - max;
-        const std::int64_t below = min - target;
-        return above > 0 ? above : (below > 0 ? below : 0);
+        // At most one side is positive, so two maxima compile to conditional moves.
+        return std::max(std::max(target - max, min - target), std::int64_t{0});
     }
 
     [[nodiscard]] constexpr std::int64_t distance(const Parameter& target) const noexcept {
@@ -133,6 +133,8 @@ private:
                                          const Leaf* candidate) const override;
 
         std::vector<std::unique_ptr<Node>> children;
+        /// The children's bounds side by side, so rejecting one does not follow its pointer.
+        std::vector<std::array<Parameter, kDimensions>> childSpaces;
     };
 
     explicit RTree(std::unique_ptr<Node> root) : root_(std::move(root)) {}

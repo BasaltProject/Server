@@ -84,20 +84,34 @@ void removeContainedSpheres(std::vector<double>& spheres, std::int32_t size) {
     return false;
 }
 
+/// Which targets accept the last block state seen, since a vein mostly meets the same stone again.
+struct TargetMemo {
+    std::int32_t stateId = -1;
+    std::uint32_t accepting = 0;
+};
+
 [[nodiscard]] bool placeTarget(PlacementRegion& region, random::RandomSource& random, std::int32_t x, std::int32_t y,
-                               std::int32_t z, const ConfiguredOre& config) {
+                               std::int32_t z, const ConfiguredOre& config, TargetMemo& memo) {
     const std::optional<std::int32_t> stateId = region.blockStateId(x, y, z);
     if (!stateId.has_value()) {
         return false;
     }
-    const wire::common::Identifier* block = registry::blocks::blockOf(*stateId);
-    if (block == nullptr) {
-        return false;
+    if (memo.stateId != *stateId) {
+        const wire::common::Identifier* block = registry::blocks::blockOf(*stateId);
+        if (block == nullptr) {
+            return false;
+        }
+        memo = {*stateId, 0};
+        for (std::size_t i = 0; i < config.targets.size(); ++i) {
+            if (config.targets[i].replaceable->contains(block->path())) {
+                memo.accepting |= 1U << i;
+            }
+        }
     }
-    const std::string& blockPath = block->path();
     const Target* target = nullptr;
-    for (const Target& candidate : config.targets) {
-        if (targetMatches(candidate, blockPath, y)) {
+    for (std::size_t i = 0; i < config.targets.size(); ++i) {
+        const Target& candidate = config.targets[i];
+        if ((memo.accepting & (1U << i)) != 0 && y >= candidate.minY && y <= candidate.maxY) {
             target = &candidate;
             break;
         }
@@ -157,6 +171,7 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
 
     const ChunkHeight bounds = region.chunk().verticalBounds();
     std::int32_t placed = 0;
+    TargetMemo memo;
     // parity: `OreFeature.doPlace`'s `BitSet`, kept per thread so a vein costs no allocation.
     thread_local std::vector<std::uint64_t> tested;
     tested.assign(
@@ -204,7 +219,7 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
                     if (seen) {
                         continue;
                     }
-                    if (placeTarget(region, random, x, y, z, config)) {
+                    if (placeTarget(region, random, x, y, z, config, memo)) {
                         ++placed;
                     }
                 }

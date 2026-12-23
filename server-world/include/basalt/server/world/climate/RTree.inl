@@ -23,14 +23,23 @@ void setLastLeaf(std::size_t slot, const void* leaf);
 
 } // namespace detail
 
-template <typename T>
-std::int64_t RTree<T>::Node::distance(const std::array<std::int64_t, kDimensions>& target) const {
+namespace detail {
+
+[[nodiscard]] inline std::int64_t boundsDistance(const std::array<Parameter, kDimensions>& space,
+                                                 const std::array<std::int64_t, kDimensions>& target) {
     std::int64_t total = 0;
     for (std::size_t i = 0; i < kDimensions; ++i) {
-        const std::int64_t gap = parameterSpace[i].distance(target[i]);
+        const std::int64_t gap = space[i].distance(target[i]);
         total += gap * gap;
     }
     return total;
+}
+
+} // namespace detail
+
+template <typename T>
+std::int64_t RTree<T>::Node::distance(const std::array<std::int64_t, kDimensions>& target) const {
+    return detail::boundsDistance(parameterSpace, target);
 }
 
 template <typename T>
@@ -49,7 +58,12 @@ RTree<T>::SubTree::SubTree(std::vector<std::unique_ptr<Node>> children)
           }
           return bounds;
       }()),
-      children(std::move(children)) {}
+      children(std::move(children)) {
+    childSpaces.reserve(this->children.size());
+    for (const std::unique_ptr<Node>& child : this->children) {
+        childSpaces.push_back(child->parameterSpace);
+    }
+}
 
 template <typename T>
 const typename RTree<T>::Leaf* RTree<T>::SubTree::search(const std::array<std::int64_t, kDimensions>& target,
@@ -58,11 +72,12 @@ const typename RTree<T>::Leaf* RTree<T>::SubTree::search(const std::array<std::i
     std::int64_t minDistance =
         candidate == nullptr ? std::numeric_limits<std::int64_t>::max() : candidate->distance(target);
     const Leaf* closest = candidate;
-    for (const std::unique_ptr<Node>& child : children) {
-        const std::int64_t childDistance = child->distance(target);
+    for (std::size_t i = 0; i < childSpaces.size(); ++i) {
+        const std::int64_t childDistance = detail::boundsDistance(childSpaces[i], target);
         if (minDistance <= childDistance) {
             continue;
         }
+        const std::unique_ptr<Node>& child = children[i];
         const Leaf* leaf = child->search(target, closest);
         const std::int64_t leafDistance =
             static_cast<const Node*>(leaf) == child.get() ? childDistance : leaf->distance(target);
