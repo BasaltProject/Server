@@ -3,8 +3,9 @@
 #include <basalt/server/world/noise/Noise.hpp>
 
 #include <cmath>
-#include <limits>
+#include <cstring>
 #include <utility>
+#include <vector>
 
 namespace basalt::server::world::noise {
 namespace {
@@ -52,6 +53,91 @@ void fillCorners(const GradientNoise& noise, CornerCache& corners, std::int32_t 
     return jm::lerp3(alphaX, alphaY, alphaZ, c.xz[0] + c.gy[0] * below, c.xz[1] + c.gy[1] * below,
                      c.xz[2] + c.gy[2] * above, c.xz[3] + c.gy[3] * above, c.xz[4] + c.gy[4] * below,
                      c.xz[5] + c.gy[5] * below, c.xz[6] + c.gy[6] * above, c.xz[7] + c.gy[7] * above);
+}
+
+struct YSamples {
+    std::vector<std::int32_t> floorY;
+    std::vector<float> relative;
+    std::vector<float> alpha;
+
+    void resize(std::int32_t size) {
+        floorY.resize(static_cast<std::size_t>(size));
+        relative.resize(static_cast<std::size_t>(size));
+        alpha.resize(static_cast<std::size_t>(size));
+    }
+};
+
+[[nodiscard]] YSamples& ySamples(std::int32_t size) {
+    thread_local YSamples samples;
+    samples.resize(size);
+    return samples;
+}
+
+using Float4 = float __attribute__((ext_vector_type(4)));
+
+/// One corner cell along y, four lanes at a time with the scalar operation order, so every lane is bit exact.
+void lerpRun(float* out, const float* relative, const float* alpha, std::int32_t count, const CornerCache& c,
+             float alphaX, float alphaZ, float amplitude) {
+    std::int32_t i = 0;
+    for (; i + 4 <= count; i += 4) {
+        Float4 below;
+        Float4 alphaY;
+        Float4 sum;
+        std::memcpy(&below, relative + i, sizeof(below));
+        std::memcpy(&alphaY, alpha + i, sizeof(alphaY));
+        std::memcpy(&sum, out + i, sizeof(sum));
+        const Float4 above = below - 1.0F;
+        const auto edge = [&c, alphaX](std::size_t k, Float4 dy) {
+            const Float4 p0 = c.xz[k] + c.gy[k] * dy;
+            const Float4 p1 = c.xz[k + 1] + c.gy[k + 1] * dy;
+            return p0 + alphaX * (p1 - p0);
+        };
+        const Float4 x00 = edge(0, below);
+        const Float4 x10 = edge(2, above);
+        const Float4 x01 = edge(4, below);
+        const Float4 x11 = edge(6, above);
+        const Float4 near = x00 + alphaY * (x10 - x00);
+        const Float4 far = x01 + alphaY * (x11 - x01);
+        sum += amplitude * (near + alphaZ * (far - near));
+        std::memcpy(out + i, &sum, sizeof(sum));
+    }
+    for (; i < count; ++i) {
+        out[i] += amplitude * lerpCorners(c, alphaX, alpha[i], alphaZ, relative[i]);
+    }
+}
+
+void addColumns(const GradientNoise& noise, DensityBuffer& buffer, const DensityVolume& volume, const YSamples& ys,
+                double xzScale, float amplitude) {
+    CornerCache corners;
+    float* out = buffer.values().data();
+    for (std::int32_t indexZ = 0; indexZ < volume.sizeZ; ++indexZ) {
+        const double z = GradientNoise::wrap(static_cast<double>(volume.blockZ(indexZ)) * xzScale) + noise.offsetZ();
+        const std::int32_t floorZ = jm::floor(z);
+        const auto relativeZ = static_cast<float>(z - floorZ);
+        const float alphaZ = jm::smoothstep(relativeZ);
+        for (std::int32_t indexX = 0; indexX < volume.sizeX; ++indexX) {
+            const double x =
+                GradientNoise::wrap(static_cast<double>(volume.blockX(indexX)) * xzScale) + noise.offsetX();
+            const std::int32_t floorX = jm::floor(x);
+            const auto relativeX = static_cast<float>(x - floorX);
+            const std::int32_t x0 = noise.permute(floorX);
+            const std::int32_t x1 = noise.permute(floorX + 1);
+            const float alphaX = jm::smoothstep(relativeX);
+            std::int32_t begin = 0;
+            while (begin < volume.sizeY) {
+                const std::int32_t floorY = ys.floorY[static_cast<std::size_t>(begin)];
+                std::int32_t end = begin + 1;
+                while (end < volume.sizeY && ys.floorY[static_cast<std::size_t>(end)] == floorY) {
+                    ++end;
+                }
+                fillCorners(noise, corners, x0, x1, floorY, floorZ, relativeX, relativeZ);
+                lerpRun(out + begin, ys.relative.data() + begin, ys.alpha.data() + begin, end - begin, corners, alphaX,
+                        alphaZ, amplitude);
+                begin = end;
+            }
+            out += volume.sizeY;
+        }
+    }
 }
 
 [[nodiscard]] double cornerNoise(std::int32_t index, double x, double y, double z, double base) {
@@ -138,35 +224,15 @@ float PerlinNoise::sampleAndLerp(std::int32_t x, std::int32_t y, std::int32_t z,
 
 void PerlinNoise::addToVolume(DensityBuffer& buffer, const DensityVolume& volume, double xzScale, double yScale,
                               float amplitude) const {
-    CornerCache corners;
-    std::int32_t index = 0;
-    for (std::int32_t indexZ = 0; indexZ < volume.sizeZ; ++indexZ) {
-        const double z = wrap(static_cast<double>(volume.blockZ(indexZ)) * xzScale) + offsetZ();
-        const std::int32_t floorZ = jm::floor(z);
-        const auto relativeZ = static_cast<float>(z - floorZ);
-        const float alphaZ = jm::smoothstep(relativeZ);
-        for (std::int32_t indexX = 0; indexX < volume.sizeX; ++indexX) {
-            const double x = wrap(static_cast<double>(volume.blockX(indexX)) * xzScale) + offsetX();
-            const std::int32_t floorX = jm::floor(x);
-            const auto relativeX = static_cast<float>(x - floorX);
-            const std::int32_t x0 = permute(floorX);
-            const std::int32_t x1 = permute(floorX + 1);
-            const float alphaX = jm::smoothstep(relativeX);
-            std::int32_t lastFloorY = std::numeric_limits<std::int32_t>::min();
-            for (std::int32_t indexY = 0; indexY < volume.sizeY; ++indexY) {
-                const double y = wrap(static_cast<double>(volume.blockY(indexY)) * yScale) + offsetY();
-                const std::int32_t floorY = jm::floor(y);
-                const auto relativeY = static_cast<float>(y - floorY);
-                const float alphaY = jm::smoothstep(relativeY);
-                if (lastFloorY != floorY) {
-                    fillCorners(*this, corners, x0, x1, floorY, floorZ, relativeX, relativeZ);
-                    lastFloorY = floorY;
-                }
-                buffer.addTo(index, amplitude * lerpCorners(corners, alphaX, alphaY, alphaZ, relativeY));
-                ++index;
-            }
-        }
+    YSamples& ys = ySamples(volume.sizeY);
+    for (std::int32_t indexY = 0; indexY < volume.sizeY; ++indexY) {
+        const auto i = static_cast<std::size_t>(indexY);
+        const double y = wrap(static_cast<double>(volume.blockY(indexY)) * yScale) + offsetY();
+        ys.floorY[i] = jm::floor(y);
+        ys.relative[i] = static_cast<float>(y - ys.floorY[i]);
+        ys.alpha[i] = jm::smoothstep(ys.relative[i]);
     }
+    addColumns(*this, buffer, volume, ys, xzScale, amplitude);
 }
 
 Interval SmearedPerlinNoise::rangeFor(double fudgeYScale) noexcept {
@@ -195,37 +261,17 @@ float SmearedPerlinNoise::get(double inX, double inY, double inZ) const {
 
 void SmearedPerlinNoise::addToVolume(DensityBuffer& buffer, const DensityVolume& volume, double xzScale, double yScale,
                                      float amplitude) const {
-    CornerCache corners;
-    std::int32_t index = 0;
-    for (std::int32_t indexZ = 0; indexZ < volume.sizeZ; ++indexZ) {
-        const double z = wrap(static_cast<double>(volume.blockZ(indexZ)) * xzScale) + offsetZ();
-        const std::int32_t floorZ = jm::floor(z);
-        const auto relativeZ = static_cast<float>(z - floorZ);
-        const float alphaZ = jm::smoothstep(relativeZ);
-        for (std::int32_t indexX = 0; indexX < volume.sizeX; ++indexX) {
-            const double x = wrap(static_cast<double>(volume.blockX(indexX)) * xzScale) + offsetX();
-            const std::int32_t floorX = jm::floor(x);
-            const auto relativeX = static_cast<float>(x - floorX);
-            const std::int32_t x0 = permute(floorX);
-            const std::int32_t x1 = permute(floorX + 1);
-            const float alphaX = jm::smoothstep(relativeX);
-            std::int32_t lastFloorY = std::numeric_limits<std::int32_t>::min();
-            for (std::int32_t indexY = 0; indexY < volume.sizeY; ++indexY) {
-                const double originalY = static_cast<double>(volume.blockY(indexY)) * yScale;
-                const double y = wrap(originalY) + offsetY();
-                const std::int32_t floorY = jm::floor(y);
-                const double relativeY = y - floorY;
-                const float alphaY = jm::smoothstep(static_cast<float>(relativeY));
-                if (lastFloorY != floorY) {
-                    fillCorners(*this, corners, x0, x1, floorY, floorZ, relativeX, relativeZ);
-                    lastFloorY = floorY;
-                }
-                const auto fudged = static_cast<float>(relativeY - computeFudgeY(originalY, relativeY));
-                buffer.addTo(index, amplitude * lerpCorners(corners, alphaX, alphaY, alphaZ, fudged));
-                ++index;
-            }
-        }
+    YSamples& ys = ySamples(volume.sizeY);
+    for (std::int32_t indexY = 0; indexY < volume.sizeY; ++indexY) {
+        const auto i = static_cast<std::size_t>(indexY);
+        const double originalY = static_cast<double>(volume.blockY(indexY)) * yScale;
+        const double y = wrap(originalY) + offsetY();
+        ys.floorY[i] = jm::floor(y);
+        const double relativeY = y - ys.floorY[i];
+        ys.relative[i] = static_cast<float>(relativeY - computeFudgeY(originalY, relativeY));
+        ys.alpha[i] = jm::smoothstep(static_cast<float>(relativeY));
     }
+    addColumns(*this, buffer, volume, ys, xzScale, amplitude);
 }
 
 float SimplexNoise::get(double inX, double inY) const {
