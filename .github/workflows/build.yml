@@ -72,7 +72,7 @@ jobs:
       target: ${{ matrix.target }}
       version: ${{ needs.plan.outputs.version }}
       ref: ${{ inputs.ref }}
-      pgo: ${{ inputs.release }}
+      pgo: ${{ inputs.release == true }}
 
   musl:
     name: ${{ matrix.target }}
