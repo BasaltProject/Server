@@ -91,14 +91,6 @@ public:
 protected:
     GradientNoise(random::RandomSource& random, double noiseOffsetScale);
 
-    [[nodiscard]] const Gradient& permuteToGrad(std::int32_t x) const noexcept {
-        return kGradients[static_cast<std::size_t>(permute(x) & 15)];
-    }
-
-    [[nodiscard]] static float gradDot(std::int32_t hash, float x, float y, float z) noexcept {
-        return kGradients[static_cast<std::size_t>(hash & 15)].dot(x, y, z);
-    }
-
 private:
     std::array<std::uint8_t, 256> perms_{};
     double offsetX_ = 0.0;

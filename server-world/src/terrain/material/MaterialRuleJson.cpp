@@ -71,6 +71,29 @@ template <typename Compute>
     };
 }
 
+[[nodiscard]] RuleEvaluator flatten(MaterialRuleContext& context, const MaterialRule& rule) {
+    std::vector<RuleStep> steps;
+    rule.compileInto(context, steps);
+    return [steps = std::move(steps)](std::int32_t x, std::int32_t y, std::int32_t z) -> std::optional<std::int32_t> {
+        const RuleStep* const all = steps.data();
+        for (std::size_t at = 0, end = steps.size(); at < end;) {
+            const RuleStep& step = all[at];
+            if (step.kind == RuleStep::Kind::Test) {
+                at = step.test() == step.expected ? at + 1 : step.otherwise;
+                continue;
+            }
+            if (step.kind == RuleStep::Kind::Place) {
+                return step.state;
+            }
+            if (std::optional<std::int32_t> state = step.run(x, y, z); state.has_value()) {
+                return state;
+            }
+            ++at;
+        }
+        return std::nullopt;
+    };
+}
+
 class BiomeCondition final : public MaterialCondition {
 public:
     explicit BiomeCondition(std::set<std::string, std::less<>> biomes) : biomes_(std::move(biomes)) {}
@@ -219,6 +242,8 @@ public:
         return [target = std::move(target)]() { return !target(); };
     }
 
+    [[nodiscard]] const MaterialCondition* inverted() const noexcept override { return target_.get(); }
+
 private:
     std::shared_ptr<const MaterialCondition> target_;
 };
@@ -258,7 +283,9 @@ public:
         return [state = state_](std::int32_t, std::int32_t, std::int32_t) { return std::optional{state}; };
     }
 
-    [[nodiscard]] std::optional<std::int32_t> constantState() const noexcept override { return state_; }
+    void compileInto(MaterialRuleContext&, std::vector<RuleStep>& out) const override {
+        out.push_back(RuleStep{.kind = RuleStep::Kind::Place, .state = state_});
+    }
 
 private:
     std::int32_t state_;
@@ -276,25 +303,9 @@ class SequenceRule final : public MaterialRule {
 public:
     explicit SequenceRule(std::vector<std::shared_ptr<const MaterialRule>> rules) : rules_(std::move(rules)) {}
 
-    [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override {
-        if (rules_.size() == 1) {
-            return rules_.front()->compile(context);
-        }
-        std::vector<RuleEvaluator> compiled;
-        compiled.reserve(rules_.size());
-        compileInto(context, compiled);
-        return [compiled = std::move(compiled)](std::int32_t x, std::int32_t y,
-                                                std::int32_t z) -> std::optional<std::int32_t> {
-            for (const RuleEvaluator& rule : compiled) {
-                if (std::optional<std::int32_t> state = rule(x, y, z); state.has_value()) {
-                    return state;
-                }
-            }
-            return std::nullopt;
-        };
-    }
+    [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override { return flatten(context, *this); }
 
-    void compileInto(MaterialRuleContext& context, std::vector<RuleEvaluator>& out) const override {
+    void compileInto(MaterialRuleContext& context, std::vector<RuleStep>& out) const override {
         for (const auto& rule : rules_) {
             rule->compileInto(context, out);
         }
@@ -309,19 +320,16 @@ public:
     ConditionRule(std::shared_ptr<const MaterialCondition> condition, std::shared_ptr<const MaterialRule> rule)
         : condition_(std::move(condition)), rule_(std::move(rule)) {}
 
-    [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override {
-        ConditionEvaluator condition = condition_->compile(context);
-        if (const std::optional<std::int32_t> state = rule_->constantState(); state.has_value()) {
-            return [condition = std::move(condition), state = *state](std::int32_t, std::int32_t,
-                                                                      std::int32_t) -> std::optional<std::int32_t> {
-                return condition() ? std::optional{state} : std::nullopt;
-            };
-        }
-        RuleEvaluator rule = rule_->compile(context);
-        return [condition = std::move(condition),
-                rule = std::move(rule)](std::int32_t x, std::int32_t y, std::int32_t z) -> std::optional<std::int32_t> {
-            return condition() ? rule(x, y, z) : std::nullopt;
-        };
+    [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override { return flatten(context, *this); }
+
+    void compileInto(MaterialRuleContext& context, std::vector<RuleStep>& out) const override {
+        const MaterialCondition* inverted = condition_->inverted();
+        const std::size_t test = out.size();
+        out.push_back(RuleStep{.kind = RuleStep::Kind::Test,
+                               .expected = inverted == nullptr,
+                               .test = (inverted != nullptr ? *inverted : *condition_).compile(context)});
+        rule_->compileInto(context, out);
+        out[test].otherwise = static_cast<std::uint32_t>(out.size());
     }
 
 private:

@@ -6,6 +6,10 @@
   "dependencies": [
     "c-ares",
     "doctest",
+    {
+      "name": "jemalloc",
+      "platform": "linux"
+    },
     "lua",
     "mbedtls",
     "monocypher",

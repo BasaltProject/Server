@@ -23,14 +23,40 @@ void setLastLeaf(std::size_t slot, const void* leaf);
 
 } // namespace detail
 
-template <typename T>
-std::int64_t RTree<T>::Node::distance(const std::array<std::int64_t, kDimensions>& target) const {
+namespace detail {
+
+[[nodiscard]] inline std::int64_t boundsDistance(const std::array<Parameter, kDimensions>& space,
+                                                 const std::array<std::int64_t, kDimensions>& target) {
     std::int64_t total = 0;
     for (std::size_t i = 0; i < kDimensions; ++i) {
-        const std::int64_t gap = parameterSpace[i].distance(target[i]);
+        const std::int64_t gap = space[i].distance(target[i]);
         total += gap * gap;
     }
     return total;
+}
+
+[[nodiscard]] inline bool fitsNarrow(std::int64_t value) noexcept {
+    return value > -kNarrowLimit && value < kNarrowLimit;
+}
+
+[[nodiscard]] inline std::int64_t boundsDistance(const NarrowBounds& space, const std::array<Int4, 2>& target) {
+    using Long4 = std::uint64_t __attribute__((ext_vector_type(4)));
+    Long4 sum{};
+    for (std::size_t group = 0; group < 2; ++group) {
+        const Int4 above = target[group] - space.max[group];
+        const Int4 below = space.min[group] - target[group];
+        const Int4 gap = __builtin_elementwise_max(__builtin_elementwise_max(above, below), Int4{});
+        const Long4 wide = __builtin_convertvector(gap, Long4);
+        sum += wide * wide;
+    }
+    return static_cast<std::int64_t>(sum[0] + sum[1] + sum[2] + sum[3]);
+}
+
+} // namespace detail
+
+template <typename T>
+std::int64_t RTree<T>::Node::distance(const std::array<std::int64_t, kDimensions>& target) const {
+    return detail::boundsDistance(parameterSpace, target);
 }
 
 template <typename T>
@@ -49,7 +75,25 @@ RTree<T>::SubTree::SubTree(std::vector<std::unique_ptr<Node>> children)
           }
           return bounds;
       }()),
-      children(std::move(children)) {}
+      children(std::move(children)) {
+    childSpaces.reserve(this->children.size());
+    for (const std::unique_ptr<Node>& child : this->children) {
+        childSpaces.push_back(child->parameterSpace);
+    }
+    narrowSpaces.reserve(childSpaces.size());
+    for (const std::array<Parameter, kDimensions>& space : childSpaces) {
+        NarrowBounds narrow{};
+        for (std::size_t axis = 0; axis < kDimensions; ++axis) {
+            if (!detail::fitsNarrow(space[axis].min) || !detail::fitsNarrow(space[axis].max)) {
+                narrowSpaces.clear();
+                return;
+            }
+            narrow.min[axis / 4][axis % 4] = static_cast<std::int32_t>(space[axis].min);
+            narrow.max[axis / 4][axis % 4] = static_cast<std::int32_t>(space[axis].max);
+        }
+        narrowSpaces.push_back(narrow);
+    }
+}
 
 template <typename T>
 const typename RTree<T>::Leaf* RTree<T>::SubTree::search(const std::array<std::int64_t, kDimensions>& target,
@@ -58,11 +102,19 @@ const typename RTree<T>::Leaf* RTree<T>::SubTree::search(const std::array<std::i
     std::int64_t minDistance =
         candidate == nullptr ? std::numeric_limits<std::int64_t>::max() : candidate->distance(target);
     const Leaf* closest = candidate;
-    for (const std::unique_ptr<Node>& child : children) {
-        const std::int64_t childDistance = child->distance(target);
+    bool narrow = !narrowSpaces.empty();
+    std::array<Int4, 2> lanes{};
+    for (std::size_t axis = 0; axis < kDimensions; ++axis) {
+        narrow = narrow && detail::fitsNarrow(target[axis]);
+        lanes[axis / 4][axis % 4] = static_cast<std::int32_t>(target[axis]);
+    }
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        const std::int64_t childDistance =
+            narrow ? detail::boundsDistance(narrowSpaces[i], lanes) : detail::boundsDistance(childSpaces[i], target);
         if (minDistance <= childDistance) {
             continue;
         }
+        const std::unique_ptr<Node>& child = children[i];
         const Leaf* leaf = child->search(target, closest);
         const std::int64_t leafDistance =
             static_cast<const Node*>(leaf) == child.get() ? childDistance : leaf->distance(target);
@@ -90,22 +142,22 @@ namespace detail {
 /// Vanilla chains a comparator per axis, starting at one and wrapping around.
 template <typename Node>
 void sortNodes(std::vector<std::unique_ptr<Node>>& children, std::size_t dimension, bool absolute) {
-    const auto centre = [absolute](const Node& node, std::size_t axis) {
-        const Parameter& parameter = node.parameterSpace[axis];
-        const std::int64_t middle = (parameter.min + parameter.max) / 2;
-        return absolute ? std::abs(middle) : middle;
-    };
-    std::ranges::stable_sort(children, [&](const std::unique_ptr<Node>& a, const std::unique_ptr<Node>& b) {
+    // Keys side by side: comparing through the node pointers dominated building the tree.
+    std::vector<std::pair<std::array<std::int64_t, kDimensions>, std::unique_ptr<Node>>> keyed;
+    keyed.reserve(children.size());
+    for (std::unique_ptr<Node>& child : children) {
+        std::array<std::int64_t, kDimensions> key{};
         for (std::size_t offset = 0; offset < kDimensions; ++offset) {
-            const std::size_t axis = (dimension + offset) % kDimensions;
-            const std::int64_t left = centre(*a, axis);
-            const std::int64_t right = centre(*b, axis);
-            if (left != right) {
-                return left < right;
-            }
+            const Parameter& parameter = child->parameterSpace[(dimension + offset) % kDimensions];
+            const std::int64_t middle = (parameter.min + parameter.max) / 2;
+            key[offset] = absolute ? std::abs(middle) : middle;
         }
-        return false;
-    });
+        keyed.emplace_back(key, std::move(child));
+    }
+    std::ranges::stable_sort(keyed, {}, [](const auto& entry) -> const auto& { return entry.first; });
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        children[i] = std::move(keyed[i].second);
+    }
 }
 
 template <typename Node>

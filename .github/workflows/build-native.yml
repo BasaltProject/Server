@@ -23,6 +23,10 @@ on:
         description: The source commit to build
         type: string
         default: ''
+      pgo:
+        description: Build with profile guided optimization, trained on a real server run (slow, releases only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,7 +35,7 @@ jobs:
   build:
     name: Build
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.pgo && 240 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -95,12 +99,42 @@ jobs:
         run: .github/scripts/select-compiler.sh
 
       - name: Configure
+        if: ${{ !inputs.pgo }}
         shell: bash
         run: eval cmake --preset release -DCMAKE_BUILD_TYPE=Release "-DBASALT_VERSION=${{ inputs.version }}" $BASALT_CMAKE_ARGS
 
       - name: Build
+        if: ${{ !inputs.pgo }}
         shell: bash
         run: cmake --build build/release -- -k 0
+
+      - name: Fetch the load generator for the training run
+        if: ${{ inputs.pgo }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: BasaltProject/Swarm
+          ref: f578170ee723b85a1fe88160059f92cf37b8e2c8
+          path: swarm
+
+      - name: Build the load generator
+        if: ${{ inputs.pgo }}
+        shell: bash
+        run: |
+          eval cmake -S swarm -B swarm/build -G Ninja -DCMAKE_BUILD_TYPE=Release $BASALT_CMAKE_ARGS
+          cmake --build swarm/build
+          echo "BASALT_SWARM=$(find "$PWD/swarm/build/bin" -maxdepth 1 -name 'BasaltSwarm-*' -type f | head -n 1)" >>"$GITHUB_ENV"
+
+      - name: Build with profile guided optimization
+        if: ${{ inputs.pgo }}
+        shell: bash
+        env:
+          BASALT_ACCEPT_EULA: "true"
+          PGO_BUILD_TYPE: Release
+        run: |
+          export SWARM="$BASALT_SWARM"
+          export PGO_CMAKE_ARGS="-DBASALT_VERSION=${{ inputs.version }} -DBASALT_WERROR=ON $BASALT_CMAKE_ARGS"
+          scripts/pgo-build.sh build/release
+          cmake --build build/release -- -k 0
 
       - name: Test
         shell: bash

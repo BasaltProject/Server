@@ -34,6 +34,9 @@ namespace blockLight {
 /// parity: `BlockBehaviour.Properties.lightLevel` of the blocks that have one.
 [[nodiscard]] std::int32_t emission(std::int32_t stateId);
 
+/// `emission` of every state, indexed by state id.
+[[nodiscard]] std::span<const std::int32_t> emissionTable();
+
 [[nodiscard]] std::optional<std::vector<SectionLight>> compute(const LightWindow& window);
 
 } // namespace blockLight

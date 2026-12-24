@@ -140,6 +140,11 @@ std::int32_t MaterialRuleContext::minSurfaceLevel() {
 
 std::function<double()> MaterialRuleContext::noiseSampler(const std::string& noiseId, bool is3d) {
     // parity: one sampler per noise and dimensionality, remembering its last column or block.
+    std::function<double()>& shared = noiseSamplers_[{noiseId, is3d}];
+    if (shared) {
+        return shared;
+    }
+
     struct Cached {
         std::shared_ptr<const noise::Noise> noise;
         std::int64_t stamp;
@@ -147,7 +152,7 @@ std::function<double()> MaterialRuleContext::noiseSampler(const std::string& noi
     };
 
     auto cached = std::make_shared<Cached>(Cached{state_->noise(noiseId), (is3d ? lastUpdateY_ : lastUpdateXZ_) - 1});
-    return [this, cached, is3d]() {
+    shared = [this, cached, is3d]() {
         const std::int64_t stamp = is3d ? lastUpdateY_ : lastUpdateXZ_;
         if (cached->stamp != stamp) {
             cached->value = static_cast<double>(
@@ -158,6 +163,7 @@ std::function<double()> MaterialRuleContext::noiseSampler(const std::string& noi
         }
         return cached->value;
     };
+    return shared;
 }
 
 std::function<float()> MaterialRuleContext::densities(const densityfunction::Function& function, bool prefill) {

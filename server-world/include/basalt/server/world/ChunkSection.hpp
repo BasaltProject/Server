@@ -41,6 +41,9 @@ public:
 
     bool setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId);
 
+    /// Writes the state and returns the one it replaced.
+    std::int32_t exchangeBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId);
+
     [[nodiscard]] std::int32_t biomeId(std::int32_t x, std::int32_t y, std::int32_t z) const;
 
     void setBiomeId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t biomeId);

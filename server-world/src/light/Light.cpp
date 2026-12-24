@@ -279,6 +279,8 @@ namespace {
 
 } // namespace
 
+std::span<const std::int32_t> emissionTable() { return table(); }
+
 std::int32_t emission(std::int32_t stateId) {
     const std::vector<std::int32_t>& built = table();
     if (stateId < 0 || static_cast<std::size_t>(stateId) >= built.size()) {
@@ -288,7 +290,7 @@ std::int32_t emission(std::int32_t stateId) {
 }
 
 std::optional<std::vector<SectionLight>> compute(const LightWindow& window) {
-    const std::optional<std::pair<std::size_t, std::size_t>> sections = window.emitterSections(emission);
+    const std::optional<std::pair<std::size_t, std::size_t>> sections = window.emitterSections(emissionTable());
     if (!sections.has_value()) {
         return std::nullopt;
     }
@@ -297,7 +299,7 @@ std::optional<std::vector<SectionLight>> compute(const LightWindow& window) {
     const std::int32_t topY = std::min(window.minY() + (static_cast<std::int32_t>(last) + 2) * 16 - 1, window.maxY());
     LightSpread pass{window, bottomY, topY, 0};
     window.forEachEmitter(
-        emission, bottomY, topY,
+        emissionTable(), bottomY, topY,
         [&pass](std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t level) { pass.seed(x, y, z, level); });
     return pass.run();
 }

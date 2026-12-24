@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <optional>
 #include <utility>
@@ -137,7 +138,34 @@ struct AxisPlan {
                     minOutput, outputSize};
 }
 
+using Float4 = float __attribute__((ext_vector_type(4)));
+
+/// The linear branches of `apply`, four lanes at once and in the same operation order.
+void interpolateX(const Coefficients& c, const float* samples, float* alongX) noexcept {
+    Float4 low;
+    Float4 high;
+    std::memcpy(&low, samples, sizeof(low));
+    std::memcpy(&high, samples + 4, sizeof(high));
+    const Float4 result = c[0] * low + c[1] * high;
+    std::memcpy(alongX, &result, sizeof(result));
+}
+
+void fillRamp(float* column, std::int32_t length, float base, float step, std::int32_t first) noexcept {
+    std::int32_t i = 0;
+    for (; i + 4 <= length; i += 4) {
+        const std::int32_t at = first + i;
+        const Float4 offset{static_cast<float>(at), static_cast<float>(at + 1), static_cast<float>(at + 2),
+                            static_cast<float>(at + 3)};
+        const Float4 result = base + step * offset;
+        std::memcpy(column + i, &result, sizeof(result));
+    }
+    for (; i < length; ++i) {
+        column[i] = base + step * static_cast<float>(first + i);
+    }
+}
+
 /// parity: `PolymorphicUpscaler`.
+template <bool kTrilinear>
 void upscale(const AxisPlan& x, const AxisPlan& y, const AxisPlan& z, DensityBuffer& output,
              const DensityVolume& volume, const DensityBuffer& cells, const DensityVolume& cellVolume) {
     const std::int32_t countX = sampleCount(x.mode);
@@ -183,12 +211,24 @@ void upscale(const AxisPlan& x, const AxisPlan& y, const AxisPlan& z, DensityBuf
                 const std::int32_t y0 = y.cellSize == 1 ? 0 : std::max(0, -outY);
                 const std::int32_t y1 = y.cellSize == 1 ? 0 : std::min(y.cellSize, volume.sizeY - outY) - 1;
                 for (std::int32_t inX = x0; inX <= x1; ++inX) {
-                    for (std::int32_t i = 0; i < strideX; ++i) {
-                        alongX[static_cast<std::size_t>(i)] =
-                            apply(x.mode, tableX[static_cast<std::size_t>(inX)], samples.data() + i, strideX);
+                    if constexpr (kTrilinear) {
+                        interpolateX(tableX[static_cast<std::size_t>(inX)], samples.data(), alongX.data());
+                    } else {
+                        for (std::int32_t i = 0; i < strideX; ++i) {
+                            alongX[static_cast<std::size_t>(i)] =
+                                apply(x.mode, tableX[static_cast<std::size_t>(inX)], samples.data() + i, strideX);
+                        }
                     }
                     const float zStep = linearZOverNearestY ? (alongX[1] - alongX[0]) * inverseZ : 0.0F;
                     for (std::int32_t inZ = z0; inZ <= z1; ++inZ) {
+                        if constexpr (kTrilinear) {
+                            const Coefficients& c = tableZ[static_cast<std::size_t>(inZ)];
+                            const float low = c[0] * alongX[0] + c[1] * alongX[2];
+                            const float high = c[0] * alongX[1] + c[1] * alongX[3];
+                            fillRamp(out + volume.indexUnchecked(outX + inX, outY + y0, outZ + inZ), y1 - y0 + 1, low,
+                                     (high - low) * inverseY, y0);
+                            continue;
+                        }
                         if (linearZOverNearestY) {
                             alongZ[0] = alongX[0] + zStep * static_cast<float>(inZ);
                         } else {
@@ -203,10 +243,7 @@ void upscale(const AxisPlan& x, const AxisPlan& y, const AxisPlan& z, DensityBuf
                             std::fill_n(column, std::max(length, 0), alongZ[0]);
                         } else if (y.mode == UpscaleMode::Linear) {
                             const float base = alongZ[0];
-                            const float step = (alongZ[1] - base) * inverseY;
-                            for (std::int32_t i = 0; i < length; ++i) {
-                                column[i] = base + step * static_cast<float>(y0 + i);
-                            }
+                            fillRamp(column, length, base, (alongZ[1] - base) * inverseY, y0);
                         } else {
                             for (std::int32_t i = 0; i < length; ++i) {
                                 column[i] = apply(y.mode, tableY[static_cast<std::size_t>(y0 + i)], alongZ.data(), 1);
@@ -308,7 +345,11 @@ private:
                                   x.cellSampleStep,     y.cellSampleStep,     z.cellSampleStep};
         ScopedBuffer buffer = context.acquire(cells.size());
         input_->sampleVolume(context, buffer.buffer(), cells);
-        upscale(x, y, z, output, volume, buffer.buffer(), cells);
+        if (x.mode == UpscaleMode::Linear && y.mode == UpscaleMode::Linear && z.mode == UpscaleMode::Linear) {
+            upscale<true>(x, y, z, output, volume, buffer.buffer(), cells);
+        } else {
+            upscale<false>(x, y, z, output, volume, buffer.buffer(), cells);
+        }
     }
 
     Sampler input_;

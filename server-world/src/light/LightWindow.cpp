@@ -12,6 +12,12 @@ namespace {
 constexpr std::size_t kBlocksPerSection = 16 * 16 * 16;
 constexpr std::int32_t kSolid = 15;
 
+[[nodiscard]] std::int32_t emits(std::span<const std::int32_t> emissionOf, std::int32_t stateId) noexcept {
+    return stateId >= 0 && static_cast<std::size_t>(stateId) < emissionOf.size()
+               ? emissionOf[static_cast<std::size_t>(stateId)]
+               : 0;
+}
+
 } // namespace
 
 LightWindow::LightWindow(const Chunk& centre, const Neighbours& neighbours)
@@ -84,7 +90,7 @@ void LightWindow::fillOpacity(std::span<std::uint8_t> into, std::int32_t bottomY
 }
 
 void LightWindow::forEachEmitter(
-    const std::function<std::int32_t(std::int32_t)>& emission, std::int32_t bottomY, std::int32_t topY,
+    std::span<const std::int32_t> emissionOf, std::int32_t bottomY, std::int32_t topY,
     const std::function<void(std::int32_t, std::int32_t, std::int32_t, std::int32_t)>& found) const {
     std::vector<std::int32_t> scratch(kBlocksPerSection);
     for (std::int32_t offsetZ = -1; offsetZ <= 1; ++offsetZ) {
@@ -99,8 +105,9 @@ void LightWindow::forEachEmitter(
                     continue;
                 }
                 const ChunkSection& section = chunk->section(index);
-                if (section.nonAirBlockCount() == 0 ||
-                    !section.mayContain([&emission](std::int32_t stateId) { return emission(stateId) > 0; })) {
+                if (section.nonAirBlockCount() == 0 || !section.mayContain([emissionOf](std::int32_t stateId) {
+                        return emits(emissionOf, stateId) > 0;
+                    })) {
                     continue;
                 }
                 section.copyBlockStateIdsInto(scratch);
@@ -111,8 +118,8 @@ void LightWindow::forEachEmitter(
                     }
                     for (std::int32_t localZ = 0; localZ < 16; ++localZ) {
                         for (std::int32_t localX = 0; localX < 16; ++localX) {
-                            const std::int32_t level =
-                                emission(scratch[static_cast<std::size_t>((localY * 16 + localZ) * 16 + localX)]);
+                            const std::int32_t level = emits(
+                                emissionOf, scratch[static_cast<std::size_t>((localY * 16 + localZ) * 16 + localX)]);
                             if (level > 0) {
                                 found((offsetX + 1) * 16 + localX, y, (offsetZ + 1) * 16 + localZ, level);
                             }
@@ -159,7 +166,7 @@ std::int32_t LightWindow::surfaceAt(std::int32_t windowX, std::int32_t windowZ) 
 }
 
 std::optional<std::pair<std::size_t, std::size_t>>
-LightWindow::emitterSections(const std::function<std::int32_t(std::int32_t)>& emission) const {
+LightWindow::emitterSections(std::span<const std::int32_t> emissionOf) const {
     std::size_t lowest = std::numeric_limits<std::size_t>::max();
     std::size_t highest = 0;
     bool found = false;
@@ -169,7 +176,7 @@ LightWindow::emitterSections(const std::function<std::int32_t(std::int32_t)>& em
         }
         for (std::size_t index = 0; index < chunk->sectionCount(); ++index) {
             if (!chunk->section(index).mayContain(
-                    [&emission](std::int32_t stateId) { return emission(stateId) > 0; })) {
+                    [emissionOf](std::int32_t stateId) { return emits(emissionOf, stateId) > 0; })) {
                 continue;
             }
             lowest = std::min(lowest, index);

@@ -52,10 +52,13 @@ std::int32_t ChunkSection::blockStateId(std::int32_t x, std::int32_t y, std::int
 }
 
 bool ChunkSection::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId) {
-    const std::size_t at = index(x, y, z);
-    const std::int32_t previous = blockStateIds_.get(at);
-    if (!blockStateIds_.set(at, stateId)) {
-        return false;
+    return exchangeBlockStateId(x, y, z, stateId) != stateId;
+}
+
+std::int32_t ChunkSection::exchangeBlockStateId(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId) {
+    const std::int32_t previous = blockStateIds_.exchange(index(x, y, z), stateId);
+    if (previous == stateId) {
+        return previous;
     }
     if (!registry::blocks::isAir(previous)) {
         nonAirBlockCount_--;
@@ -70,7 +73,7 @@ bool ChunkSection::setBlockStateId(std::int32_t x, std::int32_t y, std::int32_t 
         nonEmptyFluidCount_++;
     }
     version_.clear();
-    return true;
+    return previous;
 }
 
 std::int32_t ChunkSection::biomeId(std::int32_t x, std::int32_t y, std::int32_t z) const {

@@ -18,18 +18,20 @@ LightSpread::LightSpread(const LightWindow& window, std::int32_t bottomY, std::i
     cells_.assign(cells, 0);
     queue_.reserve(kInitialQueue);
     window.fillOpacity(cells_, bottomY, topY, skyLight::cellTable());
+    std::uint8_t* const data = cells_.data();
     std::uint8_t seen = 0;
-    for (const std::uint8_t cell : cells_) {
-        seen |= cell;
+    for (std::size_t at = 0; at < cells; ++at) {
+        seen = static_cast<std::uint8_t>(seen | data[at]);
     }
     if ((seen & skyLight::kShaped) != 0) {
-        shaped_.resize(cells_.size());
-        for (std::size_t at = 0; at < cells_.size(); ++at) {
-            shaped_[at] = (cells_[at] & skyLight::kShaped) != 0 ? 1 : 0;
+        shaped_.resize(cells);
+        std::uint8_t* const shaped = shaped_.data();
+        for (std::size_t at = 0; at < cells; ++at) {
+            shaped[at] = (data[at] & skyLight::kShaped) != 0 ? 1 : 0;
         }
     }
-    for (std::uint8_t& cell : cells_) {
-        cell = static_cast<std::uint8_t>(cell << 4);
+    for (std::size_t at = 0; at < cells; ++at) {
+        data[at] = static_cast<std::uint8_t>(data[at] << 4);
     }
 }
 

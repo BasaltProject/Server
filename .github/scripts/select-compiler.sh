@@ -31,7 +31,7 @@ Linux)
         fi
         sudo rm -rf /var/lib/apt/lists/partial
         if sudo timeout 180 apt-get update &&
-            sudo timeout 420 apt-get install -y --no-install-recommends clang-19 clang-tools-19 lld-19 libclang-rt-19-dev; then
+            sudo timeout 420 apt-get install -y --no-install-recommends clang-19 clang-tools-19 lld-19 llvm-19 libclang-rt-19-dev; then
             installed=1
             break
         fi

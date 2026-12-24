@@ -22,6 +22,7 @@ using wire::common::JsonObject;
 using wire::common::JsonValue;
 
 constexpr std::int32_t kSourceRange = 8;
+constexpr std::size_t kMaxSources = 1U << 16U;
 constexpr std::int32_t kProtectedBlocksOnTop = 7;
 /// parity: `SectionPos.sectionToBlockCoord(getRange() * 2 - 1)`, both carver kinds.
 constexpr std::int32_t kMaxDistance = 112;
@@ -533,6 +534,44 @@ const std::vector<std::shared_ptr<const WorldCarver>>& CarverRegistry::forBiome(
     return biomes_.emplace(key, std::move(list)).first->second;
 }
 
+std::vector<const CarverRegistry::Carvers*> CarverRegistry::around(std::int32_t chunkX, std::int32_t chunkZ,
+                                                                   std::int32_t range, const CarverBiome& biomeAt) {
+    const auto keyOf = [](std::int32_t x, std::int32_t z) {
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) | static_cast<std::uint32_t>(z);
+    };
+    const std::int32_t width = 2 * range + 1;
+    std::vector<const Carvers*> found(static_cast<std::size_t>(width * width), nullptr);
+    {
+        const std::lock_guard guard{sourcesMutex_};
+        std::size_t at = 0;
+        for (std::int32_t x = chunkX - range; x <= chunkX + range; ++x) {
+            for (std::int32_t z = chunkZ - range; z <= chunkZ + range; ++z, ++at) {
+                if (const auto known = sources_.find(keyOf(x, z)); known != sources_.end()) {
+                    found[at] = known->second;
+                }
+            }
+        }
+    }
+    std::vector<std::pair<std::uint64_t, const Carvers*>> added;
+    std::size_t at = 0;
+    for (std::int32_t x = chunkX - range; x <= chunkX + range; ++x) {
+        for (std::int32_t z = chunkZ - range; z <= chunkZ + range; ++z, ++at) {
+            if (found[at] == nullptr) {
+                found[at] = &forBiome(biomeAt(x << 2, 0, z << 2));
+                added.emplace_back(keyOf(x, z), found[at]);
+            }
+        }
+    }
+    if (!added.empty()) {
+        const std::lock_guard guard{sourcesMutex_};
+        if (sources_.size() > kMaxSources) {
+            sources_.clear();
+        }
+        sources_.insert(added.begin(), added.end());
+    }
+    return found;
+}
+
 CarvingMask carvingMask(const Chunk& chunk, std::int64_t seed, const NoiseRouter& router, CarverRegistry& registry,
                         const CarverBiome& biomeAt, const CarvingFilter* filter) {
     const std::int32_t minGenY = router.minY;
@@ -540,12 +579,14 @@ CarvingMask carvingMask(const Chunk& chunk, std::int64_t seed, const NoiseRouter
     CarvingMask mask{minGenY + 1,
                      std::min(minGenY + genDepth - 1, chunk.verticalBounds().maxY()) - kProtectedBlocksOnTop};
     random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0LL));
+    const std::vector<const CarverRegistry::Carvers*> sources =
+        registry.around(chunk.chunkX(), chunk.chunkZ(), kSourceRange, biomeAt);
+    std::size_t source = 0;
     for (std::int32_t dx = -kSourceRange; dx <= kSourceRange; ++dx) {
-        for (std::int32_t dz = -kSourceRange; dz <= kSourceRange; ++dz) {
+        for (std::int32_t dz = -kSourceRange; dz <= kSourceRange; ++dz, ++source) {
             const std::int32_t sourceX = chunk.chunkX() + dx;
             const std::int32_t sourceZ = chunk.chunkZ() + dz;
-            const std::string& biome = biomeAt(sourceX << 2, 0, sourceZ << 2);
-            const std::vector<std::shared_ptr<const WorldCarver>>& carvers = registry.forBiome(biome);
+            const CarverRegistry::Carvers& carvers = *sources[source];
             for (std::size_t index = 0; index < carvers.size(); ++index) {
                 random::setLargeFeatureSeed(random, seed + static_cast<std::int64_t>(index), sourceX, sourceZ);
                 if (carvers[index]->isStartChunk(random)) {

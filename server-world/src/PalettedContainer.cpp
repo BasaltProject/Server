@@ -79,22 +79,22 @@ void PalettedContainer::prefetch(std::size_t index) const {
     }
 }
 
-bool PalettedContainer::set(std::size_t index, std::int32_t value) {
+bool PalettedContainer::set(std::size_t index, std::int32_t value) { return exchange(index, value) != value; }
+
+std::int32_t PalettedContainer::exchange(std::size_t index, std::int32_t value) {
     std::unique_lock<std::shared_mutex> guard{lock_, std::defer_lock};
     if (shared_.load(std::memory_order_acquire)) {
         guard.lock();
     }
-    if (words_.empty() && palette_[0] == value) {
-        return false;
-    }
-    if (at(index) == value) {
-        return false;
+    const std::int32_t previous = at(index);
+    if (previous == value) {
+        return previous;
     }
     const std::size_t slot = indexOfOrAdd(value);
     if (!words_.empty()) {
         writeInto(words_, bits_, index, slot);
     }
-    return true;
+    return previous;
 }
 
 std::vector<std::int32_t> PalettedContainer::toVector() const {
@@ -133,6 +133,15 @@ namespace {
 template <unsigned Width>
 void decodeMapped(const std::uint64_t* words, std::size_t count, const std::uint8_t* lookup, std::uint8_t* dest) {
     constexpr std::uint64_t mask = (std::uint64_t{1} << Width) - 1;
+    if constexpr (64 % Width == 0) {
+        constexpr std::size_t perWord = 64 / Width;
+        for (; count >= perWord; count -= perWord, dest += perWord) {
+            const std::uint64_t word = *words++;
+            for (std::size_t i = 0; i < perWord; ++i) {
+                dest[i] = lookup[(word >> (i * Width)) & mask];
+            }
+        }
+    }
     unsigned __int128 buffer = 0;
     unsigned buffered = 0;
     for (std::size_t i = 0; i < count; ++i) {
