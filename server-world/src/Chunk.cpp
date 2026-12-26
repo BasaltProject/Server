@@ -388,6 +388,11 @@ std::int32_t Chunk::heightAt(std::int32_t x, std::int32_t z, HeightmapType type)
     return heights_[static_cast<std::size_t>(type)][static_cast<std::size_t>(x + z * 16)];
 }
 
+std::optional<std::int32_t> Chunk::regionHeightAt(std::int32_t worldX, std::int32_t worldZ, HeightmapType type) const {
+    const Chunk* owner = region_ == nullptr ? nullptr : region_->chunkAt(worldX >> 4, worldZ >> 4);
+    return owner == nullptr ? std::nullopt : std::optional{owner->heightAt(worldX & 15, worldZ & 15, type)};
+}
+
 void Chunk::freezeWorldgenHeights() {
     if (!heightsValid_) {
         rebuildHeights();

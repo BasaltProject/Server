@@ -124,6 +124,10 @@ public:
 
     void freezeWorldgenHeights();
 
+    /// The live height of a column of another chunk of the region being decorated, if there is one.
+    [[nodiscard]] std::optional<std::int32_t> regionHeightAt(std::int32_t worldX, std::int32_t worldZ,
+                                                             HeightmapType type) const;
+
     [[nodiscard]] std::int32_t worldgenHeightAt(std::int32_t x, std::int32_t z,
                                                 HeightmapType type = HeightmapType::OceanFloor) const;
 

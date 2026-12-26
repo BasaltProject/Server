@@ -37,6 +37,10 @@ public:
         if ((x >> 4) == chunk_->chunkX() && (z >> 4) == chunk_->chunkZ()) {
             return chunk_->heightAt(x & 15, z & 15, HeightmapType::OceanFloor);
         }
+        if (const std::optional<std::int32_t> known = chunk_->regionHeightAt(x, z, HeightmapType::OceanFloor);
+            known.has_value()) {
+            return *known;
+        }
         const ChunkHeight bounds = chunk_->verticalBounds();
         for (std::int32_t y = bounds.maxY(); y >= bounds.minY(); --y) {
             if (heightmapMatches(HeightmapType::OceanFloor, get(DecorationPos{x, y, z}))) {
