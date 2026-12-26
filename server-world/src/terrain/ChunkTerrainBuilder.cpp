@@ -30,23 +30,41 @@ constexpr std::int32_t kNoSurface = std::numeric_limits<std::int32_t>::min();
     return kWayBelowMinY;
 }
 
-[[nodiscard]] std::int32_t biomeDownTo(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
-    const ChunkHeight bounds = chunk.verticalBounds();
-    const std::int32_t biome = chunk.biomeAt(x, y, z);
-    std::int32_t local = std::clamp(y, bounds.minY(), bounds.maxY()) - bounds.minY();
-    while (local > 0) {
-        const ChunkSection& below = chunk.section(static_cast<std::size_t>((local - 1) >> 4));
-        if (!below.mayContainBiome([biome](std::int32_t other) { return other != biome; })) {
-            local = (local - 1) & ~15;
-            continue;
+/// How far down a chunk's columns keep their biome, passing over whole sections that hold a single one.
+class BiomeRuns {
+public:
+    explicit BiomeRuns(const Chunk& chunk) : chunk_(&chunk), only_(chunk.sectionCount(), kMixed) {
+        for (std::size_t at = 0; at < only_.size(); ++at) {
+            const std::int32_t first = chunk.section(at).biomeId(0, 0, 0);
+            if (!chunk.section(at).mayContainBiome([first](std::int32_t other) { return other != first; })) {
+                only_[at] = first;
+            }
         }
-        if (below.biomeId(x, (local - 1) & 15, z) != biome) {
-            return bounds.minY() + local;
-        }
-        --local;
     }
-    return material::Verdict::kWholeStretch;
-}
+
+    [[nodiscard]] std::int32_t downTo(std::int32_t x, std::int32_t y, std::int32_t z) const {
+        const ChunkHeight bounds = chunk_->verticalBounds();
+        const std::int32_t biome = chunk_->biomeAt(x, y, z);
+        std::int32_t local = std::clamp(y, bounds.minY(), bounds.maxY()) - bounds.minY();
+        while (local > 0) {
+            const auto below = static_cast<std::size_t>((local - 1) >> 4);
+            if (only_[below] == biome) {
+                local = (local - 1) & ~15;
+            } else if (only_[below] != kMixed || chunk_->section(below).biomeId(x, (local - 1) & 15, z) != biome) {
+                return bounds.minY() + local;
+            } else {
+                --local;
+            }
+        }
+        return material::Verdict::kWholeStretch;
+    }
+
+private:
+    static constexpr std::int32_t kMixed = -1;
+
+    const Chunk* chunk_;
+    std::vector<std::int32_t> only_;
+};
 
 /// Gathers a chunk's blocks and hands each section over whole, instead of repacking its palette block by block.
 class SectionWriter {
@@ -133,8 +151,8 @@ void buildChunkTerrain(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& 
                                                volume.sizeZ,     volume.minBlockX,
                                                volume.minBlockY, volume.minBlockZ};
     material::MaterialSystem& system = *router.materialSystem;
-    const material::BiomeReach biomeReach = [&chunk](std::int32_t x, std::int32_t y, std::int32_t z) {
-        return biomeDownTo(chunk, x & 15, y, z & 15);
+    const material::BiomeReach biomeReach = [runs = BiomeRuns{chunk}](std::int32_t x, std::int32_t y, std::int32_t z) {
+        return runs.downTo(x & 15, y, z & 15);
     };
     material::MaterialRuleContext context{system, *router.state, ruled,       noiseChunk.samplers(),
                                           biomes, biomeReach,    router.minY, router.height};
