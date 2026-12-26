@@ -28,6 +28,24 @@ constexpr std::int32_t kNoSurface = std::numeric_limits<std::int32_t>::min();
     return kWayBelowMinY;
 }
 
+[[nodiscard]] std::int32_t biomeDownTo(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const ChunkHeight bounds = chunk.verticalBounds();
+    const std::int32_t biome = chunk.biomeAt(x, y, z);
+    std::int32_t local = std::clamp(y, bounds.minY(), bounds.maxY()) - bounds.minY();
+    while (local > 0) {
+        const ChunkSection& below = chunk.section(static_cast<std::size_t>((local - 1) >> 4));
+        if (!below.mayContainBiome([biome](std::int32_t other) { return other != biome; })) {
+            local = (local - 1) & ~15;
+            continue;
+        }
+        if (below.biomeId(x, (local - 1) & 15, z) != biome) {
+            return bounds.minY() + local;
+        }
+        --local;
+    }
+    return material::Verdict::kWholeStretch;
+}
+
 } // namespace
 
 void buildChunkTerrain(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& router,
@@ -61,8 +79,11 @@ void buildChunkTerrain(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& 
                                                volume.sizeZ,     volume.minBlockX,
                                                volume.minBlockY, volume.minBlockZ};
     material::MaterialSystem& system = *router.materialSystem;
-    material::MaterialRuleContext context{system, *router.state, ruled,        noiseChunk.samplers(),
-                                          biomes, router.minY,   router.height};
+    const material::BiomeReach biomeReach = [&chunk](std::int32_t x, std::int32_t y, std::int32_t z) {
+        return biomeDownTo(chunk, x & 15, y, z & 15);
+    };
+    material::MaterialRuleContext context{system, *router.state, ruled,       noiseChunk.samplers(),
+                                          biomes, biomeReach,    router.minY, router.height};
     const material::RuleEvaluator rule =
         applyRules ? router.materialRule->compile(context)
                    : [fallback = router.defaultBlock](std::int32_t, std::int32_t, std::int32_t) {
@@ -74,6 +95,7 @@ void buildChunkTerrain(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& 
     NoiseColumn column{volume.minBlockY, std::vector<std::int32_t>(static_cast<std::size_t>(volume.sizeY), air),
                        std::vector<bool>(static_cast<std::size_t>(volume.sizeY), false), -1};
 
+    std::optional<std::int32_t> answer;
     for (std::int32_t x = 0; x < volume.sizeX; ++x) {
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             const std::int32_t blockX = volume.blockX(x);
@@ -143,7 +165,11 @@ void buildChunkTerrain(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& 
                 }
                 const std::int32_t solidBelow = y - nextCeiling + 1;
                 context.updateY(solidAbove, solidBelow, fluidHeight, blockY);
-                std::optional<std::int32_t> block = rule(blockX, blockY, blockZ);
+                if (!context.ruleHolds()) {
+                    context.beginRule();
+                    answer = rule(blockX, blockY, blockZ);
+                }
+                std::optional<std::int32_t> block = answer;
                 if (carved && block != bedrock) {
                     const std::optional<std::int32_t> substance = aquifer.computeSubstance(blockX, blockY, blockZ, 0.0);
                     if (substance.has_value()) {
@@ -160,7 +186,9 @@ void buildChunkTerrain(Chunk& chunk, NoiseChunk& noiseChunk, const NoiseRouter& 
                 if (carvedTop) {
                     if (block == dirt) {
                         context.updateY(1, solidBelow, fluidHeight, blockY);
-                        block = rule(blockX, blockY, blockZ);
+                        context.beginRule();
+                        answer = rule(blockX, blockY, blockZ);
+                        block = answer;
                     }
                     carvedTop = false;
                 }
