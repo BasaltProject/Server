@@ -5,10 +5,13 @@
 #include <basalt/server/world/noise/JavaMath.hpp>
 #include <basalt/server/world/noise/Noise.hpp>
 
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <memory>
+#include <vector>
 
 namespace basalt::server::world::densityfunction::nodes {
 namespace {
@@ -23,7 +26,7 @@ public:
         return value_;
     }
 
-    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume&) const override {
+    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume&, const Selection*) const override {
         output.fill(value_);
     }
 
@@ -201,6 +204,42 @@ private:
     std::shared_ptr<const noise::Noise> noise_;
 };
 
+/// The islands a thread found lately: neighbouring points look at almost the same 625 chunks.
+class IslandMemo {
+public:
+    /// Every sampler has its own number, since an address may be used again by one with another seed.
+    [[nodiscard]] static IslandMemo& of(std::uint64_t owner) {
+        thread_local IslandMemo memo;
+        if (memo.owner_ != owner) {
+            memo.owner_ = owner;
+            memo.entries_.assign(static_cast<std::size_t>(kWidth) * kWidth, Entry{});
+        }
+        return memo;
+    }
+
+    template <typename Compute>
+    [[nodiscard]] float sizeAt(std::int32_t chunkX, std::int32_t chunkZ, Compute&& compute) {
+        Entry& entry = entries_[static_cast<std::size_t>((chunkX & (kWidth - 1)) * kWidth + (chunkZ & (kWidth - 1)))];
+        if (!entry.known || entry.chunkX != chunkX || entry.chunkZ != chunkZ) {
+            entry = {.chunkX = chunkX, .chunkZ = chunkZ, .size = compute(), .known = true};
+        }
+        return entry.size;
+    }
+
+private:
+    static constexpr std::int32_t kWidth = 64;
+
+    struct Entry {
+        std::int32_t chunkX = 0;
+        std::int32_t chunkZ = 0;
+        float size = 0.0F;
+        bool known = false;
+    };
+
+    std::uint64_t owner_ = 0;
+    std::vector<Entry> entries_;
+};
+
 /// parity: `EndIslandFunction.Sampler`.
 class EndIslandSampler final : public DensitySampler {
 public:
@@ -231,16 +270,12 @@ private:
         const std::int32_t subX = sectionX % 2;
         const std::int32_t subZ = sectionZ % 2;
         float offsets = -100.0F;
+        IslandMemo& memo = IslandMemo::of(id_);
         for (std::int32_t xo = -12; xo <= 12; ++xo) {
             for (std::int32_t zo = -12; zo <= 12; ++zo) {
-                const auto totalX = static_cast<std::int64_t>(chunkX + xo);
-                const auto totalZ = static_cast<std::int64_t>(chunkZ + zo);
-                if (totalX * totalX + totalZ * totalZ > 4096 &&
-                    noise_->get(static_cast<double>(totalX), static_cast<double>(totalZ)) < -0.9F) {
-                    const float islandSize = std::fmod(std::fabs(static_cast<float>(totalX)) * 3439.0F +
-                                                           std::fabs(static_cast<float>(totalZ)) * 147.0F,
-                                                       13.0F) +
-                                             9.0F;
+                const float islandSize =
+                    memo.sizeAt(chunkX + xo, chunkZ + zo, [&]() { return islandSizeAt(chunkX + xo, chunkZ + zo); });
+                if (islandSize > 0.0F) {
                     const auto xd = static_cast<float>(subX - xo * 2);
                     const auto zd = static_cast<float>(subZ - zo * 2);
                     const float distance = static_cast<float>(std::sqrt(static_cast<double>(xd * xd + zd * zd)));
@@ -253,7 +288,25 @@ private:
         return offsets;
     }
 
+    /// The falloff of the island a chunk holds, or zero when it holds none.
+    [[nodiscard]] float islandSizeAt(std::int64_t chunkX, std::int64_t chunkZ) const {
+        if (chunkX * chunkX + chunkZ * chunkZ <= 4096 ||
+            !(noise_->get(static_cast<double>(chunkX), static_cast<double>(chunkZ)) < -0.9F)) {
+            return 0.0F;
+        }
+        return std::fmod(std::fabs(static_cast<float>(chunkX)) * 3439.0F +
+                             std::fabs(static_cast<float>(chunkZ)) * 147.0F,
+                         13.0F) +
+               9.0F;
+    }
+
+    [[nodiscard]] static std::uint64_t nextId() noexcept {
+        static std::atomic<std::uint64_t> last{0};
+        return ++last;
+    }
+
     std::shared_ptr<const noise::SimplexNoise> noise_;
+    std::uint64_t id_ = nextId();
 };
 
 class DistanceSampler final : public DensitySampler {
