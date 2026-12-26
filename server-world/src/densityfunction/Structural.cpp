@@ -3,7 +3,9 @@
 #include <basalt/server/world/blending/Blender.hpp>
 #include <basalt/server/world/noise/JavaMath.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <stdexcept>
 
@@ -22,8 +24,9 @@ public:
         return context.sampleValueCached(id_, *input_, x, y, z);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        context.sampleVolumeCached(id_, *input_, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        context.sampleVolumeCached(id_, *input_, output, volume, wanted);
     }
 
 private:
@@ -43,11 +46,12 @@ public:
         return input_->sampleValue(context, x_.value_or(x), y_.value_or(y), z_.value_or(z));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         if ((!x_.has_value() || (volume.sizeX == 1 && volume.minBlockX == *x_)) &&
             (!y_.has_value() || (volume.sizeY == 1 && volume.minBlockY == *y_)) &&
             (!z_.has_value() || (volume.sizeZ == 1 && volume.minBlockZ == *z_))) {
-            input_->sampleVolume(context, output, volume);
+            input_->sampleVolume(context, output, volume, wanted);
             return;
         }
         DensityVolume input = volume;
@@ -64,7 +68,13 @@ public:
             input.minBlockZ = *z_;
         }
         ScopedBuffer buffer = context.acquire(input.size());
-        input_->sampleVolume(context, buffer.buffer(), input);
+        if (wanted == nullptr) {
+            input_->sampleVolume(context, buffer.buffer(), input);
+        } else {
+            const ScopedSelection sliced = context.select(input);
+            project(*sliced, input, *wanted, volume);
+            input_->sampleVolume(context, buffer.buffer(), input, &*sliced);
+        }
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
@@ -77,6 +87,25 @@ public:
     }
 
 private:
+    /// The points of the slice that the wanted ones of the whole volume read.
+    void project(const Selection& sliced, const DensityVolume& input, const Selection& wanted,
+                 const DensityVolume& volume) const {
+        for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
+            for (std::int32_t x = 0; x < volume.sizeX; ++x) {
+                const std::int32_t column = x + z * volume.sizeX;
+                const std::int32_t target = (x_.has_value() ? 0 : x) + (z_.has_value() ? 0 : z) * input.sizeX;
+                if (y_.has_value()) {
+                    if (wanted.anyIn(column)) {
+                        sliced.set(target, 0);
+                    }
+                    continue;
+                }
+                std::ranges::transform(sliced.column(target), wanted.column(column), sliced.column(target).begin(),
+                                       std::bit_or<>{});
+            }
+        }
+    }
+
     Sampler input_;
     std::optional<std::int32_t> x_;
     std::optional<std::int32_t> y_;
@@ -95,17 +124,20 @@ public:
         return static_cast<float>(findSurface(context, x, z, upperBound_->sampleValue(context, x, y, z)));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         if (volume.sizeY != 1) {
             throw std::invalid_argument{"find_top_surface sampled with a height other than one"};
         }
-        upperBound_->sampleVolume(context, output, volume);
+        upperBound_->sampleVolume(context, output, volume, wanted);
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             const std::int32_t blockZ = volume.blockZ(z);
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
-                const float upper = output.get(index);
-                output.set(index, static_cast<float>(findSurface(context, volume.blockX(x), blockZ, upper)));
+                if (wanted == nullptr || wanted->test(index, 0)) {
+                    const float upper = output.get(index);
+                    output.set(index, static_cast<float>(findSurface(context, volume.blockX(x), blockZ, upper)));
+                }
                 ++index;
             }
         }
@@ -202,11 +234,14 @@ public:
         return sampleSpline(spline_, input);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        BufferInput input{*this, context, volume};
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        BufferInput input{*this, context, volume, wanted};
         for (std::int32_t i = 0; i < output.size(); ++i) {
-            input.index = i;
-            output.set(i, sampleSpline(spline_, input));
+            if (wanted == nullptr || wanted->test(i / volume.sizeY, i % volume.sizeY)) {
+                input.index = i;
+                output.set(i, sampleSpline(spline_, input));
+            }
         }
     }
 
@@ -232,15 +267,16 @@ private:
     };
 
     struct BufferInput final : SplineInput {
-        BufferInput(const SplineSampler& owner, SamplerContext& context, const DensityVolume& volume)
-            : owner(owner), context(context), volume(volume), buffers(owner.coordinates_.size()) {}
+        BufferInput(const SplineSampler& owner, SamplerContext& context, const DensityVolume& volume,
+                    const Selection* wanted)
+            : owner(owner), context(context), volume(volume), wanted(wanted), buffers(owner.coordinates_.size()) {}
 
         float coordinate(std::int32_t coordinateIndex) override {
             std::optional<ScopedBuffer>& slot = buffers[static_cast<std::size_t>(coordinateIndex)];
             if (!slot.has_value()) {
                 slot.emplace(context.acquire(volume.size()));
                 owner.coordinates_[static_cast<std::size_t>(coordinateIndex)]->sampleVolume(context, slot->buffer(),
-                                                                                            volume);
+                                                                                            volume, wanted);
             }
             return slot->get(index);
         }
@@ -248,6 +284,7 @@ private:
         const SplineSampler& owner;
         SamplerContext& context;
         const DensityVolume& volume;
+        const Selection* wanted;
         std::vector<std::optional<ScopedBuffer>> buffers;
         std::int32_t index = 0;
     };
@@ -445,8 +482,9 @@ public:
         return blender != nullptr && !blender->isEmpty() ? blender->blendDensity(x, y, z, input) : input;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         const blending::Blender* blender = context.blender();
         if (blender == nullptr || blender->isEmpty()) {
             return;

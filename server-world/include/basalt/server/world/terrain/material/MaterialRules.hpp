@@ -111,8 +111,16 @@ public:
 
     [[nodiscard]] std::function<double()> noiseSampler(const std::string& noiseId, bool is3d);
 
-    /// parity: `getDensitiesInChunk`. Prefilled over the chunk's volume when asked to.
-    [[nodiscard]] std::function<float()> densities(const densityfunction::Function& function, bool prefill);
+    [[nodiscard]] std::function<float()> densities(const densityfunction::Function& function);
+
+    struct GatedDensities {
+        std::function<float()> gate;
+        std::function<float()> value;
+    };
+
+    /// parity: `getDensitiesInChunk`, with `value` filled on its first read and only where `gate` is positive.
+    [[nodiscard]] GatedDensities gatedDensities(const densityfunction::Function& gate,
+                                                const densityfunction::Function& value);
 
     [[nodiscard]] random::PositionalRandomFactory randomFactory(std::string_view name) const;
 
@@ -147,6 +155,8 @@ public:
     [[nodiscard]] std::int64_t updateYStamp() const noexcept { return lastUpdateY_; }
 
 private:
+    [[nodiscard]] float densityAt(const densityfunction::DensitySampler& sampler, const std::vector<float>& values);
+
     MaterialSystem* system_;
     densityfunction::RandomState* state_;
     densityfunction::DensityVolume expectedVolume_;

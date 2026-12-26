@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/server/world/densityfunction/DensityVolume.hpp>
+#include <basalt/server/world/densityfunction/Selection.hpp>
 #include <basalt/server/world/noise/Interval.hpp>
 
 #include <cstdint>
@@ -71,7 +72,13 @@ public:
     [[nodiscard]] virtual float sampleValue(SamplerContext& context, std::int32_t x, std::int32_t y,
                                             std::int32_t z) const = 0;
 
-    virtual void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const = 0;
+    /// A null `wanted` asks for every point.
+    virtual void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                              const Selection* wanted) const = 0;
+
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const {
+        sampleVolume(context, output, volume, nullptr);
+    }
 
 protected:
     DensitySampler() = default;

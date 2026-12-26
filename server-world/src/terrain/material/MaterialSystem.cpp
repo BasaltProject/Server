@@ -166,24 +166,45 @@ std::function<double()> MaterialRuleContext::noiseSampler(const std::string& noi
     return shared;
 }
 
-std::function<float()> MaterialRuleContext::densities(const densityfunction::Function& function, bool prefill) {
-    densityfunction::Sampler sampler = state_->sampler(function);
-    if (!prefill) {
-        return [this, sampler]() {
-            return generationMetrics::measure(generationMetrics::Phase::VeinDensity, [&] {
-                return sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_);
-            });
-        };
-    }
-    auto values = std::make_shared<std::vector<float>>(static_cast<std::size_t>(expectedVolume_.size()));
-    DensityBuffer buffer{std::span<float>{*values}};
-    generationMetrics::measure(generationMetrics::Phase::VeinDensity,
-                               [&] { sampler->sampleVolume(*samplers_, buffer, expectedVolume_); });
-    return [this, sampler, values]() {
-        const std::int32_t index = expectedVolume_.indexOfBlock(blockX_, blockY_, blockZ_);
-        return index == DensityVolume::kNoBlock ? sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_)
-                                                : (*values)[static_cast<std::size_t>(index)];
+std::function<float()> MaterialRuleContext::densities(const densityfunction::Function& function) {
+    return [this, sampler = state_->sampler(function)]() {
+        return generationMetrics::measure(generationMetrics::Phase::VeinDensity,
+                                          [&] { return sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_); });
     };
+}
+
+float MaterialRuleContext::densityAt(const densityfunction::DensitySampler& sampler, const std::vector<float>& values) {
+    const std::int32_t index = expectedVolume_.indexOfBlock(blockX_, blockY_, blockZ_);
+    return index == DensityVolume::kNoBlock ? sampler.sampleValue(*samplers_, blockX_, blockY_, blockZ_)
+                                            : values[static_cast<std::size_t>(index)];
+}
+
+MaterialRuleContext::GatedDensities MaterialRuleContext::gatedDensities(const densityfunction::Function& gate,
+                                                                        const densityfunction::Function& value) {
+    const auto size = static_cast<std::size_t>(expectedVolume_.size());
+    const auto gates = std::make_shared<std::vector<float>>(size);
+    densityfunction::Sampler gateSampler = state_->sampler(gate);
+    DensityBuffer buffer{std::span<float>{*gates}};
+    generationMetrics::measure(generationMetrics::Phase::VeinDensity,
+                               [&] { gateSampler->sampleVolume(*samplers_, buffer, expectedVolume_); });
+    const auto fill = [this, gates, size](const densityfunction::DensitySampler& sampler, std::vector<float>& values) {
+        values.resize(size);
+        const densityfunction::ScopedSelection open = samplers_->select(expectedVolume_);
+        const auto positive = [&](std::int32_t i) { return (*gates)[static_cast<std::size_t>(i)] > 0.0F; };
+        if (open->assign(nullptr, positive)) {
+            DensityBuffer view{std::span<float>{values}};
+            sampler.sampleVolume(*samplers_, view, expectedVolume_, &*open);
+        }
+    };
+    return {.gate = [this, gateSampler, gates]() { return densityAt(*gateSampler, *gates); },
+            .value =
+                [this, fill, sampler = state_->sampler(value), values = std::make_shared<std::vector<float>>()]() {
+                    if (values->empty()) {
+                        generationMetrics::measure(generationMetrics::Phase::VeinDensity,
+                                                   [&] { fill(*sampler, *values); });
+                    }
+                    return densityAt(*sampler, *values);
+                }};
 }
 
 random::PositionalRandomFactory MaterialRuleContext::randomFactory(std::string_view name) const {

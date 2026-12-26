@@ -6,9 +6,11 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <numbers>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace basalt::server::world::densityfunction::nodes {
 namespace {
@@ -164,10 +166,40 @@ void fillRamp(float* column, std::int32_t length, float base, float step, std::i
     }
 }
 
+/// Visits every cell that holds a wanted point, with its place along x, y and z.
+template <typename Visit>
+void forWantedCells(const AxisPlan& x, const AxisPlan& y, const AxisPlan& z, const DensityVolume& volume,
+                    const Selection& wanted, Visit&& visit) {
+    const auto first = [](const AxisPlan& axis, std::int32_t cell) {
+        return std::max(axis.minCellOutput + cell * axis.cellSize, 0);
+    };
+    const auto end = [](const AxisPlan& axis, std::int32_t cell, std::int32_t size) {
+        return std::min(axis.minCellOutput + (cell + 1) * axis.cellSize, size);
+    };
+    std::vector<std::uint64_t> merged(static_cast<std::size_t>(Selection::wordsFor(volume.sizeY)));
+    for (std::int32_t cellZ = 0; cellZ < z.cellOutputCount; ++cellZ) {
+        for (std::int32_t cellX = 0; cellX < x.cellOutputCount; ++cellX) {
+            std::ranges::fill(merged, 0);
+            for (std::int32_t outZ = first(z, cellZ); outZ < end(z, cellZ, volume.sizeZ); ++outZ) {
+                for (std::int32_t outX = first(x, cellX); outX < end(x, cellX, volume.sizeX); ++outX) {
+                    std::ranges::transform(merged, wanted.column(outX + outZ * volume.sizeX), merged.begin(),
+                                           std::bit_or<>{});
+                }
+            }
+            for (std::int32_t cellY = 0; cellY < y.cellOutputCount; ++cellY) {
+                if (Selection::anyBetween(merged, first(y, cellY), end(y, cellY, volume.sizeY))) {
+                    visit(cellX, cellY, cellZ);
+                }
+            }
+        }
+    }
+}
+
 /// parity: `PolymorphicUpscaler`.
 template <bool kTrilinear>
 void upscale(const AxisPlan& x, const AxisPlan& y, const AxisPlan& z, DensityBuffer& output,
-             const DensityVolume& volume, const DensityBuffer& cells, const DensityVolume& cellVolume) {
+             const DensityVolume& volume, const DensityBuffer& cells, const DensityVolume& cellVolume,
+             const Selection* wantedCells) {
     const std::int32_t countX = sampleCount(x.mode);
     const std::int32_t countY = sampleCount(y.mode);
     const std::int32_t countZ = sampleCount(z.mode);
@@ -196,6 +228,9 @@ void upscale(const AxisPlan& x, const AxisPlan& y, const AxisPlan& z, DensityBuf
             const std::int32_t x0 = x.cellSize == 1 ? 0 : std::max(0, -outX);
             const std::int32_t x1 = x.cellSize == 1 ? 0 : std::min(x.cellSize, volume.sizeX - outX) - 1;
             for (std::int32_t cellY = 0; cellY < y.cellOutputCount; ++cellY) {
+                if (wantedCells != nullptr && !wantedCells->test(cellX + cellZ * x.cellOutputCount, cellY)) {
+                    continue;
+                }
                 for (std::int32_t sx = 0; sx < countX; ++sx) {
                     const std::int32_t atX = std::min(cellX + sx, cellVolume.sizeX - 1);
                     for (std::int32_t sz = 0; sz < countZ; ++sz) {
@@ -302,12 +337,13 @@ public:
         return apply(y_.mode, cy, alongZ.data(), 1);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         const auto x = plan(x_, volume.minBlockX, volume.sizeX, volume.stepBlockX);
         const auto y = plan(y_, volume.minBlockY, volume.sizeY, volume.stepBlockY);
         const auto z = plan(z_, volume.minBlockZ, volume.sizeZ, volume.stepBlockZ);
         if (x && y && z) {
-            planned(context, output, volume, *x, *y, *z);
+            planned(context, output, volume, *x, *y, *z, wanted);
             return;
         }
         const DensityVolume blocks{(volume.sizeX - 1) * volume.stepBlockX + 1,
@@ -321,7 +357,7 @@ public:
                                    1};
         ScopedBuffer buffer = context.acquire(blocks.size());
         planned(context, buffer.buffer(), blocks, *plan(x_, blocks.minBlockX, blocks.sizeX, 1),
-                *plan(y_, blocks.minBlockY, blocks.sizeY, 1), *plan(z_, blocks.minBlockZ, blocks.sizeZ, 1));
+                *plan(y_, blocks.minBlockY, blocks.sizeY, 1), *plan(z_, blocks.minBlockZ, blocks.sizeZ, 1), nullptr);
         std::int32_t index = 0;
         for (std::int32_t bz = 0; bz < volume.sizeZ; ++bz) {
             for (std::int32_t bx = 0; bx < volume.sizeX; ++bx) {
@@ -335,20 +371,47 @@ public:
 
 private:
     void planned(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume, const AxisPlan& x,
-                 const AxisPlan& y, const AxisPlan& z) const {
+                 const AxisPlan& y, const AxisPlan& z, const Selection* wanted) const {
         if (x.exact && y.exact && z.exact) {
-            input_->sampleVolume(context, output, volume);
+            input_->sampleVolume(context, output, volume, wanted);
             return;
         }
         const DensityVolume cells{x.cellSampleCount,    y.cellSampleCount,    z.cellSampleCount,
                                   x.cellSampleMinBlock, y.cellSampleMinBlock, z.cellSampleMinBlock,
                                   x.cellSampleStep,     y.cellSampleStep,     z.cellSampleStep};
         ScopedBuffer buffer = context.acquire(cells.size());
-        input_->sampleVolume(context, buffer.buffer(), cells);
+        if (wanted == nullptr) {
+            input_->sampleVolume(context, buffer.buffer(), cells);
+            interpolate(x, y, z, output, volume, buffer.buffer(), cells, nullptr);
+            return;
+        }
+        const ScopedSelection wantedCells = context.select(
+            DensityVolume{.sizeX = x.cellOutputCount, .sizeY = y.cellOutputCount, .sizeZ = z.cellOutputCount});
+        const ScopedSelection corners = context.select(cells);
+        const auto selectCorners = [&](std::int32_t cellX, std::int32_t cellY, std::int32_t cellZ) {
+            wantedCells->set(cellX + cellZ * x.cellOutputCount, cellY);
+            for (std::int32_t sz = 0; sz < sampleCount(z.mode); ++sz) {
+                const std::int32_t atZ = std::min(cellZ + sz, cells.sizeZ - 1);
+                for (std::int32_t sx = 0; sx < sampleCount(x.mode); ++sx) {
+                    const std::int32_t column = std::min(cellX + sx, cells.sizeX - 1) + atZ * cells.sizeX;
+                    for (std::int32_t sy = 0; sy < sampleCount(y.mode); ++sy) {
+                        corners->set(column, std::min(cellY + sy, cells.sizeY - 1));
+                    }
+                }
+            }
+        };
+        forWantedCells(x, y, z, volume, *wanted, selectCorners);
+        input_->sampleVolume(context, buffer.buffer(), cells, &*corners);
+        interpolate(x, y, z, output, volume, buffer.buffer(), cells, &*wantedCells);
+    }
+
+    static void interpolate(const AxisPlan& x, const AxisPlan& y, const AxisPlan& z, DensityBuffer& output,
+                            const DensityVolume& volume, const DensityBuffer& samples, const DensityVolume& cells,
+                            const Selection* wantedCells) {
         if (x.mode == UpscaleMode::Linear && y.mode == UpscaleMode::Linear && z.mode == UpscaleMode::Linear) {
-            upscale<true>(x, y, z, output, volume, buffer.buffer(), cells);
+            upscale<true>(x, y, z, output, volume, samples, cells, wantedCells);
         } else {
-            upscale<false>(x, y, z, output, volume, buffer.buffer(), cells);
+            upscale<false>(x, y, z, output, volume, samples, cells, wantedCells);
         }
     }
 
@@ -370,14 +433,15 @@ public:
                                    jm::floorDiv(z, z_) * z_);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         const auto onGrid = [](std::int32_t min, std::int32_t size, std::int32_t step, std::int32_t cell) {
             return jm::floorMod(min, cell) == 0 && (size == 1 || step % cell == 0);
         };
         if (onGrid(volume.minBlockX, volume.sizeX, volume.stepBlockX, x_) &&
             onGrid(volume.minBlockY, volume.sizeY, volume.stepBlockY, y_) &&
             onGrid(volume.minBlockZ, volume.sizeZ, volume.stepBlockZ, z_)) {
-            input_->sampleVolume(context, output, volume);
+            input_->sampleVolume(context, output, volume, wanted);
             return;
         }
         const std::int32_t minX = jm::floorDiv(volume.minBlockX, x_);
@@ -424,12 +488,13 @@ public:
         return input_->sampleValue(context, x + x_, y + y_, z + z_);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         DensityVolume moved = volume;
         moved.minBlockX += x_;
         moved.minBlockY += y_;
         moved.minBlockZ += z_;
-        input_->sampleVolume(context, output, moved);
+        input_->sampleVolume(context, output, moved, wanted);
     }
 
 private:
@@ -453,7 +518,8 @@ public:
         return input_->sampleValue(context, x + dx, y_ ? y + dy : 0, z + dz);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         std::vector<std::array<std::int32_t, 3>> at(static_cast<std::size_t>(volume.size()));
         std::array<std::int32_t, 3> low{INT32_MAX, y_ ? INT32_MAX : 0, INT32_MAX};
         std::array<std::int32_t, 3> high{INT32_MIN, y_ ? INT32_MIN : 0, INT32_MIN};

@@ -35,10 +35,11 @@ public:
         return powFloat(base, exponent_->sampleValue(context, x, y, z));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        base_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        base_->sampleVolume(context, output, volume, wanted);
         ScopedBuffer exponent = context.acquire(volume.size());
-        exponent_->sampleVolume(context, exponent.buffer(), volume);
+        exponent_->sampleVolume(context, exponent.buffer(), volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, powFloat(output.get(i), exponent.get(i)));
         }
@@ -58,8 +59,9 @@ public:
         return powFloat(base_, exponent_->sampleValue(context, x, y, z));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        exponent_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        exponent_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, powFloat(base_, output.get(i)));
         }
@@ -79,8 +81,9 @@ public:
         return powFloat(base_->sampleValue(context, x, y, z), exponent_);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        base_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        base_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, powFloat(output.get(i), exponent_));
         }
@@ -119,10 +122,11 @@ public:
         return apply(input, multiple_->sampleValue(context, x, y, z));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         ScopedBuffer multiple = context.acquire(volume.size());
-        multiple_->sampleVolume(context, multiple.buffer(), volume);
+        multiple_->sampleVolume(context, multiple.buffer(), volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, apply(output.get(i), multiple.get(i)));
         }
@@ -147,8 +151,9 @@ public:
         return roundToInteger(input_->sampleValue(context, x, y, z), type_);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, roundToInteger(output.get(i), type_));
         }

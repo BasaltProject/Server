@@ -46,7 +46,8 @@ public:
         return alpha_ ? output.alpha : output.offset;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
@@ -70,12 +71,13 @@ public:
         return bound == nullptr ? 0.0F : bound->sampleValue(context, x, y, z);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         const DensitySampler* bound = context.beardifier();
         if (bound == nullptr) {
             output.fill(0.0F);
         } else {
-            bound->sampleVolume(context, output, volume);
+            bound->sampleVolume(context, output, volume, wanted);
         }
     }
 };
@@ -91,9 +93,10 @@ public:
                            static_cast<double>(z) * xzScale_);
     }
 
-    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         output.fill(0.0F);
-        noise_->addToVolume(output, volume, xzScale_, yScale_, 1.0F);
+        noise_->addToVolume(output, volume, xzScale_, yScale_, 1.0F, wanted);
     }
 
 private:
@@ -123,21 +126,25 @@ public:
         return noise_->get(noiseX, noiseY, noiseZ);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        shiftX_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        shiftX_->sampleVolume(context, output, volume, wanted);
         std::optional<ScopedBuffer> shiftY;
         if (shiftY_ != nullptr) {
             shiftY.emplace(context.acquire(volume.size()));
-            shiftY_->sampleVolume(context, shiftY->buffer(), volume);
+            shiftY_->sampleVolume(context, shiftY->buffer(), volume, wanted);
         }
         ScopedBuffer shiftZ = context.acquire(volume.size());
-        shiftZ_->sampleVolume(context, shiftZ.buffer(), volume);
+        shiftZ_->sampleVolume(context, shiftZ.buffer(), volume, wanted);
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             const double baseZ = static_cast<double>(volume.blockZ(z)) * xzScale_;
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
                 const double baseX = static_cast<double>(volume.blockX(x)) * xzScale_;
-                for (std::int32_t y = 0; y < volume.sizeY; ++y) {
+                for (std::int32_t y = 0; y < volume.sizeY; ++y, ++index) {
+                    if (wanted != nullptr && !wanted->test(x + z * volume.sizeX, y)) {
+                        continue;
+                    }
                     const double noiseX = baseX + static_cast<double>(output.get(index));
                     double noiseY = static_cast<double>(volume.blockY(y)) * yScale_;
                     if (shiftY.has_value()) {
@@ -145,7 +152,6 @@ public:
                     }
                     const double noiseZ = baseZ + static_cast<double>(shiftZ.get(index));
                     output.set(index, noise_->get(noiseX, noiseY, noiseZ));
-                    ++index;
                 }
             }
         }
@@ -169,7 +175,8 @@ public:
         return noise_->get(static_cast<double>(z) * 0.25, static_cast<double>(x) * 0.25, 0.0) * 4.0F;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         const DensityVolume transposed{.sizeX = volume.sizeZ,
                                        .sizeY = volume.sizeX,
                                        .sizeZ = 1,
@@ -181,7 +188,7 @@ public:
                                        .stepBlockZ = 1};
         ScopedBuffer buffer = context.acquire(transposed.size());
         buffer.buffer().fill(0.0F);
-        noise_->addToVolume(buffer.buffer(), transposed, 0.25, 0.25, 4.0F);
+        noise_->addToVolume(buffer.buffer(), transposed, 0.25, 0.25, 4.0F, nullptr);
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
                 output.setRange(volume.indexUnchecked(x, 0, z), volume.sizeY,
@@ -203,10 +210,14 @@ public:
         return (heightValue(x / 8, z / 8) - 8.0F) / 128.0F;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             const std::int32_t blockZ = volume.blockZ(z);
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
+                if (wanted != nullptr && !wanted->anyIn(x + z * volume.sizeX)) {
+                    continue;
+                }
                 const float value = sampleValue(context, volume.blockX(x), 0, blockZ);
                 output.setRange(volume.indexUnchecked(x, 0, z), volume.sizeY, value);
             }
@@ -267,7 +278,8 @@ public:
         return 0.0F;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
@@ -314,7 +326,8 @@ public:
         return compute(axis_ == Axis::X ? x : (axis_ == Axis::Y ? y : z));
     }
 
-    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         switch (axis_) {
         case Axis::X:
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {

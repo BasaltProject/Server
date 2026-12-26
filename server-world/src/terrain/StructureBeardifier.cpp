@@ -71,7 +71,7 @@ public:
     }
 
     void sampleVolume(densityfunction::SamplerContext&, densityfunction::DensityBuffer& output,
-                      const densityfunction::DensityVolume& volume) const override {
+                      const densityfunction::DensityVolume& volume, const densityfunction::Selection*) const override {
         output.fill(0.0F);
         if (affected_.minX > volume.maxBlockX() || affected_.maxX < volume.minBlockX ||
             affected_.minY > volume.maxBlockY() || affected_.maxY < volume.minBlockY ||

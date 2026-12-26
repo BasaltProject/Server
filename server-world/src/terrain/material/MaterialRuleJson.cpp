@@ -346,9 +346,8 @@ public:
           richness_(std::move(richness)), gap_(std::move(gap)) {}
 
     [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override {
-        std::function<float()> density = context.densities(density_, true);
-        std::function<float()> richness = context.densities(richness_, true);
-        std::function<float()> gap = context.densities(gap_, false);
+        auto [density, richness] = context.gatedDensities(density_, richness_);
+        std::function<float()> gap = context.densities(gap_);
         const random::PositionalRandomFactory random = context.randomFactory("minecraft:ore");
         return [this, density = std::move(density), richness = std::move(richness), gap = std::move(gap),
                 random](std::int32_t x, std::int32_t y, std::int32_t z) -> std::optional<std::int32_t> {
