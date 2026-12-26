@@ -5,6 +5,7 @@
 #include <basalt/wire/common/JavaCast.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -24,14 +25,15 @@ constexpr std::int32_t kSculkVeinIndex = 0;
 constexpr std::int32_t kSculkPatchIndex = 1;
 
 /// parity: the eighteen neighbours of a block that share a face or an edge, in vanilla's own order.
-const std::vector<DecorationPos>& nonCornerNeighbours() {
-    static const std::vector<DecorationPos> offsets = [] {
-        std::vector<DecorationPos> built;
+const std::array<DecorationPos, 18>& nonCornerNeighbours() {
+    static const std::array<DecorationPos, 18> offsets = [] {
+        std::array<DecorationPos, 18> built{};
+        std::size_t next = 0;
         for (std::int32_t z = -1; z <= 1; ++z) {
             for (std::int32_t y = -1; y <= 1; ++y) {
                 for (std::int32_t x = -1; x <= 1; ++x) {
                     if ((x == 0 || y == 0 || z == 0) && (x != 0 || y != 0 || z != 0)) {
-                        built.push_back(DecorationPos{.x = x, .y = y, .z = z});
+                        built[next++] = DecorationPos{.x = x, .y = y, .z = z};
                     }
                 }
             }
@@ -91,18 +93,14 @@ bool attemptPlaceSculk(SculkRegion& region, const DecorationPos& position, rando
     if (!stateId.has_value()) {
         return false;
     }
-    std::vector<const Direction*> supports;
-    supports.reserve(kDirections.size());
-    for (const Direction& direction : kDirections) {
-        supports.push_back(&direction);
-    }
+    std::array<const Direction*, 6> supports = sculk::everyDirection();
     sculk::shuffle(supports, random);
     for (const Direction* support : supports) {
         if (!SculkRegion::hasFace(*stateId, *support)) {
             continue;
         }
         const DecorationPos supportPosition = offsetBy(position, *support);
-        if (!sculk::replaceableWorldGen().contains(region.blockPath(supportPosition))) {
+        if ((region.traitsAt(supportPosition) & sculk::kReplaceableWorldGen) == 0) {
             continue;
         }
         region.set(supportPosition, sculk::states().sculk);
@@ -136,12 +134,8 @@ bool attemptPlaceSculk(SculkRegion& region, const DecorationPos& position, rando
     for (std::int32_t z = position.z - 4; z <= position.z + 4; ++z) {
         for (std::int32_t y = position.y; y <= position.y + 2; ++y) {
             for (std::int32_t x = position.x - 4; x <= position.x + 4; ++x) {
-                const std::string path = region.blockPath(DecorationPos{.x = x, .y = y, .z = z});
-                bool gate1 = (path == "sculk_sensor" || path == "sculk_shrieker");
-                if (gate1) {
-                    gate1 = ++growthCount > 2;
-                }
-                if (gate1) {
+                const bool growth = (region.traitsAt(DecorationPos{.x = x, .y = y, .z = z}) & sculk::kGrowth) != 0;
+                if (growth && ++growthCount > 2) {
                     return false;
                 }
             }
@@ -187,14 +181,14 @@ bool attemptPlaceSculk(SculkRegion& region, const DecorationPos& position, rando
                                       const std::int32_t stateId) {
     return std::ranges::any_of(kDirections, [&](const Direction& direction) {
         return SculkRegion::hasFace(stateId, direction) &&
-               sculk::replaceable().contains(region.blockPath(offsetBy(position, direction)));
+               (region.traitsAt(offsetBy(position, direction)) & sculk::kReplaceable) != 0;
     });
 }
 
 [[nodiscard]] std::optional<DecorationPos>
 findMovementPosition(const SculkRegion& region, const DecorationPos& position, random::RandomSource& random) {
     std::optional<DecorationPos> selected;
-    std::vector<DecorationPos> offsets = nonCornerNeighbours();
+    std::array<DecorationPos, 18> offsets = nonCornerNeighbours();
     sculk::shuffle(offsets, random);
     for (const DecorationPos& delta : offsets) {
         const DecorationPos neighbour = offsetBy(position, delta);

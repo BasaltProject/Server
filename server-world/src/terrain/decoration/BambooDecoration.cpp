@@ -64,10 +64,8 @@ public:
         if ((position.x >> 4) == chunk_->chunkX() && (position.z >> 4) == chunk_->chunkZ()) {
             return chunk_->blockStateId(position.x & 15, position.y, position.z & 15);
         }
-        for (const auto& [written, stateId] : externalWrites_) {
-            if (written == position) {
-                return stateId;
-            }
+        if (const std::optional<std::int32_t> written = externalWrites_.find(position); written.has_value()) {
+            return written;
         }
         if (externalBlockState_) {
             if (const std::optional<std::int32_t> observed = externalBlockState_(position.x, position.y, position.z);
@@ -131,15 +129,9 @@ private:
         for (std::int32_t y = bounds.maxY(); y >= bounds.minY(); --y) {
             const DecorationPos position{x, y, z};
             std::int32_t stateId = registry::blocks::air().stateId;
-            bool found = false;
-            for (const auto& [written, written_state] : externalWrites_) {
-                if (written == position) {
-                    stateId = written_state;
-                    found = true;
-                    break;
-                }
-            }
-            if (!found && externalBlockState_) {
+            if (const std::optional<std::int32_t> written = externalWrites_.find(position); written.has_value()) {
+                stateId = *written;
+            } else if (externalBlockState_) {
                 if (const std::optional<std::int32_t> observed = externalBlockState_(x, y, z); observed.has_value()) {
                     stateId = *observed;
                 }
@@ -153,7 +145,7 @@ private:
 
     Chunk* chunk_;
     ExternalStateReader externalBlockState_;
-    std::vector<std::pair<DecorationPos, std::int32_t>> externalWrites_;
+    ExternalWrites externalWrites_;
     std::vector<std::int32_t> localWorldSurfaceHeights_;
     std::map<std::pair<std::int32_t, std::int32_t>, std::int32_t> externalWorldSurfaceHeights_;
 };

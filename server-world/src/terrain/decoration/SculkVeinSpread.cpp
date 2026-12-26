@@ -24,18 +24,9 @@ constexpr std::array<SpreadType, 1> kSamePositionOnly{SpreadType::SamePosition};
     return found->stateId;
 }
 
-const wire::common::Identifier& veinId() {
-    static const wire::common::Identifier id = wire::common::Identifier::vanilla("sculk_vein");
-    return id;
-}
-
 void spreadFromFaceTowardRandomDirection(SculkRegion& region, random::RandomSource& random, const DecorationPos& source,
                                          const Direction& startingFace, std::int32_t sourceStateId) {
-    std::vector<const Direction*> directions;
-    directions.reserve(kDirections.size());
-    for (const Direction& direction : kDirections) {
-        directions.push_back(&direction);
-    }
+    std::array<const Direction*, 6> directions = everyDirection();
     shuffle(directions, random);
     for (const Direction* spreadDirection : directions) {
         if (spreadDirection->axis == startingFace.axis) {
@@ -71,7 +62,7 @@ bool placeGrowthIfPossible(SculkRegion& region, random::RandomSource& random, co
         return false;
     }
     for (const Direction* placementDirection : placementDirections) {
-        if (!veinSupports().contains(region.blockPath(offsetBy(position, *placementDirection)))) {
+        if ((region.traitsAt(offsetBy(position, *placementDirection)) & kVeinSupport) == 0) {
             continue;
         }
         const std::optional<std::int32_t> newStateId = region.withFace(*oldStateId, position, *placementDirection);
@@ -107,101 +98,6 @@ const SculkStates& states() {
     return resolved;
 }
 
-const PathSet& veinSupports() {
-    static const PathSet paths = {"stone",           "andesite", "diorite", "granite",
-                                  "dripstone_block", "calcite",  "tuff",    "deepslate"};
-    return paths;
-}
-
-const PathSet& spreadForbiddenSupports() {
-    static const PathSet paths = {"sculk", "sculk_catalyst", "moving_piston"};
-    return paths;
-}
-
-const PathSet& nonSturdyBlocks() {
-    static const PathSet paths = {"sculk_vein",        "sculk_sensor", "sculk_shrieker",
-                                  "pointed_dripstone", "sulfur_spike", "snow"};
-    return paths;
-}
-
-const PathSet& replaceable() {
-    static const PathSet paths = {"stone",
-                                  "granite",
-                                  "diorite",
-                                  "andesite",
-                                  "tuff",
-                                  "deepslate",
-                                  "dirt",
-                                  "coarse_dirt",
-                                  "rooted_dirt",
-                                  "mud",
-                                  "muddy_mangrove_roots",
-                                  "moss_block",
-                                  "pale_moss_block",
-                                  "grass_block",
-                                  "podzol",
-                                  "mycelium",
-                                  "terracotta",
-                                  "white_terracotta",
-                                  "orange_terracotta",
-                                  "magenta_terracotta",
-                                  "light_blue_terracotta",
-                                  "yellow_terracotta",
-                                  "lime_terracotta",
-                                  "pink_terracotta",
-                                  "gray_terracotta",
-                                  "light_gray_terracotta",
-                                  "cyan_terracotta",
-                                  "purple_terracotta",
-                                  "blue_terracotta",
-                                  "brown_terracotta",
-                                  "green_terracotta",
-                                  "red_terracotta",
-                                  "black_terracotta",
-                                  "crimson_nylium",
-                                  "warped_nylium",
-                                  "netherrack",
-                                  "basalt",
-                                  "blackstone",
-                                  "sand",
-                                  "red_sand",
-                                  "gravel",
-                                  "soul_sand",
-                                  "soul_soil",
-                                  "calcite",
-                                  "smooth_basalt",
-                                  "clay",
-                                  "dripstone_block",
-                                  "end_stone",
-                                  "red_sandstone",
-                                  "sandstone",
-                                  "sulfur",
-                                  "cinnabar"};
-    return paths;
-}
-
-const PathSet& replaceableWorldGen() {
-    static const PathSet paths = [] {
-        PathSet built = replaceable();
-        built.insert({"deepslate_bricks", "deepslate_tiles", "cobbled_deepslate", "cracked_deepslate_bricks",
-                      "cracked_deepslate_tiles", "polished_deepslate"});
-        return built;
-    }();
-    return paths;
-}
-
-std::string pathOf(const std::int32_t stateId) {
-    const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);
-    return block == nullptr ? std::string{} : block->path();
-}
-
-bool isWaterBlock(const std::int32_t stateId) { return pathOf(stateId) == "water"; }
-
-bool hasSourceWater(const std::int32_t stateId) {
-    const std::int32_t water = registry::blocks::water().stateId;
-    return registry::blockFluids::hasWaterFluid(stateId) && (stateId < water + 1 || stateId > water + 15);
-}
-
 DecorationPos offsetBy(const DecorationPos& position, const Direction& direction) {
     return DecorationPos{.x = position.x + direction.x, .y = position.y + direction.y, .z = position.z + direction.z};
 }
@@ -218,10 +114,8 @@ std::optional<std::int32_t> SculkRegion::get(const DecorationPos& position) cons
     if ((position.x >> 4) == chunk_->chunkX() && (position.z >> 4) == chunk_->chunkZ()) {
         return chunk_->blockStateId(position.x & 15, position.y, position.z & 15);
     }
-    for (const auto& [written, stateId] : externalWrites_) {
-        if (written == position) {
-            return stateId;
-        }
+    if (const std::optional<std::int32_t> written = externalWrites_.find(position); written.has_value()) {
+        return written;
     }
     // parity: writes already queued for the neighbour count as its proto chunk, beating the neighbour view.
     if (const std::optional<std::int32_t> queued = chunk_->queuedDecorationStateId(position.x, position.y, position.z);
@@ -249,9 +143,9 @@ void SculkRegion::set(const DecorationPos& position, const std::int32_t stateId)
     setExternalDecorationBlockStateId(*chunk_, externalWrites_, externalBlockState_, position, stateId);
 }
 
-std::string SculkRegion::blockPath(const DecorationPos& position) const {
+std::uint32_t SculkRegion::traitsAt(const DecorationPos& position) const {
     const std::optional<std::int32_t> stateId = get(position);
-    return stateId.has_value() ? pathOf(*stateId) : std::string{};
+    return stateId.has_value() ? traitsOf(*stateId) : 0;
 }
 
 bool SculkRegion::isAirOrWaterBlock(const DecorationPos& position) const {
@@ -267,17 +161,14 @@ bool SculkRegion::isAirOrWaterFluid(const std::int32_t stateId) {
     return registry::blocks::isAir(stateId) || registry::blockFluids::hasWaterFluid(stateId);
 }
 
-bool SculkRegion::isVein(const std::int32_t stateId) { return pathOf(stateId) == "sculk_vein"; }
+bool SculkRegion::isVein(const std::int32_t stateId) { return (traitsOf(stateId) & kVein) != 0; }
 
 SculkBehaviour SculkRegion::behaviour(const std::int32_t stateId) {
-    const std::string path = pathOf(stateId);
-    if (path == "sculk") {
+    const std::uint32_t traits = traitsOf(stateId);
+    if ((traits & kSculk) != 0) {
         return SculkBehaviour::Sculk;
     }
-    if (path == "sculk_vein") {
-        return SculkBehaviour::Vein;
-    }
-    return SculkBehaviour::Default;
+    return (traits & kVein) != 0 ? SculkBehaviour::Vein : SculkBehaviour::Default;
 }
 
 bool SculkRegion::canSpreadFrom(const DecorationPos& position) const {
@@ -296,33 +187,24 @@ bool SculkRegion::canSpreadFrom(const DecorationPos& position) const {
 }
 
 bool SculkRegion::isReplaceableForVein(const std::int32_t stateId) {
-    return registry::blocks::isAir(stateId) || isWaterBlock(stateId) || isVein(stateId);
+    return registry::blocks::isAir(stateId) || (traitsOf(stateId) & (kWater | kVein)) != 0;
 }
 
 bool SculkRegion::hasSturdyFace(const DecorationPos& position, const Direction& face) const {
-    const std::string path = blockPath(position);
-    if (path == "sculk_sensor" || path == "sculk_shrieker") {
+    if ((traitsAt(position) & kGrowth) != 0) {
         return face == kDirections[0];
     }
-    if (nonSturdyBlocks().contains(path)) {
-        return false;
-    }
-    const std::optional<std::int32_t> stateId = get(position);
-    return stateId.has_value() && heightmapMatches(HeightmapType::OceanFloor, *stateId);
+    return hasFullCollision(position);
 }
 
 bool SculkRegion::hasFullCollision(const DecorationPos& position) const {
-    if (nonSturdyBlocks().contains(blockPath(position))) {
-        return false;
-    }
     const std::optional<std::int32_t> stateId = get(position);
-    return stateId.has_value() && heightmapMatches(HeightmapType::OceanFloor, *stateId);
+    return stateId.has_value() && (traitsOf(*stateId) & kNonSturdy) == 0 &&
+           heightmapMatches(HeightmapType::OceanFloor, *stateId);
 }
 
 bool SculkRegion::hasFace(const std::int32_t stateId, const Direction& direction) {
-    const std::map<std::string, std::string> properties = registry::blockStateDefinitions::propertiesOf(stateId);
-    const auto found = properties.find(std::string{direction.property});
-    return found != properties.end() && found->second == "true";
+    return (traitsOf(stateId) & faceBit(direction)) != 0;
 }
 
 std::optional<std::int32_t> SculkRegion::withFace(const std::int32_t oldStateId, const DecorationPos& position,
@@ -330,21 +212,13 @@ std::optional<std::int32_t> SculkRegion::withFace(const std::int32_t oldStateId,
     if (!hasSturdyFace(offsetBy(position, direction), opposite(direction))) {
         return std::nullopt;
     }
-    std::map<std::string, std::string> properties;
-    if (isVein(oldStateId)) {
-        properties = registry::blockStateDefinitions::propertiesOf(oldStateId);
-    } else {
-        for (const Direction& face : kDirections) {
-            properties.emplace(std::string{face.property}, "false");
-        }
-        properties["waterlogged"] = hasSourceWater(oldStateId) ? "true" : "false";
-    }
-    const auto found = properties.find(std::string{direction.property});
-    if (found != properties.end() && found->second == "true") {
+    const bool vein = isVein(oldStateId);
+    const std::uint32_t faces = vein ? traitsOf(oldStateId) & kFaces : 0;
+    if ((faces & faceBit(direction)) != 0) {
         return std::nullopt;
     }
-    properties[std::string{direction.property}] = "true";
-    return registry::blocks::stateIdOf(veinId(), properties);
+    return veinWith(faces | faceBit(direction),
+                    vein ? registry::blockFluids::hasWaterFluid(oldStateId) : hasSourceWater(oldStateId));
 }
 
 SpreadPosition spreadPosition(const DecorationPos& source, const Direction& spreadDirection,
@@ -367,7 +241,7 @@ bool canSpreadInto(const SculkRegion& region, const DecorationPos& source, const
         return false;
     }
     const DecorationPos against = offsetBy(spread.position, *spread.face);
-    if (spreadForbiddenSupports().contains(region.blockPath(against))) {
+    if ((region.traitsAt(against) & kSpreadForbidden) != 0) {
         return false;
     }
     if (manhattanDistance(source, spread.position) == 2) {
@@ -435,16 +309,13 @@ void dischargeVein(SculkRegion& region, const DecorationPos& position, const std
         if (!SculkRegion::hasFace(stateId, direction)) {
             continue;
         }
-        if (region.blockPath(offsetBy(position, direction)) != "sculk") {
+        if ((region.traitsAt(offsetBy(position, direction)) & kSculk) == 0) {
             continue;
         }
-        std::map<std::string, std::string> properties = registry::blockStateDefinitions::propertiesOf(stateId);
-        properties[std::string{direction.property}] = "false";
-        stateId = registry::blocks::stateIdOf(veinId(), properties).value_or(stateId);
+        stateId = veinWith(traitsOf(stateId) & kFaces & ~faceBit(direction),
+                           registry::blockFluids::hasWaterFluid(initialStateId));
     }
-    const std::int32_t settled = stateId;
-    if (std::ranges::none_of(
-            kDirections, [settled](const Direction& direction) { return SculkRegion::hasFace(settled, direction); })) {
+    if ((traitsOf(stateId) & kFaces) == 0) {
         stateId = registry::blockFluids::hasWaterFluid(initialStateId) ? registry::blocks::water().stateId
                                                                        : registry::blocks::air().stateId;
     }

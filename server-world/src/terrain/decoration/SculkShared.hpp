@@ -9,16 +9,12 @@
 
 #include <array>
 #include <cstdint>
-#include <map>
 #include <optional>
-#include <set>
-#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace basalt::server::world::terrain::decoration::sculk {
-
-using PathSet = std::set<std::string, std::less<>>;
 
 struct Direction {
     std::string_view property;
@@ -41,6 +37,10 @@ inline constexpr std::array<Direction, 6> kDirections{
     return kDirections[direction.oppositeIndex];
 }
 
+[[nodiscard]] constexpr std::array<const Direction*, 6> everyDirection() {
+    return {&kDirections[0], &kDirections[1], &kDirections[2], &kDirections[3], &kDirections[4], &kDirections[5]};
+}
+
 enum class SpreadType : std::uint8_t { SamePosition, SamePlane, WrapAround };
 
 enum class SculkBehaviour : std::uint8_t { Default, Sculk, Vein };
@@ -58,17 +58,25 @@ struct SculkStates {
 
 [[nodiscard]] const SculkStates& states();
 
-[[nodiscard]] const PathSet& veinSupports();
+inline constexpr std::uint32_t kFaces = 0x3F;
+inline constexpr std::uint32_t kWater = 1U << 6;
+inline constexpr std::uint32_t kSculk = 1U << 7;
+inline constexpr std::uint32_t kVein = 1U << 8;
+inline constexpr std::uint32_t kGrowth = 1U << 9;
+inline constexpr std::uint32_t kNonSturdy = 1U << 10;
+inline constexpr std::uint32_t kVeinSupport = 1U << 11;
+inline constexpr std::uint32_t kSpreadForbidden = 1U << 12;
+inline constexpr std::uint32_t kReplaceable = 1U << 13;
+inline constexpr std::uint32_t kReplaceableWorldGen = 1U << 14;
 
-[[nodiscard]] const PathSet& spreadForbiddenSupports();
+[[nodiscard]] constexpr std::uint32_t faceBit(const Direction& direction) {
+    return 1U << kDirections[direction.oppositeIndex].oppositeIndex;
+}
 
-[[nodiscard]] const PathSet& nonSturdyBlocks();
+/// What the spread asks of a block state, faces included, as the bits above.
+[[nodiscard]] std::uint32_t traitsOf(std::int32_t stateId);
 
-[[nodiscard]] const PathSet& replaceable();
-
-[[nodiscard]] const PathSet& replaceableWorldGen();
-
-[[nodiscard]] std::string pathOf(std::int32_t stateId);
+[[nodiscard]] std::int32_t veinWith(std::uint32_t faces, bool waterlogged);
 
 [[nodiscard]] bool isWaterBlock(std::int32_t stateId);
 
@@ -79,8 +87,8 @@ struct SculkStates {
 [[nodiscard]] std::int32_t manhattanDistance(const DecorationPos& a, const DecorationPos& b);
 
 /// parity: `Util.shuffle`, the Fisher-Yates vanilla runs over its direction lists.
-template <typename T>
-void shuffle(std::vector<T>& values, random::RandomSource& random) {
+template <typename Values>
+void shuffle(Values& values, random::RandomSource& random) {
     for (auto size = static_cast<std::int32_t>(values.size()); size >= 2; --size) {
         const std::int32_t swapTo = random.nextInt(size);
         std::swap(values[static_cast<std::size_t>(size - 1)], values[static_cast<std::size_t>(swapTo)]);
@@ -98,7 +106,7 @@ public:
 
     void set(const DecorationPos& position, std::int32_t stateId);
 
-    [[nodiscard]] std::string blockPath(const DecorationPos& position) const;
+    [[nodiscard]] std::uint32_t traitsAt(const DecorationPos& position) const;
 
     [[nodiscard]] bool isAirOrWaterBlock(const DecorationPos& position) const;
 
@@ -126,7 +134,7 @@ public:
 private:
     Chunk* chunk_;
     ExternalStateReader externalBlockState_;
-    std::vector<std::pair<DecorationPos, std::int32_t>> externalWrites_;
+    ExternalWrites externalWrites_;
 };
 
 struct SpreadPosition {

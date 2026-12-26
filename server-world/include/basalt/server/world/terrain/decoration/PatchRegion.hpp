@@ -27,7 +27,7 @@ private:
     Chunk* chunk_;
     ExternalStateReader externalBlockState_;
     BlockWriteObserver observer_;
-    std::vector<std::pair<DecorationPos, std::int32_t>> externalWrites_;
+    ExternalWrites externalWrites_;
 };
 
 } // namespace basalt::server::world::terrain::decoration

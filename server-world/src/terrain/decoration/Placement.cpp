@@ -208,29 +208,16 @@ PlacementModifier countExtraPlacement(std::int32_t count, float chance, std::int
 }
 
 void setExternalDecorationBlockStateId(
-    Chunk& chunk, std::vector<std::pair<DecorationPos, std::int32_t>>& externalWrites,
+    Chunk& chunk, ExternalWrites& externalWrites,
     const std::function<std::optional<std::int32_t>(std::int32_t, std::int32_t, std::int32_t)>& externalBlockState,
     const DecorationPos& position, std::int32_t stateId) {
-    std::int32_t expectedStateId = registry::blocks::air().stateId;
-    bool known = false;
-    for (auto& [written, value] : externalWrites) {
-        if (written == position) {
-            expectedStateId = value;
-            value = stateId;
-            known = true;
-            break;
-        }
+    std::optional<std::int32_t> expected = externalWrites.find(position);
+    if (!expected.has_value() && externalBlockState) {
+        expected = externalBlockState(position.x, position.y, position.z);
     }
-    if (!known) {
-        if (externalBlockState) {
-            if (const std::optional<std::int32_t> observed = externalBlockState(position.x, position.y, position.z);
-                observed.has_value()) {
-                expectedStateId = *observed;
-            }
-        }
-        externalWrites.emplace_back(position, stateId);
-    }
-    chunk.setDecorationBlockStateId(position.x, position.y, position.z, stateId, expectedStateId);
+    externalWrites.set(position, stateId);
+    chunk.setDecorationBlockStateId(position.x, position.y, position.z, stateId,
+                                    expected.value_or(registry::blocks::air().stateId));
 }
 
 namespace {

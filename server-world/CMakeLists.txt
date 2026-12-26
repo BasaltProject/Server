@@ -140,6 +140,7 @@ basalt_module(server-world
     src/terrain/decoration/IcebergFeature.cpp
     src/terrain/decoration/CaveSpeleothemDecoration.cpp
     src/terrain/decoration/SculkDecoration.cpp
+    src/terrain/decoration/SculkTraits.cpp
     src/terrain/decoration/SculkVeinSpread.cpp
     src/terrain/decoration/JungleFeatures.cpp
     src/terrain/decoration/LushVegetationPatchFeature.cpp
