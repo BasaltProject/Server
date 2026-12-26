@@ -30,9 +30,9 @@ struct Pos {
 
 [[nodiscard]] std::optional<std::int32_t> stateAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z);
 
-[[nodiscard]] std::string blockPath(std::int32_t stateId);
+[[nodiscard]] std::string_view blockPath(std::int32_t stateId);
 
-[[nodiscard]] std::string blockPathAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z);
+[[nodiscard]] std::string_view blockPathAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z);
 
 [[nodiscard]] bool isAir(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z);
 

@@ -167,11 +167,18 @@ void placePlacedOre(const PlacedOre& ore, PlacementRegion& region, random::Rando
                     const surface::SurfaceRuleEnvironment& environment) {
     const Chunk& chunk = region.chunk();
     const std::int32_t attempts = ore.count(random);
+    const std::string* lastBiome = nullptr;
+    bool grows = false;
     for (std::int32_t attempt = 0; attempt < attempts; ++attempt) {
         const std::int32_t x = chunk.chunkX() * 16 + random.nextInt(16);
         const std::int32_t z = chunk.chunkZ() * 16 + random.nextInt(16);
         const std::int32_t y = ore.height(random);
-        if (ore.biomes->find(biomePath(environment.biomeAt(x, y, z))) == ore.biomes->end()) {
+        const std::string& biome = environment.biomeAt(x, y, z);
+        if (&biome != lastBiome) {
+            lastBiome = &biome;
+            grows = ore.biomes->contains(biomePath(biome));
+        }
+        if (!grows) {
             continue;
         }
         placeOre(ore, region, random, x, y, z);

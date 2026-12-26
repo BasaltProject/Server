@@ -91,7 +91,7 @@ const PathSet& crimsonRootSupport() {
     return paths;
 }
 
-[[nodiscard]] bool supportsMushroom(const std::string& path) {
+[[nodiscard]] bool supportsMushroom(const std::string_view path) {
     static const PathSet lightOverride = {"mycelium", "podzol", "crimson_nylium", "warped_nylium"};
     static const PathSet solidSupport = {
         "netherrack", "basalt",      "blackstone",      "bedrock",           "soul_sand",     "soul_soil",
@@ -117,9 +117,9 @@ const Spring& closedSpring() {
     return spring;
 }
 
-[[nodiscard]] std::string blockPath(std::int32_t stateId) {
+[[nodiscard]] std::string_view blockPath(std::int32_t stateId) {
     const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);
-    return block == nullptr ? std::string{} : block->path();
+    return block == nullptr ? std::string_view{} : std::string_view{block->path()};
 }
 
 [[nodiscard]] std::optional<std::int32_t> stateAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
@@ -140,9 +140,9 @@ const Spring& closedSpring() {
     return chunk.decorationBlockStateId(x, y, z);
 }
 
-[[nodiscard]] std::string blockPathAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
+[[nodiscard]] std::string_view blockPathAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> state = stateAt(chunk, x, y, z);
-    return state.has_value() ? blockPath(*state) : std::string{};
+    return state.has_value() ? blockPath(*state) : std::string_view{};
 }
 
 [[nodiscard]] bool isAir(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
@@ -200,7 +200,7 @@ void placeMushroomAt(Chunk& chunk, random::RandomSource& random, std::int32_t ba
         const std::int32_t x = baseX + triangle(random, 7);
         const std::int32_t y = baseY + triangle(random, 3);
         const std::int32_t z = baseZ + triangle(random, 7);
-        const std::string support = blockPathAt(chunk, x, y - 1, z);
+        const std::string_view support = blockPathAt(chunk, x, y - 1, z);
         if (isAir(chunk, x, y, z) && !support.empty() && supportsMushroom(support)) {
             setBlock(chunk, x, y, z, stateIdOf(mushroom));
         }
@@ -240,7 +240,7 @@ void replaceBlob(Chunk& chunk, random::RandomSource& random, std::int32_t x, std
 }
 
 void placeSpring(Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z, const Spring& spring) {
-    const auto valid = [&spring](const std::string& path) { return spring.validBlocks->contains(path); };
+    const auto valid = [&spring](const std::string_view path) { return spring.validBlocks->contains(path); };
     const std::optional<std::int32_t> above = terrainStateAt(chunk, x, y + 1, z);
     if (!above.has_value() || !valid(blockPath(*above))) {
         return;

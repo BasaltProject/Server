@@ -117,7 +117,7 @@ const PathSet& stemReplaceable() {
     if (!state.has_value()) {
         return false;
     }
-    const std::string path = blockPath(*state);
+    const std::string_view path = blockPath(*state);
     if (path.empty()) {
         return false;
     }
