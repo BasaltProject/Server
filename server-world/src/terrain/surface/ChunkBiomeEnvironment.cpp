@@ -23,6 +23,10 @@ const std::string& ChunkBiomeEnvironment::biomeAt(std::int32_t x, std::int32_t y
     // parity: the chunk's own biomes, so the block and every noise cell clamp to its height.
     const std::int32_t minQuartY = (windowY_ + 2);
     const std::int32_t maxQuartY = minQuartY + windowHeight_ - 5;
+    if (const std::string* only = onlyBiomeAround(x, std::clamp(y, minQuartY * 4, maxQuartY * 4 + 3), z);
+        only != nullptr) {
+        return *only;
+    }
     return zoomer_->biomeAtWith(
         x, std::clamp(y, minQuartY * 4, maxQuartY * 4 + 3), z,
         [this, minQuartY, maxQuartY](std::int32_t quartX, std::int32_t quartY,
@@ -41,6 +45,28 @@ const std::string& ChunkBiomeEnvironment::biomeAt(std::int32_t x, std::int32_t y
             }
             return slot.offsets;
         });
+}
+
+const std::string* ChunkBiomeEnvironment::onlyBiomeAround(std::int32_t x, std::int32_t y, std::int32_t z) const {
+    const std::int32_t minQuartY = windowY_ + 2;
+    const std::int32_t maxQuartY = minQuartY + windowHeight_ - 5;
+    const std::int32_t localX = ((x - 2) >> 2) - windowX_;
+    const std::int32_t localZ = ((z - 2) >> 2) - windowZ_;
+    if (localX < 0 || localZ < 0 || localX + 1 >= kWindowQuarts || localZ + 1 >= kWindowQuarts) {
+        return nullptr;
+    }
+    const std::int32_t lower = std::clamp((y - 2) >> 2, minQuartY, maxQuartY) - windowY_;
+    const std::int32_t upper = std::clamp(((y - 2) >> 2) + 1, minQuartY, maxQuartY) - windowY_;
+    std::uint8_t common = 0;
+    for (std::int32_t corner = 0; corner < 4; ++corner) {
+        const std::int32_t column = (localX + (corner >> 1)) * kWindowQuarts + localZ + (corner & 1);
+        const std::uint8_t* const slots = &window_[static_cast<std::size_t>(column * windowHeight_)];
+        common = corner == 0 ? slots[lower] : common;
+        if (common == 0 || slots[lower] != common || slots[upper] != common) {
+            return nullptr;
+        }
+    }
+    return names_[common - 1U];
 }
 
 const std::string& ChunkBiomeEnvironment::noiseBiomeAt(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ,
