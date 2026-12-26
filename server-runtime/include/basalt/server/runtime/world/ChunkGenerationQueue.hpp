@@ -43,7 +43,9 @@ public:
 
     [[nodiscard]] const std::string& dimension() const noexcept { return dimension_; }
 
-    void usePipeline(server::world::terrain::ProtoChunks* pipeline) noexcept { pipeline_ = pipeline; }
+    void usePipeline(server::world::terrain::ProtoChunks* pipeline) noexcept {
+        pipeline_.store(pipeline, std::memory_order_release);
+    }
 
     [[nodiscard]] static std::int64_t pack(std::int32_t chunkX, std::int32_t chunkZ);
     [[nodiscard]] static std::int32_t unpackX(std::int64_t key);
@@ -96,9 +98,10 @@ private:
 
     void markInstalled(std::int64_t key);
 
-    bool generatePiped();
+    bool generatePiped(server::world::terrain::ProtoChunks& pipeline);
 
-    server::world::terrain::ProtoChunks* pipeline_ = nullptr;
+    /// Set once the workers are running and cleared by a filler, so each use loads it once.
+    std::atomic<server::world::terrain::ProtoChunks*> pipeline_{nullptr};
     std::shared_ptr<Live> live_ = std::make_shared<Live>();
     mutable std::mutex mutex_;
     std::unordered_map<std::int64_t, std::int32_t> queued_;
