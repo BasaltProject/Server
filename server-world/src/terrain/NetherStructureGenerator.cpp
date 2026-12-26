@@ -363,9 +363,11 @@ const std::vector<PlacedStructurePiece>& NetherStructureGenerator::assembledBast
                                                                                     std::int32_t candidateChunkX,
                                                                                     std::int32_t candidateChunkZ) {
     const CacheKey key{seed, candidateChunkX, candidateChunkZ};
-    const auto found = bastions_.find(key);
-    if (found != bastions_.end()) {
-        return found->second;
+    {
+        const std::scoped_lock lock{mutex_};
+        if (const auto found = bastions_.find(key); found != bastions_.end()) {
+            return found->second;
+        }
     }
     random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0));
     random::setLargeFeatureSeed(random, seed, candidateChunkX, candidateChunkZ);
@@ -398,6 +400,7 @@ const std::vector<PlacedStructurePiece>& NetherStructureGenerator::assembledBast
     if (!valid) {
         assembled.clear();
     }
+    const std::scoped_lock lock{mutex_};
     return bastions_.emplace(key, std::move(assembled)).first->second;
 }
 
@@ -405,9 +408,11 @@ const std::vector<netherFortressPieces::Piece>&
 NetherStructureGenerator::assembledFortress(std::int64_t seed, std::int32_t candidateChunkX,
                                             std::int32_t candidateChunkZ) {
     const CacheKey key{seed, candidateChunkX, candidateChunkZ};
-    const auto found = fortresses_.find(key);
-    if (found != fortresses_.end()) {
-        return found->second;
+    {
+        const std::scoped_lock lock{mutex_};
+        if (const auto found = fortresses_.find(key); found != fortresses_.end()) {
+            return found->second;
+        }
     }
     random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0));
     random::setLargeFeatureSeed(random, seed, candidateChunkX, candidateChunkZ);
@@ -416,6 +421,7 @@ NetherStructureGenerator::assembledFortress(std::int64_t seed, std::int32_t cand
             biomePath(biomeSource_->biomeAt(candidateChunkX * 16, kFortressStartY, candidateChunkZ * 16)))) {
         assembled = netherFortressPieces::assemble(random, candidateChunkX, candidateChunkZ);
     }
+    const std::scoped_lock lock{mutex_};
     return fortresses_.emplace(key, std::move(assembled)).first->second;
 }
 
