@@ -225,14 +225,38 @@ void PalettedContainer::setAll(std::span<const std::int32_t> values) {
     palette_.assign(kInitialPaletteCapacity, 0);
     palette_[0] = values[0];
     paletteSize_ = 1;
-    for (std::size_t i = 0; i < values.size(); ++i) {
-        if (at(i) == values[i]) {
-            continue;
+    // The palette first and the indices once its width is known, so nothing is packed twice.
+    thread_local std::vector<std::uint32_t> slots;
+    slots.resize(size_);
+    std::int32_t lastValue = values[0];
+    std::uint32_t lastSlot = 0;
+    for (std::size_t i = 0; i < size_; ++i) {
+        if (values[i] != lastValue) {
+            lastValue = values[i];
+            lastSlot = static_cast<std::uint32_t>(slotOf(lastValue));
         }
-        const std::size_t slot = indexOfOrAdd(values[i]);
-        if (!words_.empty()) {
-            writeInto(words_, bits_, i, slot);
+        slots[i] = lastSlot;
+    }
+    if (paletteSize_ == 1) {
+        return;
+    }
+    bits_ = std::max(bitsFor(paletteSize_), minBits_);
+    const auto width = static_cast<unsigned>(bits_);
+    words_.resize((size_ * width + 63) / 64);
+    std::uint64_t word = 0;
+    unsigned used = 0;
+    std::size_t next = 0;
+    for (const std::uint32_t slot : slots) {
+        word |= static_cast<std::uint64_t>(slot) << used;
+        used += width;
+        if (used >= 64) {
+            words_[next++] = word;
+            used -= 64;
+            word = used == 0 ? 0 : static_cast<std::uint64_t>(slot) >> (width - used);
         }
+    }
+    if (used > 0) {
+        words_[next] = word;
     }
 }
 
@@ -315,7 +339,7 @@ int PalettedContainer::bitsPerValue() const {
     return bits_;
 }
 
-std::size_t PalettedContainer::indexOfOrAdd(std::int32_t value) {
+std::size_t PalettedContainer::slotOf(std::int32_t value) {
     for (std::size_t i = 0; i < paletteSize_; ++i) {
         if (palette_[i] == value) {
             return i;
@@ -325,11 +349,14 @@ std::size_t PalettedContainer::indexOfOrAdd(std::int32_t value) {
         palette_.resize(palette_.size() * 2, 0);
     }
     palette_[paletteSize_] = value;
-    paletteSize_++;
+    return paletteSize_++;
+}
 
+std::size_t PalettedContainer::indexOfOrAdd(std::int32_t value) {
+    const std::size_t slot = slotOf(value);
     const int needed = bitsFor(paletteSize_);
     if (needed <= bits_) {
-        return paletteSize_ - 1;
+        return slot;
     }
     const int widened = std::max(needed, minBits_);
     std::vector<std::uint64_t> words((size_ * static_cast<std::size_t>(widened) + 63) / 64, 0);
@@ -341,7 +368,7 @@ std::size_t PalettedContainer::indexOfOrAdd(std::int32_t value) {
     }
     bits_ = widened;
     words_ = std::move(words);
-    return paletteSize_ - 1;
+    return slot;
 }
 
 } // namespace basalt::server::world

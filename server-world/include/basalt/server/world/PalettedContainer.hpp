@@ -62,6 +62,7 @@ public:
 
 private:
     std::size_t indexOfOrAdd(std::int32_t value);
+    [[nodiscard]] std::size_t slotOf(std::int32_t value);
 
     [[nodiscard]] std::int32_t at(std::size_t index) const;
 

@@ -125,13 +125,15 @@ void ChunkSection::setBlockStateIds(std::span<const std::int32_t> ids) {
     blockStateIds_.setAll(ids);
     nonAirBlockCount_ = 0;
     nonEmptyFluidCount_ = 0;
-    for (const std::int32_t stateId : ids) {
-        if (!registry::blocks::isAir(stateId)) {
-            nonAirBlockCount_++;
+    for (std::size_t begin = 0; begin < ids.size();) {
+        std::size_t end = begin + 1;
+        while (end < ids.size() && ids[end] == ids[begin]) {
+            ++end;
         }
-        if (registry::blockFluids::hasFluid(stateId)) {
-            nonEmptyFluidCount_++;
-        }
+        const auto run = static_cast<std::int32_t>(end - begin);
+        nonAirBlockCount_ += registry::blocks::isAir(ids[begin]) ? 0 : run;
+        nonEmptyFluidCount_ += registry::blockFluids::hasFluid(ids[begin]) ? run : 0;
+        begin = end;
     }
     version_.clear();
 }
