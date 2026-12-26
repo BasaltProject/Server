@@ -6,9 +6,12 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace basalt::server::world::terrain {
 
@@ -44,7 +47,20 @@ private:
     /// parity: the radius-29 sweep around the ninth block of the chunk. It is a cube of biome cells.
     [[nodiscard]] bool surroundingIsOcean(std::int32_t chunkX, std::int32_t chunkZ) const;
 
+    struct Surroundings {
+        bool ocean = false;
+        std::int32_t lastQuartX = 0;
+        std::int32_t lastQuartY = 0;
+        std::int32_t lastQuartZ = 0;
+    };
+
+    static constexpr std::size_t kSurroundingsCapacity = 1024;
+
+    [[nodiscard]] Surroundings scanSurroundings(std::int32_t chunkX, std::int32_t chunkZ) const;
+
     NoiseBiomeAt noiseBiomeAt_;
+    mutable std::mutex surroundingsMutex_;
+    mutable std::map<std::pair<std::int32_t, std::int32_t>, Surroundings> surroundings_;
     std::set<std::string, std::less<>> monumentBiomes_;
     std::set<std::string, std::less<>> surroundingBiomes_;
     OceanFloorAt oceanFloorAt_;
