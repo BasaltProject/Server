@@ -107,7 +107,7 @@ public:
                 if (undecided->assign(wanted, [=](std::int32_t i) { return open(left[i]); })) {
                     right_->sampleVolume(context, rightScope.buffer(), volume, &*undecided);
                     merge(output, rightScope.buffer(), [=](std::int32_t, float kept, float offered) {
-                        return open(kept) & replaces(offered, kept);
+                        return (static_cast<int>(open(kept)) & static_cast<int>(replaces(offered, kept))) != 0;
                     });
                 }
             };
