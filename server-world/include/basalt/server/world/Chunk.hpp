@@ -3,6 +3,7 @@
 #include <basalt/server/world/ChunkHeight.hpp>
 #include <basalt/server/world/ChunkSection.hpp>
 #include <basalt/server/world/ChunkTypes.hpp>
+#include <basalt/server/world/RelaxedCell.hpp>
 #include <basalt/server/world/light/LightSection.hpp>
 #include <basalt/server/world/structure/StructureBounds.hpp>
 
@@ -73,6 +74,7 @@ public:
         for (ChunkSection& section : sections_) {
             section.share();
         }
+        light_->shared.store(true, std::memory_order_relaxed);
     }
 
     [[nodiscard]] std::int32_t blockStateId(std::int32_t x, std::int32_t y, std::int32_t z) const;
@@ -370,6 +372,10 @@ private:
 
     void updateHeights(std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId);
 
+    [[nodiscard]] std::unique_lock<std::mutex> lockHeights() const;
+    [[nodiscard]] bool heightsReady() const;
+    void ensureHeights() const;
+    void markHeightsStale();
     void rebuildHeights() const;
 
     void scheduleTick(std::vector<ChunkScheduledTick>& ticks, TickCells& cells, const ChunkScheduledTick& tick);
@@ -383,9 +389,9 @@ private:
     std::vector<ChunkSection> sections_;
 
     // parity: Heightmap, kept as blocks are written rather than rescanned on demand. Scanning cost.
-    mutable std::array<std::vector<std::int32_t>, kHeightmapCount> heights_;
-    mutable bool heightsValid_ = true;
-    std::optional<std::array<std::vector<std::int32_t>, kHeightmapCount>> worldgenHeights_;
+    using Heights = std::array<std::vector<RelaxedCell<std::int32_t>>, kHeightmapCount>;
+    mutable Heights heights_;
+    std::optional<Heights> worldgenHeights_;
 
     std::map<std::int32_t, ChunkBlockEntity> blockEntities_;
     std::vector<std::int32_t> blockEntityOrder_;
@@ -429,8 +435,11 @@ private:
     };
 #endif
 
-    struct LightCache {
+    struct SharedState {
         std::mutex lock;
+        std::mutex heightsLock;
+        std::atomic<bool> heightsValid{true};
+        std::atomic<bool> shared{false};
         AtomicSharedLight sky;
         AtomicSharedLight block;
         std::atomic<bool> hasSky{false};
@@ -442,7 +451,7 @@ private:
         std::uint64_t blockVersion = 0;
     };
 
-    std::unique_ptr<LightCache> light_ = std::make_unique<LightCache>();
+    std::unique_ptr<SharedState> light_ = std::make_unique<SharedState>();
     bool dirty_ = false;
     std::int64_t inhabitedTime_ = 0;
 };

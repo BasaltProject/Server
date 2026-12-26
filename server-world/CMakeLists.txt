@@ -1,6 +1,7 @@
 basalt_module(server-world
     SOURCES
         src/Chunk.cpp
+        src/ChunkHeights.cpp
         src/blending/BlendingData.cpp
         src/terrain/decoration/BiomePresence.cpp
         src/blending/Blender.cpp
