@@ -159,7 +159,11 @@ LoadedWorld::LoadedWorld(config::WorldDeclaration declaration, config::WorldSett
                 mobs = !chunkFiller_ || fillerTraits_.mobs;
             }
             if (generated && spawnMobs_ && mobs) {
-                spawnMobs_(chunk, gameTime_, difficulty_);
+                const std::string difficulty = [this] {
+                    const std::lock_guard<std::mutex> lock{difficultyMutex_};
+                    return difficulty_;
+                }();
+                spawnMobs_(chunk, gameTime(), difficulty);
             }
             portals_.scan(chunk);
             if (generated) {
@@ -488,7 +492,7 @@ bool LoadedWorld::tickTime(random::RandomSource& random) {
     }
     // parity: `ServerLevel.tick` takes the reading after the weather and before `tickTime()`.
     updateSkyBrightness();
-    gameTime_++;
+    gameTime_.fetch_add(1, std::memory_order_relaxed);
     return advanced;
 }
 
@@ -502,7 +506,7 @@ void LoadedWorld::saveMetadata() {
     saved.spawnY = spawn[1];
     saved.spawnZ = spawn[2];
     saved.timeOfDay = clock_.totalTicks();
-    saved.gameTime = gameTime_;
+    saved.gameTime = gameTime();
     saved.clockRate = clock_.rate();
     saved.clockPaused = clock_.paused();
     saved.forcedChunks.assign(forcedChunks_.begin(), forcedChunks_.end());

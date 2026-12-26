@@ -310,18 +310,22 @@ public:
     [[nodiscard]] bool isHeld(std::int32_t chunkX, std::int32_t chunkZ) const;
 
     /// Not the same as the clock: `/time set` moves one, not the other.
-    [[nodiscard]] std::int64_t gameTime() const noexcept { return gameTime_; }
+    [[nodiscard]] std::int64_t gameTime() const noexcept { return gameTime_.load(std::memory_order_relaxed); }
 
     [[nodiscard]] const std::string& difficulty() const noexcept { return difficulty_; }
 
     // parity: `MinecraftServer.setDifficulty` pins a hardcore world to hard.
-    void setDifficulty(std::string value) { difficulty_ = hardcore_ ? "hard" : std::move(value); }
+    void setDifficulty(std::string value) {
+        const std::lock_guard<std::mutex> lock{difficultyMutex_};
+        difficulty_ = hardcore_ ? "hard" : std::move(value);
+    }
 
     [[nodiscard]] bool hardcore() const noexcept { return hardcore_; }
 
     void setHardcore(bool value) {
         hardcore_ = value;
         if (value) {
+            const std::lock_guard<std::mutex> lock{difficultyMutex_};
             difficulty_ = "hard";
         }
     }
@@ -469,8 +473,10 @@ private:
     bool pluginDataDirty_ = false;
     mutable std::mutex holdsMutex_;
     std::map<std::string, std::set<std::int64_t>> holds_;
-    std::int64_t gameTime_ = 0;
+    std::atomic<std::int64_t> gameTime_{0};
     std::int32_t skyDarken_ = 0;
+    /// Held to write it, and by the generation threads to copy it; the thread that writes it reads it freely.
+    std::mutex difficultyMutex_;
     std::string difficulty_;
     bool difficultyLocked_ = false;
     bool hardcore_ = false;
