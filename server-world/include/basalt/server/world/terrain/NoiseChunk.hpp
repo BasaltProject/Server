@@ -4,7 +4,10 @@
 #include <basalt/server/world/densityfunction/SamplerContext.hpp>
 #include <basalt/server/world/terrain/NoiseRouterData.hpp>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -30,6 +33,9 @@ public:
 
     [[nodiscard]] bool shouldScheduleFluidUpdate() const noexcept { return shouldScheduleFluidUpdate_; }
 
+    /// The height from which whatever is not solid is air.
+    [[nodiscard]] std::int32_t openFrom() const noexcept;
+
 private:
     struct FluidStatus {
         std::int32_t fluidLevel = 0;
@@ -40,6 +46,19 @@ private:
         friend bool operator==(const FluidStatus&, const FluidStatus&) = default;
     };
 
+    static constexpr std::size_t kCandidates = 12;
+
+    /// The centres that may be nearest for one column of blocks inside one cell of the grid.
+    struct Candidates {
+        std::int32_t blockX = 0;
+        std::int32_t blockZ = 0;
+        std::int32_t anchorY = std::numeric_limits<std::int32_t>::min();
+        std::array<std::int32_t, kCandidates> cells{};
+        std::array<std::int32_t, kCandidates> heights{};
+        std::array<std::int32_t, kCandidates> planar{};
+    };
+
+    void findCandidates(std::int32_t x, std::int32_t anchorY, std::int32_t z);
     [[nodiscard]] FluidStatus globalFluid(std::int32_t y) const noexcept;
     [[nodiscard]] double calculatePressure(std::int32_t x, std::int32_t y, std::int32_t z,
                                            std::optional<double>& barrier, const FluidStatus& first,
@@ -76,6 +95,7 @@ private:
     std::int32_t gridSizeZ_ = 0;
     std::vector<std::int64_t> locations_;
     std::vector<std::optional<FluidStatus>> statuses_;
+    Candidates candidates_;
     std::int32_t skipSamplingAboveY_ = 0;
     bool shouldScheduleFluidUpdate_ = false;
 };

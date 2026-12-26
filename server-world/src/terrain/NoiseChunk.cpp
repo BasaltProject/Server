@@ -168,6 +168,37 @@ std::int32_t Aquifer::index(std::int32_t x, std::int32_t y, std::int32_t z) cons
     return ((y - minGridY_) * gridSizeZ_ + (z - minGridZ_)) * gridSizeX_ + (x - minGridX_);
 }
 
+std::int32_t Aquifer::openFrom() const noexcept {
+    return enabled_ ? std::max(skipSamplingAboveY_ + 1, router_->seaLevel) : router_->seaLevel;
+}
+
+void Aquifer::findCandidates(std::int32_t x, std::int32_t anchorY, std::int32_t z) {
+    candidates_.blockX = x;
+    candidates_.blockZ = z;
+    candidates_.anchorY = anchorY;
+    std::size_t next = 0;
+    for (std::int32_t cellX = gridX(x - 5); cellX <= gridX(x - 5) + 1; ++cellX) {
+        for (std::int32_t cellY = anchorY - 1; cellY <= anchorY + 1; ++cellY) {
+            for (std::int32_t cellZ = gridZ(z - 5); cellZ <= gridZ(z - 5) + 1; ++cellZ, ++next) {
+                const std::int32_t cell = index(cellX, cellY, cellZ);
+                std::int64_t& location = locations_[static_cast<std::size_t>(cell)];
+                if (location == kNoLocation) {
+                    random::RandomSource random = random_->at(cellX, cellY, cellZ);
+                    const std::int32_t lx = fromGridX(cellX, random.nextInt(10));
+                    const std::int32_t ly = fromGridY(cellY, random.nextInt(9));
+                    const std::int32_t lz = fromGridZ(cellZ, random.nextInt(10));
+                    location = packBlock(lx, ly, lz);
+                }
+                const std::int32_t deltaX = unpackX(location) - x;
+                const std::int32_t deltaZ = unpackZ(location) - z;
+                candidates_.cells[next] = cell;
+                candidates_.heights[next] = unpackY(location);
+                candidates_.planar[next] = deltaX * deltaX + deltaZ * deltaZ;
+            }
+        }
+    }
+}
+
 std::optional<std::int32_t> Aquifer::computeSubstance(std::int32_t x, std::int32_t y, std::int32_t z, double density) {
     if (!enabled_) {
         if (density > 0.0) {
@@ -190,70 +221,37 @@ std::optional<std::int32_t> Aquifer::computeSubstance(std::int32_t x, std::int32
         shouldScheduleFluidUpdate_ = false;
         return lava;
     }
-    const std::int32_t xAnchor = gridX(x - 5);
-    const std::int32_t yAnchor = gridY(y + 1);
-    const std::int32_t zAnchor = gridZ(z - 5);
-    std::int32_t distance1 = std::numeric_limits<std::int32_t>::max();
-    std::int32_t distance2 = distance1;
-    std::int32_t distance3 = distance1;
-    std::int32_t distance4 = distance1;
-    std::int32_t closest1 = 0;
-    std::int32_t closest2 = 0;
-    std::int32_t closest3 = 0;
-    std::int32_t closest4 = 0;
-    for (std::int32_t dx = 0; dx <= 1; ++dx) {
-        for (std::int32_t dy = -1; dy <= 1; ++dy) {
-            for (std::int32_t dz = 0; dz <= 1; ++dz) {
-                const std::int32_t cellX = xAnchor + dx;
-                const std::int32_t cellY = yAnchor + dy;
-                const std::int32_t cellZ = zAnchor + dz;
-                const std::int32_t cell = index(cellX, cellY, cellZ);
-                std::int64_t& location = locations_[static_cast<std::size_t>(cell)];
-                if (location == kNoLocation) {
-                    random::RandomSource random = random_->at(cellX, cellY, cellZ);
-                    const std::int32_t lx = fromGridX(cellX, random.nextInt(10));
-                    const std::int32_t ly = fromGridY(cellY, random.nextInt(9));
-                    const std::int32_t lz = fromGridZ(cellZ, random.nextInt(10));
-                    location = packBlock(lx, ly, lz);
-                }
-                const std::int32_t deltaX = unpackX(location) - x;
-                const std::int32_t deltaY = unpackY(location) - y;
-                const std::int32_t deltaZ = unpackZ(location) - z;
-                const std::int32_t distance = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
-                if (distance1 >= distance) {
-                    closest4 = closest3;
-                    closest3 = closest2;
-                    closest2 = closest1;
-                    closest1 = cell;
-                    distance4 = distance3;
-                    distance3 = distance2;
-                    distance2 = distance1;
-                    distance1 = distance;
-                } else if (distance2 >= distance) {
-                    closest4 = closest3;
-                    closest3 = closest2;
-                    closest2 = cell;
-                    distance4 = distance3;
-                    distance3 = distance2;
-                    distance2 = distance;
-                } else if (distance3 >= distance) {
-                    closest4 = closest3;
-                    closest3 = cell;
-                    distance4 = distance3;
-                    distance3 = distance;
-                } else if (distance4 >= distance) {
-                    closest4 = cell;
-                    distance4 = distance;
-                }
-            }
+    if (const std::int32_t anchorY = gridY(y + 1);
+        candidates_.anchorY != anchorY || candidates_.blockX != x || candidates_.blockZ != z) {
+        findCandidates(x, anchorY, z);
+    }
+    // parity: among equally distant centres the last one looked at comes first, hence the falling low bits.
+    std::array<std::int64_t, 4> nearest{};
+    nearest.fill(std::numeric_limits<std::int64_t>::max());
+    for (std::size_t i = 0; i < kCandidates; ++i) {
+        const std::int32_t deltaY = candidates_.heights[i] - y;
+        const std::int64_t distance = candidates_.planar[i] + deltaY * deltaY;
+        std::int64_t key = distance << 4 | static_cast<std::int64_t>(kCandidates - 1 - i);
+        for (std::int64_t& held : nearest) {
+            const std::int64_t closer = std::min(held, key);
+            key = std::max(held, key);
+            held = closer;
         }
     }
+    const auto distanceTo = [&](std::size_t rank) { return static_cast<std::int32_t>(nearest[rank] >> 4); };
+    const auto cellOf = [&](std::size_t rank) {
+        return candidates_.cells[kCandidates - 1 - static_cast<std::size_t>(nearest[rank] & 15)];
+    };
+    const std::int32_t distance1 = distanceTo(0);
+    const std::int32_t distance2 = distanceTo(1);
+    const std::int32_t distance3 = distanceTo(2);
+    const std::int32_t distance4 = distanceTo(3);
 
-    const FluidStatus status1 = status(closest1);
+    const FluidStatus status1 = status(cellOf(0));
     const double similarity12 = similarity(distance1, distance2);
     const std::int32_t fluidState = status1.at(y);
     if (similarity12 <= 0.0) {
-        shouldScheduleFluidUpdate_ = similarity12 >= kFlowingUpdateSimilarity ? !(status1 == status(closest2)) : false;
+        shouldScheduleFluidUpdate_ = similarity12 >= kFlowingUpdateSimilarity ? !(status1 == status(cellOf(1))) : false;
         return fluidState;
     }
     if (fluidState == water && globalFluid(y - 1).at(y - 1) == lava) {
@@ -261,13 +259,13 @@ std::optional<std::int32_t> Aquifer::computeSubstance(std::int32_t x, std::int32
         return fluidState;
     }
     std::optional<double> barrier;
-    const FluidStatus status2 = status(closest2);
+    const FluidStatus status2 = status(cellOf(1));
     const double barrier12 = similarity12 * calculatePressure(x, y, z, barrier, status1, status2);
     if (density + barrier12 > 0.0) {
         shouldScheduleFluidUpdate_ = false;
         return std::nullopt;
     }
-    const FluidStatus status3 = status(closest3);
+    const FluidStatus status3 = status(cellOf(2));
     const double similarity13 = similarity(distance1, distance3);
     if (similarity13 > 0.0) {
         const double barrier13 = similarity12 * similarity13 * calculatePressure(x, y, z, barrier, status1, status3);
@@ -290,7 +288,7 @@ std::optional<std::int32_t> Aquifer::computeSubstance(std::int32_t x, std::int32
     if (!mayFlow12 && !mayFlow23 && !mayFlow13) {
         shouldScheduleFluidUpdate_ = similarity13 >= kFlowingUpdateSimilarity &&
                                      similarity(distance1, distance4) >= kFlowingUpdateSimilarity &&
-                                     !(status1 == status(closest4));
+                                     !(status1 == status(cellOf(3)));
     } else {
         shouldScheduleFluidUpdate_ = true;
     }
