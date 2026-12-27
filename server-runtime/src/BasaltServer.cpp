@@ -795,8 +795,9 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         return spawning_ != nullptr &&
                spawning_->spawnFinalized(world, type, x, y, z, world::MobSpawnReason::Command, "command") != nullptr;
     };
+    wiring.restartKeepsPlayers = options_.holder != nullptr && config_->tuning.keepPlayersOnRestart;
     wiring.requestRestart = [this] {
-        restarting_.store(true);
+        announceRestart();
         stopRequested_.store(true);
     };
     wiring.onConfigsReloaded = [this] {

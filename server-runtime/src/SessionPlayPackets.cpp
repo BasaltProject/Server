@@ -597,6 +597,8 @@ void ClientSession::handlePlay(std::int32_t packetId, wire::io::ByteBuffer& body
                                                            .chatColors = information->chatColors,
                                                            .textFiltering = information->enableTextFiltering,
                                                            .serverListings = information->enableServerListing};
+            pendingOptions_ = session->extras.client;
+            publishHold();
         }
         if (chunkStreamer_ != nullptr) {
             chunkStreamer_->setRequestedViewDistance(information->viewDistance);

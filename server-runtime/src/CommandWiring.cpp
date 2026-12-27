@@ -197,7 +197,7 @@ WiredCommands buildCommands(const CommandWiring& wiring) {
         add(std::make_shared<cmd::ReloadCommand>(*wiring.live, wiring.onConfigsReloaded, wiring.datapacks));
     }
     if (wiring.requestRestart) {
-        add(std::make_shared<cmd::RestartCommand>(wiring.requestRestart));
+        add(std::make_shared<cmd::RestartCommand>(wiring.requestRestart, wiring.restartKeepsPlayers));
     }
     if (wiring.protocolGate != nullptr) {
         const wire::multiversion::ProtocolGate* gate = wiring.protocolGate;

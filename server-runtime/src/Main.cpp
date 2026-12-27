@@ -28,6 +28,8 @@
 #include <basalt/wire/common/logging/LogOutput.hpp>
 #include <basalt/wire/common/logging/Logger.hpp>
 #include <basalt/wire/common/logging/Panic.hpp>
+#include <basalt/wire/holder/Host.hpp>
+#include <basalt/wire/holder/Supervisor.hpp>
 #include <basalt/wire/io/LogFile.hpp>
 #include <basalt/wire/io/Platform.hpp>
 
@@ -126,7 +128,8 @@ bool gSafeMode = false;
     return LoadingServer::start(boot, *serverList, *messages, logger);
 }
 
-[[nodiscard]] std::unique_ptr<Instance> buildServer(LoadingServer* loading) {
+[[nodiscard]] std::unique_ptr<Instance> buildServer(LoadingServer* loading,
+                                                    const std::shared_ptr<wire::holder::Host>& holder) {
     const wire::common::Logger configLogger{"Config"};
     // Read on every start, so a restart picks up an edited server.toml.
     auto instance = std::make_unique<Instance>(Instance{
@@ -251,6 +254,7 @@ bool gSafeMode = false;
     }
     options.lang = lang.get();
     options.loading = loading;
+    options.holder = holder;
     options.onReady = [jar = instance->serverJar.get()] {
         command::consoleReader::markReady();
         if (jar != nullptr) {
@@ -306,6 +310,17 @@ int main(int argc, char** argv) {
         wire::common::logOutput::setUseColor(attachedToTerminal);
         break;
     }
+    const std::shared_ptr<wire::holder::Host> holder = wire::holder::Host::fromEnvironment();
+    if (holder == nullptr && boot->javaEnabled && (boot->tuning.restartOnCrash || boot->tuning.keepPlayersOnRestart)) {
+        if (wire::holder::supervisionSupported()) {
+            return wire::holder::supervise({.bind = boot->javaBind,
+                                            .port = static_cast<std::uint16_t>(boot->port),
+                                            .dualStack = boot->javaDualStack,
+                                            .keepPlayers = boot->tuning.keepPlayersOnRestart,
+                                            .restartOnCrash = boot->tuning.restartOnCrash,
+                                            .command = {argv, argv + argc}});
+        }
+    }
     if (boot->logToFile) {
         static_cast<void>(wire::io::logFile::install(std::string{kLogRoot}, boot->logKeepDays, versionLine()));
     }
@@ -326,9 +341,9 @@ int main(int argc, char** argv) {
             first ? startedAt : std::chrono::steady_clock::now();
         first = false;
         command::consoleReader::beginStartup();
-        std::unique_ptr<LoadingServer> loading = startLoadingServer(*boot);
+        std::unique_ptr<LoadingServer> loading = holder == nullptr ? startLoadingServer(*boot) : nullptr;
         try {
-            running = buildServer(loading.get());
+            running = buildServer(loading.get(), holder);
             live.store(running->server->commands(), std::memory_order_release);
             running->server->start(instanceStartedAt);
         } catch (const std::exception& failure) {
@@ -339,7 +354,8 @@ int main(int argc, char** argv) {
             break;
         }
         live.store(nullptr, std::memory_order_release);
-        if (!running->server->shouldRestart()) {
+        // Under a holder the next instance is a new process, so a replaced binary takes over.
+        if (!running->server->shouldRestart() || holder != nullptr) {
             break;
         }
         running.reset();

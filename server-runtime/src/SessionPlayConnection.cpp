@@ -724,7 +724,7 @@ void ClientSession::enterPlay() {
     // Drawn here: the outbound loop sends chunks first and would leave the scoreboard behind the terrain.
     uiState_->tickUi();
 
-    if (!welcome->silent) {
+    if (!welcome->silent && !std::exchange(resumed_, false)) {
         broadcastToEveryone(welcome->text.empty()
                                 ? wire::text::Component::translatable("multiplayer.player.joined",
                                                                       {wire::text::Component::text(player.name())})
@@ -734,6 +734,7 @@ void ClientSession::enterPlay() {
 
     // Last: started earlier, this thread interleaves chunk batches with join packets, which the client reads as desync.
     startOutboundLoop();
+    publishHold();
     fetchSkinInBackground();
 }
 

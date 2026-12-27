@@ -27,6 +27,9 @@ public:
 
     [[nodiscard]] const std::optional<wire::auth::forwarding::ForwardedLogin>& login() const noexcept { return login_; }
 
+    /// For a player a holder carried over, who was accepted by the previous process.
+    void restore(wire::auth::forwarding::ForwardedLogin login) { login_ = std::move(login); }
+
     [[nodiscard]] std::int32_t transactionId() const noexcept { return transactionId_; }
 
     [[nodiscard]] bool enabled() const noexcept { return forwarding_.enabled(); }

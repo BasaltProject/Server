@@ -159,6 +159,13 @@ std::expected<ServerTuning, std::string> ServerTuning::fromToml(const TomlTable&
         tuning.timingsUrl = std::string{performance->string("timings-url").value_or(tuning.timingsUrl)};
         tuning.timingsCaFile = std::string{performance->string("timings-ca-file").value_or(tuning.timingsCaFile)};
     }
+    if (const TomlTable* lifecycle = root.table("lifecycle"); lifecycle != nullptr) {
+        if (auto checked = booleans(*lifecycle, {"restart-on-crash", "keep-players"}, path); !checked.has_value()) {
+            return std::unexpected(checked.error());
+        }
+        tuning.restartOnCrash = lifecycle->boolean("restart-on-crash").value_or(tuning.restartOnCrash);
+        tuning.keepPlayersOnRestart = lifecycle->boolean("keep-players").value_or(tuning.keepPlayersOnRestart);
+    }
     if (const TomlTable* logging = root.table("logging"); logging != nullptr) {
         if (auto checked = booleans(*logging, {"log-ips"}, path); !checked.has_value()) {
             return std::unexpected(checked.error());

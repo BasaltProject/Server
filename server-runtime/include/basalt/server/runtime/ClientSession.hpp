@@ -203,6 +203,9 @@ public:
         std::function<std::int32_t()> idleTimeoutMinutes;
         std::function<std::int32_t()> maxPlayers;
         std::optional<net::proxyProtocol::Origin> origin;
+        /// Set when a holder owns the client's socket; `resume` is what the previous process left about it.
+        bool held = false;
+        std::vector<std::uint8_t> resume;
         net::ConnectionGate* gate = nullptr;
         std::shared_ptr<const config::LimitsConfig> limits;
         std::shared_ptr<const config::MessagesConfig> messages;
@@ -653,6 +656,15 @@ private:
 
     void enterConfiguration();
 
+    [[nodiscard]] bool holdable() const;
+    [[nodiscard]] std::vector<std::uint8_t> resumeBlob() const;
+    /// Tells the holder how to carry this client to the next process.
+    void publishHold();
+    void releaseHold();
+    void resumeHeld();
+    [[nodiscard]] bool useCiphers(std::span<const std::uint8_t> inboundKey, std::span<const std::uint8_t> inboundIv,
+                                  std::span<const std::uint8_t> outboundKey, std::span<const std::uint8_t> outboundIv);
+
 public:
     /// parity: `ServerGamePacketListenerImpl.switchToConfig`; false for a client that has no configuration phase.
     bool reenterConfiguration();
@@ -742,6 +754,8 @@ private:
     std::optional<wire::auth::ExchangeResult> exchanged_;
     std::optional<wire::auth::SessionProfile> verified_;
     bool compressOnAcknowledge_ = false;
+    /// Carried over from the previous process, so nobody is told they joined again.
+    bool resumed_ = false;
     std::optional<wire::auth::SessionProfile> pendingProfile_;
     std::int8_t pendingSkinParts_ = static_cast<std::int8_t>(0x7F);
     std::int32_t pendingMainHand_ = 1;

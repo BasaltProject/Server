@@ -73,6 +73,7 @@
 #include <basalt/wire/auth/SessionKeyPair.hpp>
 #include <basalt/wire/auth/SignatureValidator.hpp>
 #include <basalt/wire/common/timings/NativeSampler.hpp>
+#include <basalt/wire/holder/Host.hpp>
 #include <basalt/wire/io/TcpSocket.hpp>
 #include <basalt/wire/protocol/configuration/ConfigurationPackets.hpp>
 
@@ -117,6 +118,8 @@ public:
         std::string worldsRoot = "worlds";
         wire::text::LangTable lang;
         LoadingServer* loading = nullptr;
+        /// Set when a supervisor owns the port and hands the clients over.
+        std::shared_ptr<wire::holder::Host> holder;
         std::function<void()> onReady;
     };
 
@@ -140,6 +143,7 @@ public:
     void shutdown();
 
     void requestRestart();
+    void announceRestart();
 
 private:
     void toggleWhitelist(bool value);
@@ -216,7 +220,7 @@ private:
 
     void awaitShutdown();
 
-    void serveConnection(wire::io::TcpConnection connection);
+    void serveConnection(wire::io::TcpConnection connection, std::vector<std::uint8_t> resume);
 
     [[nodiscard]] bool reloadCommandConfig();
 
