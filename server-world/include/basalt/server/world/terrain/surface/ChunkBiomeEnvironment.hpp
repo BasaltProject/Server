@@ -34,6 +34,9 @@ public:
                                             densityfunction::SamplerContext* context) const override;
 
 private:
+    /// The biome of a block whose eight nearest cells are known and agree, so that which is nearest is moot.
+    [[nodiscard]] const std::string* onlyBiomeAround(std::int32_t x, std::int32_t y, std::int32_t z) const;
+
     void remember(std::int32_t quartX, std::int32_t quartY, std::int32_t quartZ, const std::string& name) const;
 
     const SurfaceRuleEnvironment* delegate_;

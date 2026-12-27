@@ -19,8 +19,9 @@ public:
         return op_(input_->sampleValue(context, x, y, z));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, op_(output.get(i)));
         }
@@ -43,10 +44,35 @@ template <typename Op>
 
 [[nodiscard]] float leaky(float factor, float input) noexcept { return input > 0.0F ? input : input * factor; }
 
+/// Overwrites the points `take(index, kept, offered)` accepts, without a branch so that several go at a time.
+template <typename Take>
+void merge(DensityBuffer& output, const DensityBuffer& from, Take take) noexcept {
+    float* const to = output.values().data();
+    const float* const source = from.values().data();
+    const std::int32_t size = output.size();
+    for (std::int32_t i = 0; i < size; ++i) {
+        const float kept = to[i];
+        const float offered = source[i];
+        to[i] = take(i, kept, offered) ? offered : kept;
+    }
+}
+
+/// `output = combine(output, right)`, with the operation picked once and not for every point.
+template <typename Combine>
+void combine(DensityBuffer& output, const DensityBuffer& right, Combine combined) noexcept {
+    float* const to = output.values().data();
+    const float* const source = right.values().data();
+    const std::int32_t size = output.size();
+    for (std::int32_t i = 0; i < size; ++i) {
+        to[i] = combined(to[i], source[i]);
+    }
+}
+
 class BinarySampler final : public DensitySampler {
 public:
     BinarySampler(BinaryType type, Sampler left, Sampler right, float rightBound)
-        : type_(type), left_(std::move(left)), right_(std::move(right)), rightBound_(rightBound) {}
+        : type_(type), left_(std::move(left)), right_(std::move(right)), rightBound_(rightBound),
+          bounded_((type == BinaryType::Min || type == BinaryType::Max) && std::isfinite(rightBound)) {}
 
     [[nodiscard]] float sampleValue(SamplerContext& context, std::int32_t x, std::int32_t y,
                                     std::int32_t z) const override {
@@ -68,37 +94,51 @@ public:
         return left;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        left_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        left_->sampleVolume(context, output, volume, wanted);
         ScopedBuffer rightScope = context.acquire(volume.size());
-        right_->sampleVolume(context, rightScope.buffer(), volume);
-        const DensityBuffer& right = rightScope.buffer();
-        for (std::int32_t i = 0; i < output.size(); ++i) {
-            const float r = right.get(i);
-            switch (type_) {
-            case BinaryType::Add:
-                output.addTo(i, r);
-                break;
-            case BinaryType::Sub:
-                output.addTo(i, -r);
-                break;
-            case BinaryType::Mul:
-                output.set(i, output.get(i) * r);
-                break;
-            case BinaryType::Div:
-                output.set(i, output.get(i) / r);
-                break;
-            case BinaryType::Min:
-                if (r < output.get(i)) {
-                    output.set(i, r);
+        if (bounded_) {
+            const ScopedSelection undecided = context.select(volume);
+            const float* const left = output.values().data();
+            const float bound = rightBound_;
+            // Whether the right side's range does not already say the left one wins.
+            const auto sample = [&](auto open, auto replaces) {
+                if (undecided->assign(wanted, [=](std::int32_t i) { return open(left[i]); })) {
+                    right_->sampleVolume(context, rightScope.buffer(), volume, &*undecided);
+                    merge(output, rightScope.buffer(), [=](std::int32_t, float kept, float offered) {
+                        return (static_cast<int>(open(kept)) & static_cast<int>(replaces(offered, kept))) != 0;
+                    });
                 }
-                break;
-            case BinaryType::Max:
-                if (r > output.get(i)) {
-                    output.set(i, r);
-                }
-                break;
+            };
+            if (type_ == BinaryType::Min) {
+                sample([bound](float value) { return !(value <= bound); }, [](float r, float l) { return r < l; });
+            } else {
+                sample([bound](float value) { return !(value >= bound); }, [](float r, float l) { return r > l; });
             }
+            return;
+        }
+        right_->sampleVolume(context, rightScope.buffer(), volume, wanted);
+        const DensityBuffer& right = rightScope.buffer();
+        switch (type_) {
+        case BinaryType::Add:
+            combine(output, right, [](float l, float r) { return l + r; });
+            break;
+        case BinaryType::Sub:
+            combine(output, right, [](float l, float r) { return l + -r; });
+            break;
+        case BinaryType::Mul:
+            combine(output, right, [](float l, float r) { return l * r; });
+            break;
+        case BinaryType::Div:
+            combine(output, right, [](float l, float r) { return l / r; });
+            break;
+        case BinaryType::Min:
+            combine(output, right, [](float l, float r) { return r < l ? r : l; });
+            break;
+        case BinaryType::Max:
+            combine(output, right, [](float l, float r) { return r > l ? r : l; });
+            break;
         }
     }
 
@@ -107,6 +147,7 @@ private:
     Sampler left_;
     Sampler right_;
     float rightBound_;
+    bool bounded_;
 };
 
 /// parity: `ConstMinSampler` and `ConstMaxSampler`: the point path is a plain `Math.min`.
@@ -120,8 +161,9 @@ public:
         return max_ ? jm::fmax(input, value_) : jm::fmin(input, value_);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             if (max_ ? value_ > output.get(i) : value_ < output.get(i)) {
                 output.set(i, value_);
@@ -147,8 +189,9 @@ public:
         return divide_ ? value_ / input : value_ - input;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, divide_ ? value_ / output.get(i) : value_ - output.get(i));
         }
@@ -169,8 +212,9 @@ public:
         return input_->sampleValue(context, x, y, z) + value_;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.addTo(i, value_);
         }
@@ -190,8 +234,9 @@ public:
         return input_->sampleValue(context, x, y, z) * value_;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, output.get(i) * value_);
         }
@@ -221,12 +266,18 @@ public:
         return jm::lerp(alpha, first, second_->sampleValue(context, x, y, z));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        alpha_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        alpha_->sampleVolume(context, output, volume, wanted);
         ScopedBuffer first = context.acquire(volume.size());
-        first_->sampleVolume(context, first.buffer(), volume);
         ScopedBuffer second = context.acquire(volume.size());
-        second_->sampleVolume(context, second.buffer(), volume);
+        const ScopedSelection used = context.select(volume);
+        if (used->assign(wanted, [&](std::int32_t i) { return output.get(i) != 1.0F; })) {
+            first_->sampleVolume(context, first.buffer(), volume, &*used);
+        }
+        if (used->assign(wanted, [&](std::int32_t i) { return output.get(i) != 0.0F; })) {
+            second_->sampleVolume(context, second.buffer(), volume, &*used);
+        }
         for (std::int32_t i = 0; i < output.size(); ++i) {
             const float alpha = output.get(i);
             if (alpha == 0.0F) {
@@ -258,18 +309,29 @@ public:
                                              : outOfRange_->sampleValue(context, x, y, z);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        inRange_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         ScopedBuffer input = context.acquire(volume.size());
-        input_->sampleVolume(context, input.buffer(), volume);
-        ScopedBuffer outOfRange = context.acquire(volume.size());
-        outOfRange_->sampleVolume(context, outOfRange.buffer(), volume);
-        for (std::int32_t i = 0; i < output.size(); ++i) {
-            const float value = input.get(i);
-            if (!(value >= min_) || !(value < max_)) {
-                output.set(i, outOfRange.get(i));
-            }
+        input_->sampleVolume(context, input.buffer(), volume, wanted);
+        const auto inside = [values = input.buffer().values().data(), min = min_, max = max_](std::int32_t i) {
+            return static_cast<bool>((values[i] >= min) & (values[i] < max));
+        };
+        const ScopedSelection within = context.select(volume);
+        const bool anyWithin = within->assign(wanted, inside);
+        if (anyWithin) {
+            inRange_->sampleVolume(context, output, volume, &*within);
         }
+        const ScopedSelection beyond = context.select(volume);
+        if (!beyond->assignRest(wanted, *within)) {
+            return;
+        }
+        if (!anyWithin) {
+            outOfRange_->sampleVolume(context, output, volume, &*beyond);
+            return;
+        }
+        ScopedBuffer outOfRange = context.acquire(volume.size());
+        outOfRange_->sampleVolume(context, outOfRange.buffer(), volume, &*beyond);
+        merge(output, outOfRange.buffer(), [=](std::int32_t i, float, float) { return !inside(i); });
     }
 
 private:
@@ -295,8 +357,9 @@ public:
         return choose(input_->sampleValue(context, x, y, z));
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        input_->sampleVolume(context, output, volume, wanted);
         for (std::int32_t i = 0; i < output.size(); ++i) {
             output.set(i, choose(output.get(i)));
         }
@@ -329,16 +392,25 @@ public:
         return samplers_[select(input_->sampleValue(context, x, y, z))]->sampleValue(context, x, y, z);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        input_->sampleVolume(context, output, volume);
-        std::vector<ScopedBuffer> buffers;
-        buffers.reserve(samplers_.size());
-        for (const Sampler& sampler : samplers_) {
-            buffers.push_back(context.acquire(volume.size()));
-            sampler->sampleVolume(context, buffers.back().buffer(), volume);
-        }
-        for (std::int32_t i = 0; i < output.size(); ++i) {
-            output.set(i, buffers[select(output.get(i))].get(i));
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        ScopedBuffer input = context.acquire(volume.size());
+        input_->sampleVolume(context, input.buffer(), volume, wanted);
+        ScopedBuffer branch = context.acquire(volume.size());
+        const ScopedSelection used = context.select(volume);
+        // The highest threshold gone by: data packs need not sort them, and the first above the input decides.
+        float from = -std::numeric_limits<float>::infinity();
+        for (std::size_t at = 0; at < samplers_.size(); ++at) {
+            const bool last = at + 1 == samplers_.size();
+            const float to = last ? 0.0F : thresholds_[at];
+            const auto chosen = [values = input.buffer().values().data(), from, to, last](std::int32_t i) {
+                return static_cast<bool>(!(values[i] < from) & (last | (values[i] < to)));
+            };
+            if (used->assign(wanted, chosen)) {
+                samplers_[at]->sampleVolume(context, branch.buffer(), volume, &*used);
+                merge(output, branch.buffer(), [=](std::int32_t i, float, float) { return chosen(i); });
+            }
+            from = std::max(from, to);
         }
     }
 
@@ -416,7 +488,7 @@ Sampler unarySampler(UnaryType type, Sampler input) {
     case UnaryType::Negate:
         return mapped(std::move(input), [](float x) { return -x; });
     case UnaryType::Squeeze:
-        return mapped(std::move(input), squeeze);
+        return mapped(std::move(input), [](float x) { return squeeze(x); });
     case UnaryType::Log:
         return mapped(std::move(input), [](float x) { return static_cast<float>(std::log(static_cast<double>(x))); });
     case UnaryType::Sign:

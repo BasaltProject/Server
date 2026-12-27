@@ -1,6 +1,7 @@
 basalt_module(server-world
     SOURCES
         src/Chunk.cpp
+        src/ChunkHeights.cpp
         src/blending/BlendingData.cpp
         src/terrain/decoration/BiomePresence.cpp
         src/blending/Blender.cpp
@@ -100,6 +101,7 @@ basalt_module(server-world
     src/terrain/decoration/HugeMushroomFeature.cpp
     src/terrain/decoration/IntProvider.cpp
     src/terrain/decoration/OreBlockRules.cpp
+    src/terrain/decoration/OreVeinShape.cpp
     src/terrain/decoration/VegetationBlockRules.cpp
     src/terrain/decoration/StoneBlockTags.cpp
     src/terrain/decoration/end/EndDecoration.cpp
@@ -139,6 +141,7 @@ basalt_module(server-world
     src/terrain/decoration/IcebergFeature.cpp
     src/terrain/decoration/CaveSpeleothemDecoration.cpp
     src/terrain/decoration/SculkDecoration.cpp
+    src/terrain/decoration/SculkTraits.cpp
     src/terrain/decoration/SculkVeinSpread.cpp
     src/terrain/decoration/JungleFeatures.cpp
     src/terrain/decoration/LushVegetationPatchFeature.cpp

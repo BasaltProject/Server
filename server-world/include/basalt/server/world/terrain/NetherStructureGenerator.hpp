@@ -93,6 +93,9 @@ private:
                                                                std::int32_t candidateChunkZ, std::int64_t seed,
                                                                bool forPlacement = false);
 
+    /// Where the walk down from `y` first finds netherrack under air, or the sea level when it does not.
+    [[nodiscard]] std::int32_t fossilFloor(const CacheKey& key, std::int32_t x, std::int32_t y, std::int32_t z);
+
     [[nodiscard]] std::vector<netherFortressPieces::Piece> fortressStart(std::int64_t seed, std::int32_t chunkX,
                                                                          std::int32_t chunkZ) const;
     [[nodiscard]] std::vector<structure::PlacedStructurePiece> bastionStart(std::int64_t seed, std::int32_t chunkX,
@@ -114,6 +117,7 @@ private:
     std::unique_ptr<NetherRuinedPortalGenerator> ruinedPortals_;
     std::mutex mutex_;
     std::map<std::pair<std::int32_t, std::int32_t>, std::unique_ptr<DensityChunkSampler>> samplers_;
+    std::map<CacheKey, std::int32_t> fossilFloors_;
     std::map<CacheKey, std::vector<structure::PlacedStructurePiece>> bastions_;
     std::map<CacheKey, std::vector<netherFortressPieces::Piece>> fortresses_;
 };

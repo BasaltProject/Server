@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/server/world/densityfunction/DensityVolume.hpp>
+#include <basalt/server/world/densityfunction/Selection.hpp>
 #include <basalt/server/world/noise/Interval.hpp>
 
 #include <array>
@@ -29,9 +30,10 @@ public:
 
     [[nodiscard]] virtual float get(double x, double y, double z) const = 0;
 
-    /// parity: `Noise.addToVolume`, the default that samples point by point.
+    /// parity: `Noise.addToVolume`, the default that samples point by point. A null `wanted` asks for every point.
     virtual void addToVolume(densityfunction::DensityBuffer& buffer, const densityfunction::DensityVolume& volume,
-                             double xzScale, double yScale, float amplitude) const;
+                             double xzScale, double yScale, float amplitude,
+                             const densityfunction::Selection* wanted) const;
 
 protected:
     Noise() = default;
@@ -110,7 +112,8 @@ public:
     [[nodiscard]] float get(double x, double y, double z) const override;
 
     void addToVolume(densityfunction::DensityBuffer& buffer, const densityfunction::DensityVolume& volume,
-                     double xzScale, double yScale, float amplitude) const override;
+                     double xzScale, double yScale, float amplitude,
+                     const densityfunction::Selection* wanted) const override;
 
 protected:
     [[nodiscard]] float sampleAndLerp(std::int32_t x, std::int32_t y, std::int32_t z, float relativeX, float relativeY,
@@ -132,7 +135,8 @@ public:
     using PerlinNoise::get;
 
     void addToVolume(densityfunction::DensityBuffer& buffer, const densityfunction::DensityVolume& volume,
-                     double xzScale, double yScale, float amplitude) const override;
+                     double xzScale, double yScale, float amplitude,
+                     const densityfunction::Selection* wanted) const override;
 
 private:
     [[nodiscard]] double computeFudgeY(double originalY, double relativeY) const noexcept;
@@ -171,7 +175,8 @@ public:
     [[nodiscard]] float get(double x, double y, double z) const override;
 
     void addToVolume(densityfunction::DensityBuffer& buffer, const densityfunction::DensityVolume& volume,
-                     double xzScale, double yScale, float amplitude) const override;
+                     double xzScale, double yScale, float amplitude,
+                     const densityfunction::Selection* wanted) const override;
 
     [[nodiscard]] const std::vector<Layer>& layers() const noexcept { return layers_; }
 

@@ -44,6 +44,9 @@ private:
     [[nodiscard]] static std::uint64_t packed(std::int32_t x, std::int32_t y, std::int32_t z) noexcept;
 
     std::unordered_map<std::uint64_t, std::int32_t> externalWrites_;
+    /// The policy of the last target written with, which a vein keeps asking about.
+    const std::set<std::string, std::less<>>* policyTarget_ = nullptr;
+    GeneratedBlockWritePolicy policy_ = GeneratedBlockWritePolicy::Exact;
 };
 
 } // namespace basalt::server::world::terrain::decoration

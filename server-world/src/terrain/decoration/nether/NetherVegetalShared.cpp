@@ -10,8 +10,10 @@ namespace basalt::server::world::terrain::decoration::nether::shared {
 namespace {
 
 [[nodiscard]] bool isLayerEmpty(std::int32_t stateId) {
-    const std::string path = blockPath(stateId);
-    return registry::blocks::isAir(stateId) || path == "water" || path == "lava";
+    static const std::int32_t water = registry::blocks::water().stateId;
+    static const std::int32_t lava = registry::blocks::lava().stateId;
+    return registry::blocks::isAir(stateId) || (stateId >= water && stateId < water + 16) ||
+           (stateId >= lava && stateId < lava + 16);
 }
 
 /// parity: the downward walk that numbers a column's ground layers from the surface.
@@ -63,14 +65,14 @@ std::optional<std::int32_t> stateAt(const Chunk& chunk, const std::int32_t x, co
     return chunk.decorationBlockStateId(x, y, z);
 }
 
-std::string blockPath(const std::int32_t stateId) {
+std::string_view blockPath(const std::int32_t stateId) {
     const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);
-    return block == nullptr ? std::string{} : block->path();
+    return block == nullptr ? std::string_view{} : std::string_view{block->path()};
 }
 
-std::string blockPathAt(const Chunk& chunk, const std::int32_t x, const std::int32_t y, const std::int32_t z) {
+std::string_view blockPathAt(const Chunk& chunk, const std::int32_t x, const std::int32_t y, const std::int32_t z) {
     const std::optional<std::int32_t> state = stateAt(chunk, x, y, z);
-    return state.has_value() ? blockPath(*state) : std::string{};
+    return state.has_value() ? blockPath(*state) : std::string_view{};
 }
 
 bool isAir(const Chunk& chunk, const std::int32_t x, const std::int32_t y, const std::int32_t z) {

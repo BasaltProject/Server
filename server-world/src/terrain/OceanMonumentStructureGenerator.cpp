@@ -189,18 +189,47 @@ const structure::StructurePlacementGrid& OceanMonumentStructureGenerator::grid()
 }
 
 bool OceanMonumentStructureGenerator::surroundingIsOcean(std::int32_t chunkX, std::int32_t chunkZ) const {
+    const std::pair<std::int32_t, std::int32_t> key{chunkX, chunkZ};
+    std::optional<Surroundings> known;
+    {
+        const std::scoped_lock lock{surroundingsMutex_};
+        if (const auto found = surroundings_.find(key); found != surroundings_.end()) {
+            known = found->second;
+        }
+    }
+    if (known.has_value()) {
+        // The next biome search starts from the last one, so the scan's final question is still asked.
+        static_cast<void>(noiseBiomeAt_(known->lastQuartX, known->lastQuartY, known->lastQuartZ));
+        return known->ocean;
+    }
+    const Surroundings scanned = scanSurroundings(chunkX, chunkZ);
+    const std::scoped_lock lock{surroundingsMutex_};
+    if (surroundings_.size() >= kSurroundingsCapacity) {
+        surroundings_.clear();
+    }
+    surroundings_.emplace(key, scanned);
+    return scanned.ocean;
+}
+
+OceanMonumentStructureGenerator::Surroundings
+OceanMonumentStructureGenerator::scanSurroundings(std::int32_t chunkX, std::int32_t chunkZ) const {
+    Surroundings scanned;
     const std::int32_t x = chunkX * 16 + 9;
     const std::int32_t z = chunkZ * 16 + 9;
     for (std::int32_t quartX = (x - kRadius) >> 2; quartX <= ((x + kRadius) >> 2); ++quartX) {
         for (std::int32_t quartY = (seaLevel_ - kRadius) >> 2; quartY <= ((seaLevel_ + kRadius) >> 2); ++quartY) {
             for (std::int32_t quartZ = (z - kRadius) >> 2; quartZ <= ((z + kRadius) >> 2); ++quartZ) {
-                if (!surroundingBiomes_.contains(noiseBiomeAt_(quartX, quartY, quartZ))) {
-                    return false;
+                scanned = {.ocean = surroundingBiomes_.contains(noiseBiomeAt_(quartX, quartY, quartZ)),
+                           .lastQuartX = quartX,
+                           .lastQuartY = quartY,
+                           .lastQuartZ = quartZ};
+                if (!scanned.ocean) {
+                    return scanned;
                 }
             }
         }
     }
-    return true;
+    return scanned;
 }
 
 bool OceanMonumentStructureGenerator::startsAt(std::int64_t seed, std::int32_t chunkX, std::int32_t chunkZ) const {

@@ -6,6 +6,7 @@
 #include <basalt/server/world/ChunkHeight.hpp>
 #include <basalt/server/world/terrain/NetherFortressPlacement.hpp>
 #include <basalt/server/world/terrain/NetherStructureGenerator.hpp>
+#include <basalt/server/world/terrain/NoiseChunk.hpp>
 #include <basalt/server/world/terrain/StructureBeardifier.hpp>
 #include <basalt/server/world/terrain/StructureReferenceOrder.hpp>
 #include <basalt/server/world/terrain/carver/Carvers.hpp>
@@ -30,6 +31,7 @@ using structure::StructureRotation;
 
 constexpr std::int32_t kNetherSeaLevel = 32;
 constexpr std::size_t kSamplerCacheCapacity = 64;
+constexpr std::size_t kFossilFloorCapacity = 4096;
 constexpr std::int32_t kFossilMinY = 32;
 constexpr std::int32_t kFossilMaxY = 125;
 constexpr std::int32_t kFossilSearchCells = 2;
@@ -361,9 +363,11 @@ const std::vector<PlacedStructurePiece>& NetherStructureGenerator::assembledBast
                                                                                     std::int32_t candidateChunkX,
                                                                                     std::int32_t candidateChunkZ) {
     const CacheKey key{seed, candidateChunkX, candidateChunkZ};
-    const auto found = bastions_.find(key);
-    if (found != bastions_.end()) {
-        return found->second;
+    {
+        const std::scoped_lock lock{mutex_};
+        if (const auto found = bastions_.find(key); found != bastions_.end()) {
+            return found->second;
+        }
     }
     random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0));
     random::setLargeFeatureSeed(random, seed, candidateChunkX, candidateChunkZ);
@@ -396,6 +400,7 @@ const std::vector<PlacedStructurePiece>& NetherStructureGenerator::assembledBast
     if (!valid) {
         assembled.clear();
     }
+    const std::scoped_lock lock{mutex_};
     return bastions_.emplace(key, std::move(assembled)).first->second;
 }
 
@@ -403,9 +408,11 @@ const std::vector<netherFortressPieces::Piece>&
 NetherStructureGenerator::assembledFortress(std::int64_t seed, std::int32_t candidateChunkX,
                                             std::int32_t candidateChunkZ) {
     const CacheKey key{seed, candidateChunkX, candidateChunkZ};
-    const auto found = fortresses_.find(key);
-    if (found != fortresses_.end()) {
-        return found->second;
+    {
+        const std::scoped_lock lock{mutex_};
+        if (const auto found = fortresses_.find(key); found != fortresses_.end()) {
+            return found->second;
+        }
     }
     random::RandomSource random = random::RandomSource::worldgen(random::RandomSource::legacy(0));
     random::setLargeFeatureSeed(random, seed, candidateChunkX, candidateChunkZ);
@@ -414,6 +421,7 @@ NetherStructureGenerator::assembledFortress(std::int64_t seed, std::int32_t cand
             biomePath(biomeSource_->biomeAt(candidateChunkX * 16, kFortressStartY, candidateChunkZ * 16)))) {
         assembled = netherFortressPieces::assemble(random, candidateChunkX, candidateChunkZ);
     }
+    const std::scoped_lock lock{mutex_};
     return fortresses_.emplace(key, std::move(assembled)).first->second;
 }
 
@@ -523,6 +531,34 @@ void NetherStructureGenerator::placeFortresses(Chunk& chunk, std::int64_t seed) 
     }
 }
 
+std::int32_t NetherStructureGenerator::fossilFloor(const CacheKey& key, std::int32_t x, std::int32_t y,
+                                                   std::int32_t z) {
+    {
+        const std::scoped_lock lock{mutex_};
+        if (const auto found = fossilFloors_.find(key); found != fossilFloors_.end()) {
+            return found->second;
+        }
+    }
+    // parity: `NetherFossilStructure` reads the base column of its own position.
+    NoiseChunk column{router_, nullptr, densityfunction::DensityVolume{1, router_.height, 1, x, router_.minY, z}};
+    const std::vector<float> density = column.finalDensity();
+    const auto solid = [&](std::int32_t at) { return density[static_cast<std::size_t>(at - router_.minY)] > 0.0F; };
+    bool air = !solid(y) && y >= kNetherSeaLevel;
+    while (y > kNetherSeaLevel) {
+        const bool floor = solid(--y);
+        if (air && floor) {
+            break;
+        }
+        air = !floor && y >= kNetherSeaLevel;
+    }
+    const std::scoped_lock lock{mutex_};
+    if (fossilFloors_.size() >= kFossilFloorCapacity) {
+        fossilFloors_.clear();
+    }
+    fossilFloors_.emplace(key, y);
+    return y;
+}
+
 std::optional<NetherStructureGenerator::FossilStart>
 NetherStructureGenerator::netherFossilStart(std::int32_t candidateChunkX, std::int32_t candidateChunkZ,
                                             std::int64_t seed, bool forPlacement) {
@@ -531,14 +567,7 @@ NetherStructureGenerator::netherFossilStart(std::int32_t candidateChunkX, std::i
     const std::int32_t x = candidateChunkX * 16 + random.nextInt(16);
     const std::int32_t z = candidateChunkZ * 16 + random.nextInt(16);
     std::int32_t y = kFossilMinY + random.nextInt(kFossilMaxY - kFossilMinY + 1);
-    std::int32_t current = baseStateAt(x, y, z);
-    while (y > kNetherSeaLevel) {
-        const std::int32_t below = baseStateAt(x, --y, z);
-        if (registry::blocks::isAir(current) && below == netherrack()) {
-            break;
-        }
-        current = below;
-    }
+    y = fossilFloor(CacheKey{seed, candidateChunkX, candidateChunkZ}, x, y, z);
     if (y <= kNetherSeaLevel) {
         return std::nullopt;
     }

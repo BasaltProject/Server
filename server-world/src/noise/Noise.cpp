@@ -14,6 +14,7 @@ namespace jm = javaMath;
 
 using densityfunction::DensityBuffer;
 using densityfunction::DensityVolume;
+using densityfunction::Selection;
 
 constexpr double kRoundOff = 33554432.0;
 
@@ -142,7 +143,7 @@ void lerpRun(float* out, const float* relative, const float* alpha, std::int32_t
 }
 
 void addColumns(const GradientNoise& noise, DensityBuffer& buffer, const DensityVolume& volume, const YSamples& ys,
-                double xzScale, float amplitude) {
+                double xzScale, float amplitude, const Selection* wanted) {
     CornerCache corners;
     float* out = buffer.values().data();
     for (std::int32_t indexZ = 0; indexZ < volume.sizeZ; ++indexZ) {
@@ -150,7 +151,11 @@ void addColumns(const GradientNoise& noise, DensityBuffer& buffer, const Density
         const std::int32_t floorZ = jm::floor(z);
         const auto relativeZ = static_cast<float>(z - floorZ);
         const float alphaZ = jm::smoothstep(relativeZ);
-        for (std::int32_t indexX = 0; indexX < volume.sizeX; ++indexX) {
+        for (std::int32_t indexX = 0; indexX < volume.sizeX; ++indexX, out += volume.sizeY) {
+            const std::int32_t column = indexX + indexZ * volume.sizeX;
+            if (wanted != nullptr && !wanted->anyIn(column)) {
+                continue;
+            }
             const double x =
                 GradientNoise::wrap(static_cast<double>(volume.blockX(indexX)) * xzScale) + noise.offsetX();
             const std::int32_t floorX = jm::floor(x);
@@ -165,12 +170,15 @@ void addColumns(const GradientNoise& noise, DensityBuffer& buffer, const Density
                 while (end < volume.sizeY && ys.floorY[static_cast<std::size_t>(end)] == floorY) {
                     ++end;
                 }
+                if (wanted != nullptr && !Selection::anyBetween(wanted->column(column), begin, end)) {
+                    begin = end;
+                    continue;
+                }
                 fillCorners(noise, corners, x0, x1, floorY, floorZ, relativeX, relativeZ);
                 lerpRun(out + begin, ys.relative.data() + begin, ys.alpha.data() + begin, end - begin, corners, alphaX,
                         alphaZ, amplitude);
                 begin = end;
             }
-            out += volume.sizeY;
         }
     }
 }
@@ -187,7 +195,7 @@ void addColumns(const GradientNoise& noise, DensityBuffer& buffer, const Density
 } // namespace
 
 void Noise::addToVolume(DensityBuffer& buffer, const DensityVolume& volume, double xzScale, double yScale,
-                        float amplitude) const {
+                        float amplitude, const Selection* wanted) const {
     std::int32_t index = 0;
     for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
         const double sampleZ = static_cast<double>(volume.blockZ(z)) * xzScale;
@@ -195,7 +203,9 @@ void Noise::addToVolume(DensityBuffer& buffer, const DensityVolume& volume, doub
             const double sampleX = static_cast<double>(volume.blockX(x)) * xzScale;
             for (std::int32_t y = 0; y < volume.sizeY; ++y) {
                 const double sampleY = static_cast<double>(volume.blockY(y)) * yScale;
-                buffer.addTo(index, amplitude * get(sampleX, sampleY, sampleZ));
+                if (wanted == nullptr || wanted->test(x + z * volume.sizeX, y)) {
+                    buffer.addTo(index, amplitude * get(sampleX, sampleY, sampleZ));
+                }
                 ++index;
             }
         }
@@ -261,7 +271,7 @@ float PerlinNoise::sampleAndLerp(std::int32_t x, std::int32_t y, std::int32_t z,
 }
 
 void PerlinNoise::addToVolume(DensityBuffer& buffer, const DensityVolume& volume, double xzScale, double yScale,
-                              float amplitude) const {
+                              float amplitude, const Selection* wanted) const {
     YSamples& ys = ySamples(volume.sizeY);
     for (std::int32_t indexY = 0; indexY < volume.sizeY; ++indexY) {
         const auto i = static_cast<std::size_t>(indexY);
@@ -270,7 +280,7 @@ void PerlinNoise::addToVolume(DensityBuffer& buffer, const DensityVolume& volume
         ys.relative[i] = static_cast<float>(y - ys.floorY[i]);
         ys.alpha[i] = jm::smoothstep(ys.relative[i]);
     }
-    addColumns(*this, buffer, volume, ys, xzScale, amplitude);
+    addColumns(*this, buffer, volume, ys, xzScale, amplitude, wanted);
 }
 
 Interval SmearedPerlinNoise::rangeFor(double fudgeYScale) noexcept {
@@ -298,7 +308,7 @@ float SmearedPerlinNoise::get(double inX, double inY, double inZ) const {
 }
 
 void SmearedPerlinNoise::addToVolume(DensityBuffer& buffer, const DensityVolume& volume, double xzScale, double yScale,
-                                     float amplitude) const {
+                                     float amplitude, const Selection* wanted) const {
     YSamples& ys = ySamples(volume.sizeY);
     for (std::int32_t indexY = 0; indexY < volume.sizeY; ++indexY) {
         const auto i = static_cast<std::size_t>(indexY);
@@ -309,7 +319,7 @@ void SmearedPerlinNoise::addToVolume(DensityBuffer& buffer, const DensityVolume&
         ys.relative[i] = static_cast<float>(relativeY - computeFudgeY(originalY, relativeY));
         ys.alpha[i] = jm::smoothstep(static_cast<float>(relativeY));
     }
-    addColumns(*this, buffer, volume, ys, xzScale, amplitude);
+    addColumns(*this, buffer, volume, ys, xzScale, amplitude, wanted);
 }
 
 float SimplexNoise::get(double inX, double inY) const {
@@ -436,10 +446,11 @@ float NoiseStack::get(double x, double y) const {
 }
 
 void NoiseStack::addToVolume(DensityBuffer& buffer, const DensityVolume& volume, double xzScale, double yScale,
-                             float amplitude) const {
+                             float amplitude, const Selection* wanted) const {
     for (const Layer& layer : layers_) {
         const double frequency = layer.frequency;
-        layer.noise->addToVolume(buffer, volume, xzScale * frequency, yScale * frequency, amplitude * layer.amplitude);
+        layer.noise->addToVolume(buffer, volume, xzScale * frequency, yScale * frequency, amplitude * layer.amplitude,
+                                 wanted);
     }
 }
 

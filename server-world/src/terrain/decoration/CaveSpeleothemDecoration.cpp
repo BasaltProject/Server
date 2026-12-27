@@ -121,10 +121,8 @@ public:
         if ((position.x >> 4) == chunk_->chunkX() && (position.z >> 4) == chunk_->chunkZ()) {
             return chunk_->blockStateId(position.x & 15, position.y, position.z & 15);
         }
-        for (const auto& [written, stateId] : externalWrites_) {
-            if (written == position) {
-                return stateId;
-            }
+        if (const std::optional<std::int32_t> written = externalWrites_.find(position); written.has_value()) {
+            return written;
         }
         // parity: writes already queued for the neighbour count as its proto chunk, beating the neighbour view.
         if (const std::optional<std::int32_t> queued =
@@ -200,7 +198,7 @@ public:
 private:
     Chunk* chunk_;
     ExternalStateReader externalBlockState_;
-    std::vector<std::pair<DecorationPos, std::int32_t>> externalWrites_;
+    ExternalWrites externalWrites_;
 };
 
 [[nodiscard]] std::int32_t clampedNormal(random::RandomSource& random, float deviation, std::int32_t minInclusive,

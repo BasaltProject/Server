@@ -1,4 +1,5 @@
 #include "DecorationSupport.hpp"
+#include "OreVeinShape.hpp"
 
 #include <basalt/server/random/WorldgenSeeds.hpp>
 #include <basalt/server/registry/BlockFluids.hpp>
@@ -39,34 +40,6 @@ constexpr std::array<std::array<std::int32_t, 3>, 6> kDirections = {
     }
     const wire::common::Identifier* block = registry::blocks::blockOf(*stateId);
     return block != nullptr && block->path() == "water";
-}
-
-void removeContainedSpheres(std::vector<double>& spheres, std::int32_t size) {
-    for (std::int32_t first = 0; first < size - 1; ++first) {
-        if (spheres[static_cast<std::size_t>(first) * 4 + 3] <= 0.0) {
-            continue;
-        }
-        for (std::int32_t second = first + 1; second < size; ++second) {
-            if (spheres[static_cast<std::size_t>(second) * 4 + 3] <= 0.0) {
-                continue;
-            }
-            const double dx =
-                spheres[static_cast<std::size_t>(first) * 4] - spheres[static_cast<std::size_t>(second) * 4];
-            const double dy =
-                spheres[static_cast<std::size_t>(first) * 4 + 1] - spheres[static_cast<std::size_t>(second) * 4 + 1];
-            const double dz =
-                spheres[static_cast<std::size_t>(first) * 4 + 2] - spheres[static_cast<std::size_t>(second) * 4 + 2];
-            const double radiusDelta =
-                spheres[static_cast<std::size_t>(first) * 4 + 3] - spheres[static_cast<std::size_t>(second) * 4 + 3];
-            if (radiusDelta * radiusDelta > dx * dx + dy * dy + dz * dz) {
-                if (radiusDelta > 0.0) {
-                    spheres[static_cast<std::size_t>(second) * 4 + 3] = -1.0;
-                } else {
-                    spheres[static_cast<std::size_t>(first) * 4 + 3] = -1.0;
-                }
-            }
-        }
-    }
 }
 
 [[nodiscard]] bool isAdjacentToAir(const PlacementRegion& region, std::int32_t x, std::int32_t y, std::int32_t z) {
@@ -157,75 +130,28 @@ bool placeVein(PlacementRegion& region, random::RandomSource& random, std::int32
         return false;
     }
 
-    std::vector<double> spheres(static_cast<std::size_t>(config.size) * 4);
+    thread_local std::vector<OreSphere> spheres;
+    spheres.clear();
     for (std::int32_t index = 0; index < config.size; ++index) {
         const float step = static_cast<float>(index) / static_cast<float>(config.size);
         const double sphereScale = random.nextDouble() * config.size / 16.0;
-        const auto slot = static_cast<std::size_t>(index) * 4;
-        spheres[slot] = mth::lerp(static_cast<double>(step), x0, x1);
-        spheres[slot + 1] = mth::lerp(static_cast<double>(step), y0, y1);
-        spheres[slot + 2] = mth::lerp(static_cast<double>(step), z0, z1);
-        spheres[slot + 3] = (static_cast<double>(mth::sin(kPiFloat * step) + 1.0F) * sphereScale + 1.0) / 2.0;
+        spheres.push_back(
+            {.x = mth::lerp(static_cast<double>(step), x0, x1),
+             .y = mth::lerp(static_cast<double>(step), y0, y1),
+             .z = mth::lerp(static_cast<double>(step), z0, z1),
+             .radius = (static_cast<double>(mth::sin(kPiFloat * step) + 1.0F) * sphereScale + 1.0) / 2.0});
     }
-    removeContainedSpheres(spheres, config.size);
+    removeContainedSpheres(spheres);
 
     const ChunkHeight bounds = region.chunk().verticalBounds();
     std::int32_t placed = 0;
     TargetMemo memo;
-    // parity: `OreFeature.doPlace`'s `BitSet`, kept per thread so a vein costs no allocation.
-    thread_local std::vector<std::uint64_t> tested;
-    tested.assign(
-        static_cast<std::size_t>(sizeXZ) * static_cast<std::size_t>(sizeY) * static_cast<std::size_t>(sizeXZ) / 64 + 1,
-        0);
-    for (std::int32_t index = 0; index < config.size; ++index) {
-        const auto slot = static_cast<std::size_t>(index) * 4;
-        const double radius = spheres[slot + 3];
-        if (radius < 0.0) {
-            continue;
-        }
-        const double centerX = spheres[slot];
-        const double centerY = spheres[slot + 1];
-        const double centerZ = spheres[slot + 2];
-        const std::int32_t minX = std::max(mth::floor(centerX - radius), xStart);
-        const std::int32_t minY = std::max(mth::floor(centerY - radius), yStart);
-        const std::int32_t minZ = std::max(mth::floor(centerZ - radius), zStart);
-        const std::int32_t maxX = std::max(mth::floor(centerX + radius), minX);
-        const std::int32_t maxY = std::max(mth::floor(centerY + radius), minY);
-        const std::int32_t maxZ = std::max(mth::floor(centerZ + radius), minZ);
-        // parity: distances are divided by the radius before comparing, which differs from squared in floating point.
-        for (std::int32_t x = minX; x <= maxX; ++x) {
-            const double xd = (x + 0.5 - centerX) / radius;
-            if (xd * xd >= 1.0) {
-                continue;
-            }
-            for (std::int32_t y = minY; y <= maxY; ++y) {
-                const double yd = (y + 0.5 - centerY) / radius;
-                if (xd * xd + yd * yd >= 1.0) {
-                    continue;
-                }
-                for (std::int32_t z = minZ; z <= maxZ; ++z) {
-                    const double zd = (z + 0.5 - centerZ) / radius;
-                    if (xd * xd + yd * yd + zd * zd >= 1.0 || y < bounds.minY() || y > bounds.maxY()) {
-                        continue;
-                    }
-                    const std::int32_t testedIndex = x - xStart + (y - yStart) * sizeXZ + (z - zStart) * sizeXZ * sizeY;
-                    const auto word = static_cast<std::size_t>(testedIndex) / 64;
-                    const std::uint64_t bit = std::uint64_t{1} << (static_cast<std::uint32_t>(testedIndex) % 64U);
-                    if (word >= tested.size()) {
-                        tested.resize(word + 1, 0);
-                    }
-                    const bool seen = (tested[word] & bit) != 0;
-                    tested[word] |= bit;
-                    if (seen) {
-                        continue;
-                    }
-                    if (placeTarget(region, random, x, y, z, config, memo)) {
-                        ++placed;
-                    }
-                }
-            }
-        }
-    }
+    forEachVeinBlock(spheres, OreVeinBox{.x = xStart, .y = yStart, .z = zStart, .sizeXZ = sizeXZ, .sizeY = sizeY},
+                     bounds.minY(), bounds.maxY(), [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+                         if (placeTarget(region, random, x, y, z, config, memo)) {
+                             ++placed;
+                         }
+                     });
     return placed > 0;
 }
 
@@ -241,11 +167,18 @@ void placePlacedOre(const PlacedOre& ore, PlacementRegion& region, random::Rando
                     const surface::SurfaceRuleEnvironment& environment) {
     const Chunk& chunk = region.chunk();
     const std::int32_t attempts = ore.count(random);
+    const std::string* lastBiome = nullptr;
+    bool grows = false;
     for (std::int32_t attempt = 0; attempt < attempts; ++attempt) {
         const std::int32_t x = chunk.chunkX() * 16 + random.nextInt(16);
         const std::int32_t z = chunk.chunkZ() * 16 + random.nextInt(16);
         const std::int32_t y = ore.height(random);
-        if (ore.biomes->find(biomePath(environment.biomeAt(x, y, z))) == ore.biomes->end()) {
+        const std::string& biome = environment.biomeAt(x, y, z);
+        if (&biome != lastBiome) {
+            lastBiome = &biome;
+            grows = ore.biomes->contains(biomePath(biome));
+        }
+        if (!grows) {
             continue;
         }
         placeOre(ore, region, random, x, y, z);

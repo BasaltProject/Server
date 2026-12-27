@@ -68,14 +68,14 @@ const PathSet& columnCannotPlaceOn() {
     return chunk.blockStateId(x & 15, y, z & 15);
 }
 
-[[nodiscard]] std::string blockPath(std::int32_t stateId) {
+[[nodiscard]] std::string_view blockPath(std::int32_t stateId) {
     const wire::common::Identifier* block = registry::blockStateDefinitions::blockOf(stateId);
-    return block == nullptr ? std::string{} : block->path();
+    return block == nullptr ? std::string_view{} : std::string_view{block->path()};
 }
 
-[[nodiscard]] std::string blockPathAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
+[[nodiscard]] std::string_view blockPathAt(const Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z) {
     const std::optional<std::int32_t> state = stateAt(chunk, x, y, z);
-    return state.has_value() ? blockPath(*state) : std::string{};
+    return state.has_value() ? blockPath(*state) : std::string_view{};
 }
 
 void setBlock(Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId) {
@@ -96,8 +96,10 @@ void setBlock(Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z, std:
 }
 
 [[nodiscard]] bool isEmpty(std::int32_t stateId) {
-    const std::string path = blockPath(stateId);
-    return registry::blocks::isAir(stateId) || path == "water" || path == "lava";
+    static const std::int32_t water = registry::blocks::water().stateId;
+    static const std::int32_t lava = registry::blocks::lava().stateId;
+    return registry::blocks::isAir(stateId) || (stateId >= water && stateId < water + 16) ||
+           (stateId >= lava && stateId < lava + 16);
 }
 
 [[nodiscard]] std::optional<std::int32_t> findGroundLayer(const Chunk& chunk, std::int32_t x, std::int32_t startY,
@@ -146,7 +148,7 @@ void setBlock(Chunk& chunk, std::int32_t x, std::int32_t y, std::int32_t z, std:
     if (!current.has_value()) {
         return false;
     }
-    const std::string path = blockPath(*current);
+    const std::string_view path = blockPath(*current);
     if (path.empty() || path == "lava" || deltaCannotReplace().contains(path)) {
         return false;
     }

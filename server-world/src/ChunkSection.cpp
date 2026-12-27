@@ -61,16 +61,16 @@ std::int32_t ChunkSection::exchangeBlockStateId(std::int32_t x, std::int32_t y, 
         return previous;
     }
     if (!registry::blocks::isAir(previous)) {
-        nonAirBlockCount_--;
+        nonAirBlockCount_.add(-1);
     }
     if (!registry::blocks::isAir(stateId)) {
-        nonAirBlockCount_++;
+        nonAirBlockCount_.add(1);
     }
     if (registry::blockFluids::hasFluid(previous)) {
-        nonEmptyFluidCount_--;
+        nonEmptyFluidCount_.add(-1);
     }
     if (registry::blockFluids::hasFluid(stateId)) {
-        nonEmptyFluidCount_++;
+        nonEmptyFluidCount_.add(1);
     }
     version_.clear();
     return previous;
@@ -123,16 +123,20 @@ void ChunkSection::copyBiomeIdsInto(std::span<std::int32_t> dest) const { biomeI
 
 void ChunkSection::setBlockStateIds(std::span<const std::int32_t> ids) {
     blockStateIds_.setAll(ids);
-    nonAirBlockCount_ = 0;
-    nonEmptyFluidCount_ = 0;
-    for (const std::int32_t stateId : ids) {
-        if (!registry::blocks::isAir(stateId)) {
-            nonAirBlockCount_++;
+    std::int32_t nonAir = 0;
+    std::int32_t fluids = 0;
+    for (std::size_t begin = 0; begin < ids.size();) {
+        std::size_t end = begin + 1;
+        while (end < ids.size() && ids[end] == ids[begin]) {
+            ++end;
         }
-        if (registry::blockFluids::hasFluid(stateId)) {
-            nonEmptyFluidCount_++;
-        }
+        const auto run = static_cast<std::int32_t>(end - begin);
+        nonAir += registry::blocks::isAir(ids[begin]) ? 0 : run;
+        fluids += registry::blockFluids::hasFluid(ids[begin]) ? run : 0;
+        begin = end;
     }
+    nonAirBlockCount_ = nonAir;
+    nonEmptyFluidCount_ = fluids;
     version_.clear();
 }
 
@@ -141,16 +145,18 @@ bool ChunkSection::restorePacked(const PackedContainer& blocks, const PackedCont
     if (!blockStateIds_.assignPacked(blocks.palette, blocks.bits, blocks.wordBytes, counts)) {
         return false;
     }
-    nonAirBlockCount_ = 0;
-    nonEmptyFluidCount_ = 0;
+    std::int32_t nonAir = 0;
+    std::int32_t fluids = 0;
     for (std::size_t i = 0; i < blocks.palette.size(); ++i) {
         if (!registry::blocks::isAir(blocks.palette[i])) {
-            nonAirBlockCount_ += static_cast<std::int32_t>(counts[i]);
+            nonAir += static_cast<std::int32_t>(counts[i]);
         }
         if (registry::blockFluids::hasFluid(blocks.palette[i])) {
-            nonEmptyFluidCount_ += static_cast<std::int32_t>(counts[i]);
+            fluids += static_cast<std::int32_t>(counts[i]);
         }
     }
+    nonAirBlockCount_ = nonAir;
+    nonEmptyFluidCount_ = fluids;
     const bool restored = biomeIds_.assignPacked(biomes.palette, biomes.bits, biomes.wordBytes, counts);
     version_.clear();
     return restored;

@@ -97,9 +97,11 @@ void PlacementRegion::setBlockStateId(std::int32_t x, std::int32_t y, std::int32
         externalWrites_.emplace(key, stateId);
     }
 
-    const GeneratedBlockWritePolicy policy =
-        replaceable != nullptr ? oreBlockRules::policyFor(*replaceable) : GeneratedBlockWritePolicy::Exact;
-    const Chunk::WritePolicyScope scope{*chunk_, policy};
+    if (replaceable != policyTarget_) {
+        policyTarget_ = replaceable;
+        policy_ = replaceable != nullptr ? oreBlockRules::policyFor(*replaceable) : GeneratedBlockWritePolicy::Exact;
+    }
+    const Chunk::WritePolicyScope scope{*chunk_, policy_};
     chunk_->setDecorationBlockStateId(x, y, z, stateId, observed);
 }
 

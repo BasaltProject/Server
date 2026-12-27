@@ -5,10 +5,12 @@
 #include <basalt/server/world/densityfunction/DensityFunctionJson.hpp>
 #include <basalt/server/world/densityfunction/DensityVolume.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -95,24 +97,58 @@ public:
 
 using BiomeGetter = std::function<const std::string&(std::int32_t x, std::int32_t y, std::int32_t z)>;
 
+/// The lowest block down to which a column keeps the biome it has at `y`.
+using BiomeReach = std::function<std::int32_t(std::int32_t x, std::int32_t y, std::int32_t z)>;
+
+/// An answer going down a stretch of stone, and the lowest block it is still the answer for.
+struct Verdict {
+    static constexpr std::int32_t kWholeStretch = std::numeric_limits<std::int32_t>::min();
+
+    bool holds = false;
+    std::int32_t downTo = kWholeStretch;
+};
+
 /// parity: `MaterialRuleContext`, the per-chunk state the compiled rules read.
 class MaterialRuleContext {
 public:
     MaterialRuleContext(MaterialSystem& system, densityfunction::RandomState& state,
                         const densityfunction::DensityVolume& expectedVolume, densityfunction::SamplerContext& samplers,
-                        BiomeGetter biomes, std::int32_t minGenY, std::int32_t genDepth);
+                        BiomeGetter biomes, BiomeReach biomeReach, std::int32_t minGenY, std::int32_t genDepth);
 
     void updateXZ(std::int32_t x, std::int32_t z, std::int32_t gradientX, std::int32_t gradientZ);
     void updateY(std::int32_t stoneDepthAbove, std::int32_t stoneDepthBelow, std::int32_t waterHeight, std::int32_t y);
 
+    /// Whether the rules, last run in this stretch, would answer the same here.
+    [[nodiscard]] bool ruleHolds() const noexcept { return ruleStretch_ == stretch_ && blockY_ >= ruleDownTo_; }
+
+    void beginRule() noexcept {
+        ruleStretch_ = stretch_;
+        ruleDownTo_ = Verdict::kWholeStretch;
+    }
+
+    /// Everything a rule reads that may change on the way down has to be told here.
+    void narrow(std::int32_t downTo) noexcept { ruleDownTo_ = std::max(ruleDownTo_, downTo); }
+
+    /// Changes whenever a block is not the one below another of the same run of stone.
+    [[nodiscard]] std::int64_t stretch() const noexcept { return stretch_; }
+
     [[nodiscard]] double surfaceSecondary();
     [[nodiscard]] const std::string& biome();
+    [[nodiscard]] std::int32_t biomeDownTo();
     [[nodiscard]] std::int32_t minSurfaceLevel();
 
     [[nodiscard]] std::function<double()> noiseSampler(const std::string& noiseId, bool is3d);
 
-    /// parity: `getDensitiesInChunk`. Prefilled over the chunk's volume when asked to.
-    [[nodiscard]] std::function<float()> densities(const densityfunction::Function& function, bool prefill);
+    [[nodiscard]] std::function<float()> densities(const densityfunction::Function& function);
+
+    struct GatedDensities {
+        std::function<float()> gate;
+        std::function<float()> value;
+    };
+
+    /// parity: `getDensitiesInChunk`, with `value` filled on its first read and only where `gate` is positive.
+    [[nodiscard]] GatedDensities gatedDensities(const densityfunction::Function& gate,
+                                                const densityfunction::Function& value);
 
     [[nodiscard]] random::PositionalRandomFactory randomFactory(std::string_view name) const;
 
@@ -147,11 +183,17 @@ public:
     [[nodiscard]] std::int64_t updateYStamp() const noexcept { return lastUpdateY_; }
 
 private:
+    struct GatedValues;
+
+    [[nodiscard]] float gateHere(const GatedValues& held);
+    [[nodiscard]] float densityAt(const densityfunction::DensitySampler& sampler, const std::vector<float>& values);
+
     MaterialSystem* system_;
     densityfunction::RandomState* state_;
     densityfunction::DensityVolume expectedVolume_;
     densityfunction::SamplerContext* samplers_;
     BiomeGetter biomes_;
+    BiomeReach biomeReach_;
     std::map<std::pair<std::string, bool>, std::function<double()>> noiseSamplers_;
     std::int32_t minGenY_;
     std::int32_t genDepth_;
@@ -160,6 +202,12 @@ private:
     bool preliminaryFilled_ = false;
     std::int64_t lastUpdateXZ_ = -9223372036854775807LL;
     std::int64_t lastUpdateY_ = -9223372036854775807LL;
+    std::int64_t stretch_ = 0;
+    std::int64_t ruleStretch_ = -1;
+    std::int32_t ruleDownTo_ = 0;
+    std::int64_t biomeReachColumn_ = 0;
+    std::int32_t biomeReachDownTo_ = 0;
+    std::int32_t biomeReachFrom_ = 0;
     std::int64_t lastSecondaryUpdate_;
     std::int64_t lastMinSurfaceUpdate_;
     std::int32_t blockX_ = 0;

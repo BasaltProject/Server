@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basalt/server/world/PalettedContainer.hpp>
+#include <basalt/server/world/RelaxedCell.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -123,8 +124,8 @@ private:
     mutable std::atomic<std::uint64_t> randomTickingMemo_{0};
     PalettedContainer blockStateIds_;
     PalettedContainer biomeIds_;
-    std::int32_t nonAirBlockCount_ = 0;
-    std::int32_t nonEmptyFluidCount_ = 0;
+    RelaxedCell<std::int32_t> nonAirBlockCount_;
+    RelaxedCell<std::int32_t> nonEmptyFluidCount_;
 };
 
 } // namespace basalt::server::world

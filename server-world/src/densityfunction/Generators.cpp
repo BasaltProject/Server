@@ -5,10 +5,13 @@
 #include <basalt/server/world/noise/JavaMath.hpp>
 #include <basalt/server/world/noise/Noise.hpp>
 
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <memory>
+#include <vector>
 
 namespace basalt::server::world::densityfunction::nodes {
 namespace {
@@ -23,7 +26,7 @@ public:
         return value_;
     }
 
-    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume&) const override {
+    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume&, const Selection*) const override {
         output.fill(value_);
     }
 
@@ -46,7 +49,8 @@ public:
         return alpha_ ? output.alpha : output.offset;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
@@ -70,12 +74,13 @@ public:
         return bound == nullptr ? 0.0F : bound->sampleValue(context, x, y, z);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         const DensitySampler* bound = context.beardifier();
         if (bound == nullptr) {
             output.fill(0.0F);
         } else {
-            bound->sampleVolume(context, output, volume);
+            bound->sampleVolume(context, output, volume, wanted);
         }
     }
 };
@@ -91,9 +96,10 @@ public:
                            static_cast<double>(z) * xzScale_);
     }
 
-    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         output.fill(0.0F);
-        noise_->addToVolume(output, volume, xzScale_, yScale_, 1.0F);
+        noise_->addToVolume(output, volume, xzScale_, yScale_, 1.0F, wanted);
     }
 
 private:
@@ -123,21 +129,25 @@ public:
         return noise_->get(noiseX, noiseY, noiseZ);
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
-        shiftX_->sampleVolume(context, output, volume);
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
+        shiftX_->sampleVolume(context, output, volume, wanted);
         std::optional<ScopedBuffer> shiftY;
         if (shiftY_ != nullptr) {
             shiftY.emplace(context.acquire(volume.size()));
-            shiftY_->sampleVolume(context, shiftY->buffer(), volume);
+            shiftY_->sampleVolume(context, shiftY->buffer(), volume, wanted);
         }
         ScopedBuffer shiftZ = context.acquire(volume.size());
-        shiftZ_->sampleVolume(context, shiftZ.buffer(), volume);
+        shiftZ_->sampleVolume(context, shiftZ.buffer(), volume, wanted);
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             const double baseZ = static_cast<double>(volume.blockZ(z)) * xzScale_;
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
                 const double baseX = static_cast<double>(volume.blockX(x)) * xzScale_;
-                for (std::int32_t y = 0; y < volume.sizeY; ++y) {
+                for (std::int32_t y = 0; y < volume.sizeY; ++y, ++index) {
+                    if (wanted != nullptr && !wanted->test(x + z * volume.sizeX, y)) {
+                        continue;
+                    }
                     const double noiseX = baseX + static_cast<double>(output.get(index));
                     double noiseY = static_cast<double>(volume.blockY(y)) * yScale_;
                     if (shiftY.has_value()) {
@@ -145,7 +155,6 @@ public:
                     }
                     const double noiseZ = baseZ + static_cast<double>(shiftZ.get(index));
                     output.set(index, noise_->get(noiseX, noiseY, noiseZ));
-                    ++index;
                 }
             }
         }
@@ -169,7 +178,8 @@ public:
         return noise_->get(static_cast<double>(z) * 0.25, static_cast<double>(x) * 0.25, 0.0) * 4.0F;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         const DensityVolume transposed{.sizeX = volume.sizeZ,
                                        .sizeY = volume.sizeX,
                                        .sizeZ = 1,
@@ -181,7 +191,7 @@ public:
                                        .stepBlockZ = 1};
         ScopedBuffer buffer = context.acquire(transposed.size());
         buffer.buffer().fill(0.0F);
-        noise_->addToVolume(buffer.buffer(), transposed, 0.25, 0.25, 4.0F);
+        noise_->addToVolume(buffer.buffer(), transposed, 0.25, 0.25, 4.0F, nullptr);
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
                 output.setRange(volume.indexUnchecked(x, 0, z), volume.sizeY,
@@ -194,6 +204,42 @@ private:
     std::shared_ptr<const noise::Noise> noise_;
 };
 
+/// The islands a thread found lately: neighbouring points look at almost the same 625 chunks.
+class IslandMemo {
+public:
+    /// Every sampler has its own number, since an address may be used again by one with another seed.
+    [[nodiscard]] static IslandMemo& of(std::uint64_t owner) {
+        thread_local IslandMemo memo;
+        if (memo.owner_ != owner) {
+            memo.owner_ = owner;
+            memo.entries_.assign(static_cast<std::size_t>(kWidth) * kWidth, Entry{});
+        }
+        return memo;
+    }
+
+    template <typename Compute>
+    [[nodiscard]] float sizeAt(std::int32_t chunkX, std::int32_t chunkZ, Compute&& compute) {
+        Entry& entry = entries_[static_cast<std::size_t>((chunkX & (kWidth - 1)) * kWidth + (chunkZ & (kWidth - 1)))];
+        if (!entry.known || entry.chunkX != chunkX || entry.chunkZ != chunkZ) {
+            entry = {.chunkX = chunkX, .chunkZ = chunkZ, .size = compute(), .known = true};
+        }
+        return entry.size;
+    }
+
+private:
+    static constexpr std::int32_t kWidth = 64;
+
+    struct Entry {
+        std::int32_t chunkX = 0;
+        std::int32_t chunkZ = 0;
+        float size = 0.0F;
+        bool known = false;
+    };
+
+    std::uint64_t owner_ = 0;
+    std::vector<Entry> entries_;
+};
+
 /// parity: `EndIslandFunction.Sampler`.
 class EndIslandSampler final : public DensitySampler {
 public:
@@ -203,10 +249,14 @@ public:
         return (heightValue(x / 8, z / 8) - 8.0F) / 128.0F;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection* wanted) const override {
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             const std::int32_t blockZ = volume.blockZ(z);
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
+                if (wanted != nullptr && !wanted->anyIn(x + z * volume.sizeX)) {
+                    continue;
+                }
                 const float value = sampleValue(context, volume.blockX(x), 0, blockZ);
                 output.setRange(volume.indexUnchecked(x, 0, z), volume.sizeY, value);
             }
@@ -220,16 +270,12 @@ private:
         const std::int32_t subX = sectionX % 2;
         const std::int32_t subZ = sectionZ % 2;
         float offsets = -100.0F;
+        IslandMemo& memo = IslandMemo::of(id_);
         for (std::int32_t xo = -12; xo <= 12; ++xo) {
             for (std::int32_t zo = -12; zo <= 12; ++zo) {
-                const auto totalX = static_cast<std::int64_t>(chunkX + xo);
-                const auto totalZ = static_cast<std::int64_t>(chunkZ + zo);
-                if (totalX * totalX + totalZ * totalZ > 4096 &&
-                    noise_->get(static_cast<double>(totalX), static_cast<double>(totalZ)) < -0.9F) {
-                    const float islandSize = std::fmod(std::fabs(static_cast<float>(totalX)) * 3439.0F +
-                                                           std::fabs(static_cast<float>(totalZ)) * 147.0F,
-                                                       13.0F) +
-                                             9.0F;
+                const float islandSize =
+                    memo.sizeAt(chunkX + xo, chunkZ + zo, [&]() { return islandSizeAt(chunkX + xo, chunkZ + zo); });
+                if (islandSize > 0.0F) {
                     const auto xd = static_cast<float>(subX - xo * 2);
                     const auto zd = static_cast<float>(subZ - zo * 2);
                     const float distance = static_cast<float>(std::sqrt(static_cast<double>(xd * xd + zd * zd)));
@@ -242,7 +288,25 @@ private:
         return offsets;
     }
 
+    /// The falloff of the island a chunk holds, or zero when it holds none.
+    [[nodiscard]] float islandSizeAt(std::int64_t chunkX, std::int64_t chunkZ) const {
+        if (chunkX * chunkX + chunkZ * chunkZ <= 4096 ||
+            !(noise_->get(static_cast<double>(chunkX), static_cast<double>(chunkZ)) < -0.9F)) {
+            return 0.0F;
+        }
+        return std::fmod(std::fabs(static_cast<float>(chunkX)) * 3439.0F +
+                             std::fabs(static_cast<float>(chunkZ)) * 147.0F,
+                         13.0F) +
+               9.0F;
+    }
+
+    [[nodiscard]] static std::uint64_t nextId() noexcept {
+        static std::atomic<std::uint64_t> last{0};
+        return ++last;
+    }
+
     std::shared_ptr<const noise::SimplexNoise> noise_;
+    std::uint64_t id_ = nextId();
 };
 
 class DistanceSampler final : public DensitySampler {
@@ -267,7 +331,8 @@ public:
         return 0.0F;
     }
 
-    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext& context, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         std::int32_t index = 0;
         for (std::int32_t z = 0; z < volume.sizeZ; ++z) {
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {
@@ -314,7 +379,8 @@ public:
         return compute(axis_ == Axis::X ? x : (axis_ == Axis::Y ? y : z));
     }
 
-    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume) const override {
+    void sampleVolume(SamplerContext&, DensityBuffer& output, const DensityVolume& volume,
+                      const Selection*) const override {
         switch (axis_) {
         case Axis::X:
             for (std::int32_t x = 0; x < volume.sizeX; ++x) {

@@ -15,7 +15,7 @@ const PathSet& normalMushroomBiomes() {
 }
 
 /// parity: the mushroom's own placement rule accepts a few blocks whatever the light.
-[[nodiscard]] bool supportsMushroom(const std::string& path) {
+[[nodiscard]] bool supportsMushroom(const std::string_view path) {
     static const PathSet lightOverride = {"mycelium", "podzol", "crimson_nylium", "warped_nylium"};
     static const PathSet solidSupport = {
         "netherrack", "basalt",      "blackstone",      "bedrock",           "soul_sand",     "soul_soil",
@@ -41,7 +41,7 @@ void placeNormalMushroom(Chunk& chunk, random::RandomSource& random, const Nethe
         const std::int32_t x = baseX + triangle(random, 7);
         const std::int32_t y = baseY + triangle(random, 3);
         const std::int32_t z = baseZ + triangle(random, 7);
-        const std::string support = blockPathAt(chunk, x, y - 1, z);
+        const std::string_view support = blockPathAt(chunk, x, y - 1, z);
         if (isAir(chunk, x, y, z) && !support.empty() && supportsMushroom(support)) {
             setBlock(chunk, x, y, z, mushroomState);
         }

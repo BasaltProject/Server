@@ -1,4 +1,5 @@
 #include "../DecorationSupport.hpp"
+#include "../OreVeinShape.hpp"
 
 #include <basalt/server/random/WorldgenSeeds.hpp>
 #include <basalt/server/registry/BlockStateDefinitions.hpp>
@@ -107,35 +108,6 @@ const PathSet& baseStoneNether() {
     return targetMatches && (!discardOnAirExposure || !isAdjacentToAir(chunk, worldX, y, worldZ));
 }
 
-/// parity: `OreFeature`'s own pass that drops a sphere wholly inside another.
-void removeContainedSpheres(std::vector<double>& spheres, std::int32_t size) {
-    for (std::int32_t first = 0; first < size - 1; ++first) {
-        if (spheres[static_cast<std::size_t>(first * 4 + 3)] <= 0.0) {
-            continue;
-        }
-        for (std::int32_t second = first + 1; second < size; ++second) {
-            if (spheres[static_cast<std::size_t>(second * 4 + 3)] <= 0.0) {
-                continue;
-            }
-            const double dx =
-                spheres[static_cast<std::size_t>(first * 4)] - spheres[static_cast<std::size_t>(second * 4)];
-            const double dy =
-                spheres[static_cast<std::size_t>(first * 4 + 1)] - spheres[static_cast<std::size_t>(second * 4 + 1)];
-            const double dz =
-                spheres[static_cast<std::size_t>(first * 4 + 2)] - spheres[static_cast<std::size_t>(second * 4 + 2)];
-            const double radiusDelta =
-                spheres[static_cast<std::size_t>(first * 4 + 3)] - spheres[static_cast<std::size_t>(second * 4 + 3)];
-            if (radiusDelta * radiusDelta > dx * dx + dy * dy + dz * dz) {
-                if (radiusDelta > 0.0) {
-                    spheres[static_cast<std::size_t>(second * 4 + 3)] = -1.0;
-                } else {
-                    spheres[static_cast<std::size_t>(first * 4 + 3)] = -1.0;
-                }
-            }
-        }
-    }
-}
-
 bool placeVein(Chunk& chunk, random::RandomSource& random, std::int32_t originX, std::int32_t originY,
                std::int32_t originZ, const ConfiguredOre& config) {
     const float direction = random.nextFloat() * kPi;
@@ -157,74 +129,29 @@ bool placeVein(Chunk& chunk, random::RandomSource& random, std::int32_t originX,
     const std::int32_t sizeY = 2 * (2 + maxRadius);
 
     // The protected nether roof makes the ocean-floor precheck always true and it draws nothing.
-    std::vector<double> spheres(static_cast<std::size_t>(config.size) * 4, 0.0);
+    namespace mth = wire::common::mth;
+    thread_local std::vector<OreSphere> spheres;
+    spheres.clear();
     for (std::int32_t index = 0; index < config.size; ++index) {
         const float step = static_cast<float>(index) / static_cast<float>(config.size);
         const double sphereScale = random.nextDouble() * config.size / 16.0;
-        const auto at = static_cast<std::size_t>(index * 4);
-        spheres[at] = wire::common::mth::lerp(static_cast<double>(step), x0, x1);
-        spheres[at + 1] = wire::common::mth::lerp(static_cast<double>(step), y0, y1);
-        spheres[at + 2] = wire::common::mth::lerp(static_cast<double>(step), z0, z1);
-        spheres[at + 3] = (static_cast<double>(wire::common::mth::sin(kPi * step) + 1.0F) * sphereScale + 1.0) / 2.0;
+        spheres.push_back({.x = mth::lerp(static_cast<double>(step), x0, x1),
+                           .y = mth::lerp(static_cast<double>(step), y0, y1),
+                           .z = mth::lerp(static_cast<double>(step), z0, z1),
+                           .radius = (static_cast<double>(mth::sin(kPi * step) + 1.0F) * sphereScale + 1.0) / 2.0});
     }
-    removeContainedSpheres(spheres, config.size);
+    removeContainedSpheres(spheres);
 
     const ChunkHeight bounds = chunk.verticalBounds();
+    const std::int32_t netherrack = stateIdOf("netherrack");
     std::int32_t placed = 0;
-    // parity: `OreFeature.doPlace`'s `BitSet`, kept per thread so a vein costs no allocation.
-    thread_local std::vector<std::uint64_t> tested;
-    tested.assign(
-        static_cast<std::size_t>(sizeXZ) * static_cast<std::size_t>(sizeY) * static_cast<std::size_t>(sizeXZ) / 64 + 1,
-        0);
-    for (std::int32_t index = 0; index < config.size; ++index) {
-        const auto at = static_cast<std::size_t>(index * 4);
-        const double radius = spheres[at + 3];
-        if (radius < 0.0) {
-            continue;
-        }
-        const double centerX = spheres[at];
-        const double centerY = spheres[at + 1];
-        const double centerZ = spheres[at + 2];
-        const std::int32_t minX = std::max(wire::common::mth::floor(centerX - radius), xStart);
-        const std::int32_t minY = std::max(wire::common::mth::floor(centerY - radius), yStart);
-        const std::int32_t minZ = std::max(wire::common::mth::floor(centerZ - radius), zStart);
-        const std::int32_t maxX = std::max(wire::common::mth::floor(centerX + radius), minX);
-        const std::int32_t maxY = std::max(wire::common::mth::floor(centerY + radius), minY);
-        const std::int32_t maxZ = std::max(wire::common::mth::floor(centerZ + radius), minZ);
-        for (std::int32_t x = minX; x <= maxX; ++x) {
-            const double xd = (x + 0.5 - centerX) / radius;
-            if (xd * xd >= 1.0) {
-                continue;
-            }
-            for (std::int32_t y = minY; y <= maxY; ++y) {
-                const double yd = (y + 0.5 - centerY) / radius;
-                if (xd * xd + yd * yd >= 1.0) {
-                    continue;
-                }
-                for (std::int32_t z = minZ; z <= maxZ; ++z) {
-                    const double zd = (z + 0.5 - centerZ) / radius;
-                    if (xd * xd + yd * yd + zd * zd >= 1.0 || y < bounds.minY() || y > bounds.maxY()) {
-                        continue;
-                    }
-                    const std::int32_t testedIndex = x - xStart + (y - yStart) * sizeXZ + (z - zStart) * sizeXZ * sizeY;
-                    const auto word = static_cast<std::size_t>(testedIndex) / 64;
-                    const std::uint64_t bit = std::uint64_t{1} << (static_cast<std::uint32_t>(testedIndex) % 64U);
-                    if (word >= tested.size()) {
-                        tested.resize(word + 1, 0);
-                    }
-                    const bool seen = (tested[word] & bit) != 0;
-                    tested[word] |= bit;
-                    if (seen || y <= bounds.minY()) {
-                        continue;
-                    }
-                    if (canPlace(chunk, x, y, z, config.target, false)) {
-                        chunk.setDecorationBlockStateId(x, y, z, config.stateId, stateIdOf("netherrack"));
-                        ++placed;
-                    }
-                }
-            }
-        }
-    }
+    forEachVeinBlock(spheres, OreVeinBox{.x = xStart, .y = yStart, .z = zStart, .sizeXZ = sizeXZ, .sizeY = sizeY},
+                     bounds.minY() + 1, bounds.maxY(), [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+                         if (canPlace(chunk, x, y, z, config.target, false)) {
+                             chunk.setDecorationBlockStateId(x, y, z, config.stateId, netherrack);
+                             ++placed;
+                         }
+                     });
     return placed > 0;
 }
 

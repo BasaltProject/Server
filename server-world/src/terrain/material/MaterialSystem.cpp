@@ -71,9 +71,10 @@ void makeBands(random::RandomSource& random, std::array<std::int32_t, 192>& band
 
 MaterialRuleContext::MaterialRuleContext(MaterialSystem& system, densityfunction::RandomState& state,
                                          const DensityVolume& expectedVolume, densityfunction::SamplerContext& samplers,
-                                         BiomeGetter biomes, std::int32_t minGenY, std::int32_t genDepth)
+                                         BiomeGetter biomes, BiomeReach biomeReach, std::int32_t minGenY,
+                                         std::int32_t genDepth)
     : system_(&system), state_(&state), expectedVolume_(expectedVolume), samplers_(&samplers),
-      biomes_(std::move(biomes)), minGenY_(minGenY), genDepth_(genDepth),
+      biomes_(std::move(biomes)), biomeReach_(std::move(biomeReach)), minGenY_(minGenY), genDepth_(genDepth),
       preliminaryVolume_{expectedVolume.sizeX,     1, expectedVolume.sizeZ,
                          expectedVolume.minBlockX, 0, expectedVolume.minBlockZ},
       lastSecondaryUpdate_(lastUpdateXZ_ - 1), lastMinSurfaceUpdate_(lastUpdateXZ_ - 1) {}
@@ -81,6 +82,8 @@ MaterialRuleContext::MaterialRuleContext(MaterialSystem& system, densityfunction
 void MaterialRuleContext::updateXZ(std::int32_t x, std::int32_t z, std::int32_t gradientX, std::int32_t gradientZ) {
     ++lastUpdateXZ_;
     ++lastUpdateY_;
+    ++stretch_;
+    blockY_ = Verdict::kWholeStretch;
     blockX_ = x;
     blockZ_ = z;
     gradientX_ = gradientX;
@@ -91,6 +94,12 @@ void MaterialRuleContext::updateXZ(std::int32_t x, std::int32_t z, std::int32_t 
 void MaterialRuleContext::updateY(std::int32_t stoneDepthAbove, std::int32_t stoneDepthBelow, std::int32_t waterHeight,
                                   std::int32_t y) {
     ++lastUpdateY_;
+    // Below another block of the same run: only the two depths and the height moved, and in step.
+    const std::int32_t descent = blockY_ == Verdict::kWholeStretch ? 0 : blockY_ - y;
+    if (descent <= 0 || stoneDepthAbove != stoneDepthAbove_ + descent ||
+        stoneDepthBelow != stoneDepthBelow_ - descent || waterHeight != waterHeight_) {
+        ++stretch_;
+    }
     biome_ = nullptr;
     blockY_ = y;
     waterHeight_ = waterHeight;
@@ -111,6 +120,15 @@ const std::string& MaterialRuleContext::biome() {
         biome_ = &biomes_(blockX_, blockY_, blockZ_);
     }
     return *biome_;
+}
+
+std::int32_t MaterialRuleContext::biomeDownTo() {
+    if (biomeReachColumn_ != lastUpdateXZ_ || blockY_ < biomeReachDownTo_ || blockY_ > biomeReachFrom_) {
+        biomeReachColumn_ = lastUpdateXZ_;
+        biomeReachFrom_ = blockY_;
+        biomeReachDownTo_ = biomeReach_(blockX_, blockY_, blockZ_);
+    }
+    return biomeReachDownTo_;
 }
 
 std::int32_t MaterialRuleContext::minSurfaceLevel() {
@@ -154,6 +172,9 @@ std::function<double()> MaterialRuleContext::noiseSampler(const std::string& noi
     auto cached = std::make_shared<Cached>(Cached{state_->noise(noiseId), (is3d ? lastUpdateY_ : lastUpdateXZ_) - 1});
     shared = [this, cached, is3d]() {
         const std::int64_t stamp = is3d ? lastUpdateY_ : lastUpdateXZ_;
+        if (is3d) {
+            narrow(blockY_);
+        }
         if (cached->stamp != stamp) {
             cached->value = static_cast<double>(
                 is3d ? cached->noise->get(static_cast<double>(blockX_), static_cast<double>(blockY_),
@@ -166,24 +187,71 @@ std::function<double()> MaterialRuleContext::noiseSampler(const std::string& noi
     return shared;
 }
 
-std::function<float()> MaterialRuleContext::densities(const densityfunction::Function& function, bool prefill) {
-    densityfunction::Sampler sampler = state_->sampler(function);
-    if (!prefill) {
-        return [this, sampler]() {
-            return generationMetrics::measure(generationMetrics::Phase::VeinDensity, [&] {
-                return sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_);
-            });
-        };
-    }
-    auto values = std::make_shared<std::vector<float>>(static_cast<std::size_t>(expectedVolume_.size()));
-    DensityBuffer buffer{std::span<float>{*values}};
-    generationMetrics::measure(generationMetrics::Phase::VeinDensity,
-                               [&] { sampler->sampleVolume(*samplers_, buffer, expectedVolume_); });
-    return [this, sampler, values]() {
-        const std::int32_t index = expectedVolume_.indexOfBlock(blockX_, blockY_, blockZ_);
-        return index == DensityVolume::kNoBlock ? sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_)
-                                                : (*values)[static_cast<std::size_t>(index)];
+std::function<float()> MaterialRuleContext::densities(const densityfunction::Function& function) {
+    return [this, sampler = state_->sampler(function)]() {
+        narrow(blockY_);
+        return generationMetrics::measure(generationMetrics::Phase::VeinDensity,
+                                          [&] { return sampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_); });
     };
+}
+
+float MaterialRuleContext::densityAt(const densityfunction::DensitySampler& sampler, const std::vector<float>& values) {
+    const std::int32_t index = expectedVolume_.indexOfBlock(blockX_, blockY_, blockZ_);
+    return index == DensityVolume::kNoBlock ? sampler.sampleValue(*samplers_, blockX_, blockY_, blockZ_)
+                                            : values[static_cast<std::size_t>(index)];
+}
+
+struct MaterialRuleContext::GatedValues {
+    densityfunction::Sampler gateSampler;
+    densityfunction::Sampler valueSampler;
+    std::vector<float> gates;
+    std::vector<float> values;
+    std::vector<std::uint64_t> openWords;
+    densityfunction::Selection open;
+    bool anyOpen = false;
+};
+
+MaterialRuleContext::GatedDensities MaterialRuleContext::gatedDensities(const densityfunction::Function& gate,
+                                                                        const densityfunction::Function& value) {
+    using densityfunction::Selection;
+    const auto held = std::make_shared<GatedValues>();
+    held->gateSampler = state_->sampler(gate);
+    held->valueSampler = state_->sampler(value);
+    held->gates.resize(static_cast<std::size_t>(expectedVolume_.size()));
+    DensityBuffer buffer{std::span<float>{held->gates}};
+    generationMetrics::measure(generationMetrics::Phase::VeinDensity,
+                               [&] { held->gateSampler->sampleVolume(*samplers_, buffer, expectedVolume_); });
+    held->openWords.resize(static_cast<std::size_t>(Selection::wordsFor(expectedVolume_)));
+    held->open = Selection{held->openWords, expectedVolume_.sizeY};
+    held->anyOpen = held->open.assign(nullptr, [&](std::int32_t i) { return buffer.get(i) > 0.0F; });
+    const auto fillValues = [this](GatedValues& values) {
+        values.values.resize(values.gates.size());
+        if (values.anyOpen) {
+            DensityBuffer view{std::span<float>{values.values}};
+            values.valueSampler->sampleVolume(*samplers_, view, expectedVolume_, &values.open);
+        }
+    };
+    return {.gate = [this, held]() { return gateHere(*held); },
+            .value =
+                [this, held, fillValues]() {
+                    if (held->values.empty()) {
+                        generationMetrics::measure(generationMetrics::Phase::VeinDensity, [&] { fillValues(*held); });
+                    }
+                    return densityAt(*held->valueSampler, held->values);
+                }};
+}
+
+float MaterialRuleContext::gateHere(const GatedValues& held) {
+    const std::int32_t index = expectedVolume_.indexOfBlock(blockX_, blockY_, blockZ_);
+    if (index == DensityVolume::kNoBlock) {
+        narrow(blockY_);
+        return held.gateSampler->sampleValue(*samplers_, blockX_, blockY_, blockZ_);
+    }
+    const std::int32_t row = index % expectedVolume_.sizeY;
+    const std::int32_t openBelow = held.open.highestUpTo(index / expectedVolume_.sizeY, row);
+    // Shut from here to just above the next open block, which is all a caller asks about a shut gate.
+    narrow(openBelow == row ? blockY_ : expectedVolume_.minBlockY + openBelow + 1);
+    return held.gates[static_cast<std::size_t>(index)];
 }
 
 random::PositionalRandomFactory MaterialRuleContext::randomFactory(std::string_view name) const {

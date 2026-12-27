@@ -2,6 +2,7 @@
 
 #include <basalt/server/world/densityfunction/DensityFunction.hpp>
 #include <basalt/server/world/densityfunction/DensityVolume.hpp>
+#include <basalt/server/world/densityfunction/Selection.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -37,6 +38,25 @@ private:
     DensityBuffer view_;
 };
 
+class ScopedSelection {
+public:
+    ScopedSelection(SamplerContext& owner, const DensityVolume& volume);
+    ~ScopedSelection();
+    ScopedSelection(const ScopedSelection&) = delete;
+    ScopedSelection& operator=(const ScopedSelection&) = delete;
+    ScopedSelection(ScopedSelection&& other) noexcept;
+    ScopedSelection& operator=(ScopedSelection&&) = delete;
+
+    [[nodiscard]] const Selection& operator*() const noexcept { return view_; }
+
+    [[nodiscard]] const Selection* operator->() const noexcept { return &view_; }
+
+private:
+    SamplerContext* owner_;
+    std::vector<std::uint64_t> storage_;
+    Selection view_;
+};
+
 /// parity: `SamplerContext`.
 class SamplerContext {
 public:
@@ -50,6 +70,9 @@ public:
 
     [[nodiscard]] ScopedBuffer acquire(std::int32_t size) { return ScopedBuffer{*this, size}; }
 
+    /// Starts with nothing selected.
+    [[nodiscard]] ScopedSelection select(const DensityVolume& volume) { return ScopedSelection{*this, volume}; }
+
     [[nodiscard]] const DensitySampler* beardifier() const noexcept { return options_.beardifier.get(); }
 
     /// parity: `Blender.CONTEXT_KEY`; null when the chunk has no old neighbours.
@@ -57,7 +80,7 @@ public:
 
     /// parity: `SamplerContext.sampleVolumeCached`.
     void sampleVolumeCached(std::int32_t cacheId, const DensitySampler& input, DensityBuffer& output,
-                            const DensityVolume& volume);
+                            const DensityVolume& volume, const Selection* wanted);
 
     /// parity: `SamplerContext.sampleValueCached`.
     [[nodiscard]] float sampleValueCached(std::int32_t cacheId, const DensitySampler& input, std::int32_t x,
@@ -65,10 +88,14 @@ public:
 
 private:
     friend class ScopedBuffer;
+    friend class ScopedSelection;
 
     struct CacheCell {
         std::optional<DensityVolume> volume;
         std::vector<float> buffer;
+        /// The points of `buffer` that hold their value; `complete` once they all do.
+        std::vector<std::uint64_t> filled;
+        bool complete = false;
         std::int64_t valueKey = 0;
         float value = 0.0F;
         bool hasValue = false;
@@ -76,10 +103,13 @@ private:
 
     [[nodiscard]] std::vector<float> take(std::int32_t size);
     void give(std::vector<float> storage);
+    [[nodiscard]] CacheCell& cellOf(std::int32_t cacheId);
+    void fill(CacheCell& cell, const DensitySampler& input, const Selection* wanted);
 
     Options options_;
     std::vector<std::unique_ptr<CacheCell>> cells_;
     std::vector<std::vector<float>> pool_;
+    std::vector<std::vector<std::uint64_t>> selectionPool_;
 };
 
 /// parity: `DensityFunctionCompiler`.

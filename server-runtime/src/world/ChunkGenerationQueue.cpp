@@ -14,6 +14,7 @@ namespace basalt::server::runtime::world {
 namespace {
 
 using server::world::Chunk;
+namespace terrain = server::world::terrain;
 
 constexpr std::int32_t kFallbackCores = 4;
 constexpr std::int32_t kReservedCores = 2;
@@ -120,9 +121,9 @@ void ChunkGenerationQueue::request(std::int32_t chunkX, std::int32_t chunkZ, std
     if (std::lock_guard<std::mutex> progress{progressMutex_}; inProgress_.contains(key)) {
         return;
     }
-    if (pipeline_ != nullptr) {
-        if (pipeline_->pendingCount() < kCapacity) {
-            pipeline_->demand(chunkX, chunkZ, priority);
+    if (terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire); pipeline != nullptr) {
+        if (pipeline->pendingCount() < kCapacity) {
+            pipeline->demand(chunkX, chunkZ, priority);
             wakeWorkers();
         }
         return;
@@ -156,9 +157,9 @@ void ChunkGenerationQueue::requestForced(std::int32_t chunkX, std::int32_t chunk
     if (!running_.load()) {
         return;
     }
-    if (pipeline_ != nullptr) {
+    if (terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire); pipeline != nullptr) {
         const std::lock_guard<std::mutex> lock{mutex_};
-        pipeline_->demandArea(chunkX, chunkZ, kForcedFullRings, kDecoratedRings, 0);
+        pipeline->demandArea(chunkX, chunkZ, kForcedFullRings, kDecoratedRings, 0);
         wakeWorkers();
         return;
     }
@@ -170,15 +171,15 @@ void ChunkGenerationQueue::requestForced(std::int32_t chunkX, std::int32_t chunk
 }
 
 void ChunkGenerationQueue::releaseForced(std::int32_t chunkX, std::int32_t chunkZ) {
-    if (pipeline_ != nullptr) {
-        pipeline_->releaseArea(chunkX, chunkZ);
+    if (terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire); pipeline != nullptr) {
+        pipeline->releaseArea(chunkX, chunkZ);
     }
 }
 
 std::size_t
 ChunkGenerationQueue::retainWhere(const std::function<bool(std::int32_t chunkX, std::int32_t chunkZ)>& shouldKeep) {
-    if (pipeline_ != nullptr) {
-        return pipeline_->retainWhere(shouldKeep);
+    if (terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire); pipeline != nullptr) {
+        return pipeline->retainWhere(shouldKeep);
     }
     const std::lock_guard<std::mutex> lock{mutex_};
     std::size_t forgotten = 0;
@@ -196,7 +197,8 @@ ChunkGenerationQueue::retainWhere(const std::function<bool(std::int32_t chunkX, 
 std::size_t ChunkGenerationQueue::pendingCount() const {
     const std::lock_guard<std::mutex> lock{mutex_};
     const std::lock_guard<std::mutex> progress{progressMutex_};
-    return queued_.size() + inProgress_.size() + (pipeline_ != nullptr ? pipeline_->pendingCount() : 0);
+    terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire);
+    return queued_.size() + inProgress_.size() + (pipeline != nullptr ? pipeline->pendingCount() : 0);
 }
 
 std::unordered_set<std::int64_t> ChunkGenerationQueue::pendingKeys() const {
@@ -211,8 +213,8 @@ std::unordered_set<std::int64_t> ChunkGenerationQueue::pendingKeys() const {
     for (const auto& [key, priority] : queued_) {
         keys.insert(key);
     }
-    if (pipeline_ != nullptr) {
-        keys.merge(pipeline_->pendingKeys());
+    if (terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire); pipeline != nullptr) {
+        keys.merge(pipeline->pendingKeys());
     }
     return keys;
 }
@@ -256,8 +258,8 @@ void ChunkGenerationQueue::stop() {
     wakeWorkers();
     const std::lock_guard<std::mutex> lock{mutex_};
     queued_.clear();
-    if (pipeline_ != nullptr) {
-        pipeline_->clearDemands();
+    if (terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire); pipeline != nullptr) {
+        pipeline->clearDemands();
     }
 }
 
@@ -271,7 +273,8 @@ void ChunkGenerationQueue::awaitIdle(std::int64_t timeoutMillis) {
                 const std::lock_guard<std::mutex> progress{progressMutex_};
                 return inProgress_.empty();
             }();
-            if (idle && (pipeline_ == nullptr || !pipeline_->busy())) {
+            terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire);
+            if (idle && (pipeline == nullptr || !pipeline->busy())) {
                 return;
             }
         }
@@ -312,15 +315,15 @@ std::optional<std::int64_t> ChunkGenerationQueue::takeNext() {
     return bestKey;
 }
 
-bool ChunkGenerationQueue::generatePiped() {
-    const bool worked = pipeline_->step();
-    if (!pipeline_->hasFinished()) {
+bool ChunkGenerationQueue::generatePiped(terrain::ProtoChunks& pipeline) {
+    const bool worked = pipeline.step();
+    if (!pipeline.hasFinished()) {
         return worked;
     }
     std::vector<Chunk> finished;
     {
         const std::lock_guard<std::mutex> lock{mutex_};
-        finished = pipeline_->takeFinished();
+        finished = pipeline.takeFinished();
         const std::lock_guard<std::mutex> progress{progressMutex_};
         for (const Chunk& chunk : finished) {
             inProgress_.emplace(pack(chunk.chunkX(), chunk.chunkZ()), 0);
@@ -339,8 +342,8 @@ bool ChunkGenerationQueue::generatePiped() {
 }
 
 bool ChunkGenerationQueue::generateNext() {
-    if (pipeline_ != nullptr) {
-        return generatePiped();
+    if (terrain::ProtoChunks* const pipeline = pipeline_.load(std::memory_order_acquire); pipeline != nullptr) {
+        return generatePiped(*pipeline);
     }
     const std::optional<std::int64_t> next = takeNext();
     if (!next.has_value()) {

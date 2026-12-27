@@ -8,6 +8,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 namespace basalt::server::world::terrain::decoration {
@@ -104,8 +105,31 @@ surfaceRelativeThresholdFilter(HeightmapType heightmap,
 /// parity: `PlacementUtils.countExtra`, reduced to its own two-outcome weighted list.
 [[nodiscard]] PlacementModifier countExtraPlacement(std::int32_t count, float chance, std::int32_t extra);
 
+/// What a feature wrote outside its chunk, by position: features read these back far too often to scan them.
+class ExternalWrites {
+public:
+    [[nodiscard]] std::optional<std::int32_t> find(const DecorationPos& position) const {
+        if (states_.empty()) {
+            return std::nullopt;
+        }
+        const auto found = states_.find(packed(position));
+        return found == states_.end() ? std::nullopt : std::optional{found->second};
+    }
+
+    void set(const DecorationPos& position, std::int32_t stateId) { states_[packed(position)] = stateId; }
+
+private:
+    [[nodiscard]] static std::uint64_t packed(const DecorationPos& position) noexcept {
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(position.x) & 0x3FFFFFFU) << 38) |
+               (static_cast<std::uint64_t>(static_cast<std::uint32_t>(position.z) & 0x3FFFFFFU) << 12) |
+               (static_cast<std::uint32_t>(position.y) & 0xFFFU);
+    }
+
+    std::unordered_map<std::uint64_t, std::int32_t> states_;
+};
+
 void setExternalDecorationBlockStateId(
-    Chunk& chunk, std::vector<std::pair<DecorationPos, std::int32_t>>& externalWrites,
+    Chunk& chunk, ExternalWrites& externalWrites,
     const std::function<std::optional<std::int32_t>(std::int32_t, std::int32_t, std::int32_t)>& externalBlockState,
     const DecorationPos& position, std::int32_t stateId);
 

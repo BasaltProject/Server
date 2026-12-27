@@ -56,19 +56,23 @@ using wire::common::JsonValue;
     return std::nullopt;
 }
 
-/// parity: `MaterialRuleContext.LazyYCondition` and `LazyXZCondition`.
+/// parity: `MaterialRuleContext.LazyYCondition` and `LazyXZCondition`, kept for as far down as the answer lasts.
 template <typename Compute>
-[[nodiscard]] ConditionEvaluator lazy(MaterialRuleContext& context, bool perColumn, Compute compute) {
-    // One object holds the answer and how to get it: these run for every block, so no second indirection.
-    return [&context, perColumn, stamp = (perColumn ? context.updateXZStamp() : context.updateYStamp()) - 1,
-            value = false, compute = std::move(compute)]() mutable {
-        const std::int64_t now = perColumn ? context.updateXZStamp() : context.updateYStamp();
-        if (stamp != now) {
-            stamp = now;
-            value = compute();
+[[nodiscard]] ConditionEvaluator lazy(MaterialRuleContext& context, Compute compute) {
+    // One object holds the answer and how to get it: these run for many blocks, so no second indirection.
+    return [&context, stretch = context.stretch() - 1, verdict = Verdict{}, compute = std::move(compute)]() mutable {
+        if (stretch != context.stretch() || context.blockY() < verdict.downTo) {
+            stretch = context.stretch();
+            verdict = compute();
         }
-        return value;
+        context.narrow(verdict.downTo);
+        return verdict.holds;
     };
+}
+
+/// Going down, `y >= floor` lasts until `floor` and its opposite for ever.
+[[nodiscard]] Verdict atOrAbove(std::int32_t y, std::int32_t floor) noexcept {
+    return y >= floor ? Verdict{true, floor} : Verdict{false};
 }
 
 [[nodiscard]] RuleEvaluator flatten(MaterialRuleContext& context, const MaterialRule& rule) {
@@ -100,14 +104,13 @@ public:
 
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
         // Columns repeat the same biome for long runs, and names stay put while the context lives.
-        return lazy(context, false,
-                    [this, &context, last = static_cast<const std::string*>(nullptr), held = false]() mutable {
-                        if (const std::string& biome = context.biome(); &biome != last) {
-                            last = &biome;
-                            held = biomes_.contains(biome);
-                        }
-                        return held;
-                    });
+        return lazy(context, [this, &context, last = static_cast<const std::string*>(nullptr), held = false]() mutable {
+            if (const std::string& biome = context.biome(); &biome != last) {
+                last = &biome;
+                held = biomes_.contains(biome);
+            }
+            return Verdict{held, context.biomeDownTo()};
+        });
     }
 
 private:
@@ -143,19 +146,19 @@ public:
         const std::int32_t trueAt = context.resolve(trueAtAndBelow_);
         const std::int32_t falseAt = context.resolve(falseAtAndAbove_);
         const random::PositionalRandomFactory factory = context.randomFactory(name_);
-        return lazy(context, false, [&context, trueAt, falseAt, factory]() {
+        return lazy(context, [&context, trueAt, falseAt, factory]() {
             const std::int32_t y = context.blockY();
             if (y <= trueAt) {
-                return true;
+                return Verdict{true};
             }
             if (y >= falseAt) {
-                return false;
+                return Verdict{false, falseAt};
             }
             // parity: `Mth.map` in double.
             const double probability =
                 1.0 + (static_cast<double>(y) - trueAt) / (static_cast<double>(falseAt) - trueAt) * (0.0 - 1.0);
             random::RandomSource random = factory.at(context.blockX(), y, context.blockZ());
-            return static_cast<double>(random.nextFloat()) < probability;
+            return Verdict{static_cast<double>(random.nextFloat()) < probability, y};
         });
     }
 
@@ -171,9 +174,11 @@ public:
         : anchor_(anchor), multiplier_(multiplier), addStoneDepth_(addStoneDepth) {}
 
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
-        return lazy(context, false, [this, &context]() {
-            return context.blockY() + (addStoneDepth_ ? context.stoneDepthAbove() : 0) >=
-                   context.resolve(anchor_) + context.surfaceDepth() * multiplier_;
+        return lazy(context, [this, &context]() {
+            const std::int32_t floor = context.resolve(anchor_) + context.surfaceDepth() * multiplier_;
+            // The stone above grows as the height drops, so their sum stays put for the whole stretch.
+            return addStoneDepth_ ? Verdict{context.blockY() + context.stoneDepthAbove() >= floor}
+                                  : atOrAbove(context.blockY(), floor);
         });
     }
 
@@ -189,10 +194,13 @@ public:
         : offset_(offset), multiplier_(multiplier), addStoneDepth_(addStoneDepth) {}
 
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
-        return lazy(context, false, [this, &context]() {
-            return context.waterHeight() == std::numeric_limits<std::int32_t>::min() ||
-                   context.blockY() + (addStoneDepth_ ? context.stoneDepthAbove() : 0) >=
-                       context.waterHeight() + offset_ + context.surfaceDepth() * multiplier_;
+        return lazy(context, [this, &context]() {
+            if (context.waterHeight() == std::numeric_limits<std::int32_t>::min()) {
+                return Verdict{true};
+            }
+            const std::int32_t floor = context.waterHeight() + offset_ + context.surfaceDepth() * multiplier_;
+            return addStoneDepth_ ? Verdict{context.blockY() + context.stoneDepthAbove() >= floor}
+                                  : atOrAbove(context.blockY(), floor);
         });
     }
 
@@ -206,6 +214,7 @@ class TemperatureCondition final : public MaterialCondition {
 public:
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
         return [&context]() {
+            context.narrow(context.blockY());
             return biomeTemperature::coldEnoughToSnow(context.biome(), context.blockX(), context.blockY(),
                                                       context.blockZ());
         };
@@ -215,21 +224,21 @@ public:
 class SteepCondition final : public MaterialCondition {
 public:
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
-        return lazy(context, true, [&context]() { return context.gradientX() <= -4 || context.gradientZ() >= 4; });
+        return lazy(context, [&context]() { return Verdict{context.gradientX() <= -4 || context.gradientZ() >= 4}; });
     }
 };
 
 class HoleCondition final : public MaterialCondition {
 public:
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
-        return lazy(context, true, [&context]() { return context.surfaceDepth() <= 0; });
+        return lazy(context, [&context]() { return Verdict{context.surfaceDepth() <= 0}; });
     }
 };
 
 class AbovePreliminarySurfaceCondition final : public MaterialCondition {
 public:
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
-        return [&context]() { return context.blockY() >= context.minSurfaceLevel(); };
+        return lazy(context, [&context]() { return atOrAbove(context.blockY(), context.minSurfaceLevel()); });
     }
 };
 
@@ -254,7 +263,7 @@ public:
         : offset_(offset), addSurfaceDepth_(addSurfaceDepth), secondaryRange_(secondaryRange), ceiling_(ceiling) {}
 
     [[nodiscard]] ConditionEvaluator compile(MaterialRuleContext& context) const override {
-        return lazy(context, false, [this, &context]() {
+        return lazy(context, [this, &context]() {
             const std::int32_t stoneDepth = ceiling_ ? context.stoneDepthBelow() : context.stoneDepthAbove();
             const std::int32_t surfaceDepth = addSurfaceDepth_ ? context.surfaceDepth() : 0;
             std::int32_t secondary = 0;
@@ -264,7 +273,11 @@ public:
                     0.0 + (context.surfaceSecondary() - -1.0) / (1.0 - -1.0) * static_cast<double>(secondaryRange_);
                 secondary = static_cast<std::int32_t>(mapped);
             }
-            return stoneDepth <= 1 + offset_ + surfaceDepth + secondary;
+            const std::int32_t spare = 1 + offset_ + surfaceDepth + secondary - stoneDepth;
+            if (ceiling_) {
+                return spare >= 0 ? Verdict{true} : Verdict{false, context.blockY() + spare + 1};
+            }
+            return spare >= 0 ? Verdict{true, context.blockY() - spare} : Verdict{false};
         });
     }
 
@@ -294,8 +307,10 @@ private:
 class BandlandsRule final : public MaterialRule {
 public:
     [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override {
-        return
-            [&context](std::int32_t x, std::int32_t y, std::int32_t z) { return std::optional{context.band(x, y, z)}; };
+        return [&context](std::int32_t x, std::int32_t y, std::int32_t z) {
+            context.narrow(y);
+            return std::optional{context.band(x, y, z)};
+        };
     }
 };
 
@@ -346,11 +361,10 @@ public:
           richness_(std::move(richness)), gap_(std::move(gap)) {}
 
     [[nodiscard]] RuleEvaluator compile(MaterialRuleContext& context) const override {
-        std::function<float()> density = context.densities(density_, true);
-        std::function<float()> richness = context.densities(richness_, true);
-        std::function<float()> gap = context.densities(gap_, false);
+        auto [densityAt, richnessAt] = context.gatedDensities(density_, richness_);
+        std::function<float()> gap = context.densities(gap_);
         const random::PositionalRandomFactory random = context.randomFactory("minecraft:ore");
-        return [this, density = std::move(density), richness = std::move(richness), gap = std::move(gap),
+        return [this, density = std::move(densityAt), richness = std::move(richnessAt), gap = std::move(gap),
                 random](std::int32_t x, std::int32_t y, std::int32_t z) -> std::optional<std::int32_t> {
             const float veinDensity = density();
             if (veinDensity <= 0.0F) {

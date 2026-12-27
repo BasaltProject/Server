@@ -94,6 +94,24 @@ ScopedBuffer::ScopedBuffer(ScopedBuffer&& other) noexcept
     : owner_(std::exchange(other.owner_, nullptr)), storage_(std::move(other.storage_)),
       view_(std::span<float>{storage_}) {}
 
+ScopedSelection::ScopedSelection(SamplerContext& owner, const DensityVolume& volume) : owner_(&owner) {
+    if (!owner.selectionPool_.empty()) {
+        storage_ = std::move(owner.selectionPool_.back());
+        owner.selectionPool_.pop_back();
+    }
+    storage_.assign(static_cast<std::size_t>(Selection::wordsFor(volume)), 0);
+    view_ = Selection{storage_, volume.sizeY};
+}
+
+ScopedSelection::~ScopedSelection() {
+    if (owner_ != nullptr && owner_->selectionPool_.size() < 64) {
+        owner_->selectionPool_.push_back(std::move(storage_));
+    }
+}
+
+ScopedSelection::ScopedSelection(ScopedSelection&& other) noexcept
+    : owner_(std::exchange(other.owner_, nullptr)), storage_(std::move(other.storage_)), view_(other.view_) {}
+
 SamplerContext::SamplerContext(Options options) : options_(std::move(options)) {}
 
 std::vector<float> SamplerContext::take(std::int32_t size) {
@@ -112,25 +130,71 @@ void SamplerContext::give(std::vector<float> storage) {
     }
 }
 
-void SamplerContext::sampleVolumeCached(std::int32_t cacheId, const DensitySampler& input, DensityBuffer& output,
-                                        const DensityVolume& volume) {
-    if (!options_.enableCaches) {
-        input.sampleVolume(*this, output, volume);
+SamplerContext::CacheCell& SamplerContext::cellOf(std::int32_t cacheId) {
+    const auto id = static_cast<std::size_t>(cacheId);
+    if (cells_.size() <= id) {
+        cells_.resize(id + 1);
+    }
+    if (cells_[id] == nullptr) {
+        cells_[id] = std::make_unique<CacheCell>();
+    }
+    return *cells_[id];
+}
+
+void SamplerContext::fill(CacheCell& cell, const DensitySampler& input, const Selection* wanted) {
+    if (cell.complete) {
         return;
     }
-    if (cells_.size() <= static_cast<std::size_t>(cacheId)) {
-        cells_.resize(static_cast<std::size_t>(cacheId) + 1);
+    const DensityVolume volume = *cell.volume;
+    const Selection filled{cell.filled, volume.sizeY};
+    DensityBuffer view{std::span<float>{cell.buffer}};
+    if (!filled.any()) {
+        input.sampleVolume(*this, view, volume, wanted);
+    } else {
+        const ScopedSelection missing = select(volume);
+        bool any = false;
+        for (std::size_t i = 0; i < cell.filled.size(); ++i) {
+            missing->words()[i] = (wanted == nullptr ? ~std::uint64_t{0} : wanted->words()[i]) & ~cell.filled[i];
+            any = any || missing->words()[i] != 0;
+        }
+        if (!any) {
+            return;
+        }
+        // The input may write anything where it was not asked to, so the points already held are kept apart.
+        ScopedBuffer fresh = acquire(volume.size());
+        input.sampleVolume(*this, fresh.buffer(), volume, &*missing);
+        std::int32_t index = 0;
+        for (std::int32_t column = 0; column < volume.sizeX * volume.sizeZ; ++column) {
+            for (std::int32_t y = 0; y < volume.sizeY; ++y, ++index) {
+                if (missing->test(column, y)) {
+                    view.set(index, fresh.get(index));
+                }
+            }
+        }
     }
-    if (cells_[static_cast<std::size_t>(cacheId)] == nullptr) {
-        cells_[static_cast<std::size_t>(cacheId)] = std::make_unique<CacheCell>();
+    if (wanted == nullptr) {
+        cell.complete = true;
+        return;
     }
-    CacheCell& cell = *cells_[static_cast<std::size_t>(cacheId)];
+    for (std::size_t i = 0; i < cell.filled.size(); ++i) {
+        cell.filled[i] |= wanted->words()[i];
+    }
+}
+
+void SamplerContext::sampleVolumeCached(std::int32_t cacheId, const DensitySampler& input, DensityBuffer& output,
+                                        const DensityVolume& volume, const Selection* wanted) {
+    if (!options_.enableCaches) {
+        input.sampleVolume(*this, output, volume, wanted);
+        return;
+    }
+    CacheCell& cell = cellOf(cacheId);
     if (!cell.volume.has_value() || *cell.volume != volume) {
         cell.volume = volume;
-        cell.buffer.assign(static_cast<std::size_t>(volume.size()), 0.0F);
-        DensityBuffer view{std::span<float>{cell.buffer}};
-        input.sampleVolume(*this, view, volume);
+        cell.buffer.resize(static_cast<std::size_t>(volume.size()));
+        cell.filled.assign(static_cast<std::size_t>(Selection::wordsFor(volume)), 0);
+        cell.complete = false;
     }
+    fill(cell, input, wanted);
     std::ranges::copy(cell.buffer, output.values().begin());
 }
 
@@ -139,13 +203,7 @@ float SamplerContext::sampleValueCached(std::int32_t cacheId, const DensitySampl
     if (!options_.enableCaches) {
         return input.sampleValue(*this, x, y, z);
     }
-    if (cells_.size() <= static_cast<std::size_t>(cacheId)) {
-        cells_.resize(static_cast<std::size_t>(cacheId) + 1);
-    }
-    if (cells_[static_cast<std::size_t>(cacheId)] == nullptr) {
-        cells_[static_cast<std::size_t>(cacheId)] = std::make_unique<CacheCell>();
-    }
-    CacheCell& cell = *cells_[static_cast<std::size_t>(cacheId)];
+    CacheCell& cell = cellOf(cacheId);
     const std::int64_t key = packBlock(x, y, z);
     if (cell.hasValue && cell.valueKey == key && !std::isnan(cell.value)) {
         return cell.value;
@@ -153,6 +211,14 @@ float SamplerContext::sampleValueCached(std::int32_t cacheId, const DensitySampl
     if (cell.volume.has_value()) {
         const std::int32_t index = cell.volume->indexOfBlock(x, y, z);
         if (index != DensityVolume::kNoBlock) {
+            const std::int32_t column = index / cell.volume->sizeY;
+            const std::int32_t row = index % cell.volume->sizeY;
+            if (!cell.complete && !Selection{cell.filled, cell.volume->sizeY}.test(column, row)) {
+                // parity: vanilla would have the whole volume, whose noise rounds unlike a single point's.
+                const ScopedSelection single = select(*cell.volume);
+                single->set(column, row);
+                fill(cell, input, &*single);
+            }
             return cell.buffer[static_cast<std::size_t>(index)];
         }
     }
