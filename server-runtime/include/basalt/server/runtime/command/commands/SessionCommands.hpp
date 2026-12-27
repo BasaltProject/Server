@@ -30,12 +30,13 @@ private:
 
 class RestartCommand final : public Command {
 public:
-    explicit RestartCommand(std::function<void()> requestRestart);
+    RestartCommand(std::function<void()> requestRestart, bool keepsPlayers);
 
     void build(const CommandNodeBuilder& root) const override;
 
 private:
     std::function<void()> requestRestart_;
+    bool keepsPlayers_;
 };
 
 /// parity: `SpectateCommand`.

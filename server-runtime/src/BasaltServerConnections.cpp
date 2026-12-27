@@ -158,8 +158,10 @@ bool BasaltServer::underSpawnProtection(const player::PlayerSession& who, const 
                     std::abs(z - static_cast<std::int32_t>(std::floor(spawn[2])))) <= radius;
 }
 
-void BasaltServer::serveConnection(wire::io::TcpConnection connection) {
+void BasaltServer::serveConnection(wire::io::TcpConnection connection, std::vector<std::uint8_t> resume) {
     ClientSession::Options options;
+    options.held = options_.holder != nullptr;
+    options.resume = std::move(resume);
     if (!net::setTcpNoDelay(connection.nativeHandle(), config_->tuning.tcpNoDelay)) {
         logger_.debug([] { return std::string{"The system refused TCP_NODELAY on a new connection."}; });
     }
@@ -167,7 +169,8 @@ void BasaltServer::serveConnection(wire::io::TcpConnection connection) {
     if (!net::setReceiveTimeout(connection.nativeHandle(), 30'000)) {
         logger_.debug([] { return std::string{"The system refused a read timeout on a new connection."}; });
     }
-    if (config_->tuning.proxyProtocol) {
+    // A carried-over client's header was read by the process that first met them.
+    if (config_->tuning.proxyProtocol && options.resume.empty()) {
         const std::expected<net::proxyProtocol::Parsed, std::string> header =
             net::proxyProtocol::readHeader([&connection](std::span<std::uint8_t> into) -> std::size_t {
                 const std::expected<std::size_t, wire::io::SocketError> got = connection.read(into);

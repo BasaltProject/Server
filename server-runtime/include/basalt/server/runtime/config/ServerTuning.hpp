@@ -53,6 +53,9 @@ struct ServerTuning {
     std::int32_t connectionThrottleMs = 0;
     std::int32_t maxConnectionsPerAddress = 0;
 
+    bool restartOnCrash = true;
+    bool keepPlayersOnRestart = true;
+
     std::int32_t watchdogSeconds = 60;
     std::int32_t chunkSendRate = 0;
     std::string timingsUrl = "https://basaltmc.org";

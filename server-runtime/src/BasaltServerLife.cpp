@@ -140,7 +140,7 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
         return "Player database ready: " + std::to_string(playerStore_->players().count()) + " player(s) known.";
     });
     const bool listenerHeld = options_.loading != nullptr && options_.loading->holdsListener();
-    if (config_->javaEnabled && !listenerHeld) {
+    if (config_->javaEnabled && !listenerHeld && options_.holder == nullptr) {
         const auto address =
             wire::io::TcpAddress::literal(config_->javaBind, static_cast<std::uint16_t>(config_->port));
         if (!address)
@@ -229,7 +229,7 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
     std::erase_if(translated, wire::multiversion::protocolVersions::isNativeShape);
     logger_.info([this, elapsedSeconds, &translated] {
         std::string line = "Done (" + std::to_string(elapsedSeconds) + "s)! ";
-        const bool java = config_->javaEnabled && listener_.has_value();
+        const bool java = config_->javaEnabled && (listener_.has_value() || options_.holder != nullptr);
         if (java) {
             line += "Java on TCP port " + std::to_string(config_->port) + " (" +
                     (options_.sessionService != nullptr ? "online" : "offline") + "-mode)";
@@ -250,13 +250,14 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
         options_.onReady();
     }
 
-    const auto serveOnThread = [this](wire::io::TcpConnection incoming) {
+    const auto serveOnThread = [this](wire::io::TcpConnection incoming, std::vector<std::uint8_t> resume = {}) {
         auto finished = std::make_shared<std::atomic<bool>>(false);
         const std::int64_t socket = incoming.nativeHandle();
         connections_.push_back(ConnectionThread{
-            finished, socket, std::jthread{[this, finished, connection = std::move(incoming)]() mutable {
+            finished, socket,
+            std::jthread{[this, finished, connection = std::move(incoming), resume = std::move(resume)]() mutable {
                 wire::common::nameCurrentThread("Connection");
-                serveConnection(std::move(connection));
+                serveConnection(std::move(connection), std::move(resume));
                 finished->store(true);
             }}});
         std::erase_if(connections_, [](const ConnectionThread& entry) { return entry.finished->load(); });
@@ -288,6 +289,20 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
             break;
         }
         serveOnThread(std::move(*accepted));
+    }
+    if (options_.holder != nullptr) {
+        options_.holder->ready();
+        while (accepting_.load()) {
+            std::optional<wire::holder::Host::Accepted> accepted = options_.holder->accept();
+            if (!accepted.has_value()) {
+                break;
+            }
+            serveOnThread(std::move(accepted->connection), std::move(accepted->resume));
+        }
+        if (accepting_.load()) {
+            logger_.warn([] { return std::string{"The supervisor is gone, shutting down."}; });
+            shutdown();
+        }
     }
 
     awaitShutdown();
@@ -367,6 +382,9 @@ void BasaltServer::shutdown() {
     // First, so an auto-reconnecting client cannot walk back in mid-save.
     accepting_.store(false);
     stopRemote();
+    if (options_.holder != nullptr) {
+        options_.holder->close();
+    }
     // Closed, not destroyed: the thread that started the server is inside `accept` on it.
     if (listener_.has_value()) {
         listener_->close();
@@ -446,8 +464,14 @@ void BasaltServer::shutdown() {
     shutdownComplete_.store(true);
 }
 
+void BasaltServer::announceRestart() {
+    if (!restarting_.exchange(true) && options_.holder != nullptr) {
+        options_.holder->restarting();
+    }
+}
+
 void BasaltServer::requestRestart() {
-    restarting_.store(true);
+    announceRestart();
     shutdown();
 }
 

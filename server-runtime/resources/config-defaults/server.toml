@@ -395,6 +395,18 @@ tokens = []
 # on the proxy. Ignored by every other mode.
 property-name = "safe_net_passphrase"
 
+[lifecycle]
+# Both run the server under a small supervising process that owns the Java port (Linux, macOS and FreeBSD), so they
+# take effect the next time the server is started by hand.
+
+# Starts the server again when it dies, instead of leaving it down. More than 5 deaths in a minute give up.
+restart-on-crash = true
+
+# Keeps players connected through /restart and through a crash: they see the reconfiguring screen and come back in.
+# Only clients on 1.20.2 or newer that need no translation are kept; anyone else is disconnected as usual.
+# What had not been saved when a server crashes is lost, as it would be without this.
+keep-players = true
+
 [performance]
 # Seconds one server tick may take before the watchdog gives up on the server, logs it and exits, as vanilla's
 # max-tick-time does (it ships as 60000 milliseconds). 0 turns the watchdog off.

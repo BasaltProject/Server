@@ -88,6 +88,7 @@ struct CommandWiring {
     std::function<bool(world::LoadedWorld& world, const wire::common::Identifier& type, double x, double y, double z)>
         summonMob;
     std::function<void()> requestRestart;
+    bool restartKeepsPlayers = false;
     std::function<void()> onConfigsReloaded;
     std::function<std::int64_t()> nowNanos;
     std::function<std::int64_t()> nowMillis;

@@ -242,7 +242,7 @@ const std::span<const Row> rows() {
         {PacketPhase::Play, false, 117, "set_titles_animation"},
         {PacketPhase::Play, false, 118, "sound_entity"},
         {PacketPhase::Play, false, 119, "sound"},
-        {PacketPhase::Play, false, 120, "start_configuration"},
+        {PacketPhase::Play, false, 121, "start_configuration"},
         {PacketPhase::Play, false, 121, "stop_sound"},
         {PacketPhase::Play, false, 122, "store_cookie"},
         {PacketPhase::Play, false, 123, "swing_animation"},

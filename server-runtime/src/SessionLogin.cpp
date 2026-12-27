@@ -50,7 +50,7 @@ namespace mv = wire::multiversion;
 
 constexpr std::string_view kExchangeServerName = "server";
 constexpr std::int32_t kConfigurationCustomPayloadId = 0x02;
-constexpr std::int32_t kStartConfigurationId = 120;
+constexpr std::int32_t kStartConfigurationId = 121;
 namespace reg = server::registry;
 
 using wire::common::Identifier;
@@ -392,8 +392,10 @@ void ClientSession::handleKey(wire::io::ByteBuffer& body) {
         connection_.close();
         return;
     }
-    decryptCipher_ = wire::auth::Cfb8Cipher::create(*secretKey);
-    encryptCipher_ = wire::auth::Cfb8Cipher::create(*secretKey);
+    if (!useCiphers(*secretKey, *secretKey, *secretKey, *secretKey)) {
+        connection_.close();
+        return;
+    }
 
     const std::string serverHash = wire::auth::sessionHash("", *secretKey, options_.keyPair->publicKeyDer());
     const std::optional<wire::auth::SessionProfile> profile =
@@ -445,8 +447,11 @@ void ClientSession::handleOptionsApplied() {
         connection_.close();
         return;
     }
-    decryptCipher_ = wire::auth::Cfb8Cipher::create(exchanged_->clientToServer.key, exchanged_->clientToServer.iv);
-    encryptCipher_ = wire::auth::Cfb8Cipher::create(exchanged_->serverToClient.key, exchanged_->serverToClient.iv);
+    if (!useCiphers(exchanged_->clientToServer.key, exchanged_->clientToServer.iv, exchanged_->serverToClient.key,
+                    exchanged_->serverToClient.iv)) {
+        connection_.close();
+        return;
+    }
     exchanged_.reset();
     const wire::auth::SessionProfile profile = std::move(*verified_);
     verified_.reset();
@@ -643,6 +648,7 @@ bool ClientSession::reenterConfiguration() {
             return;
         }
         lifecycle_->leavePlayIfPresent();
+        releaseHold();
         sendCompressed(kStartConfigurationId, [](wire::io::ByteBuffer&) {});
     });
     return true;

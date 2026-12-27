@@ -368,6 +368,12 @@ void ClientSession::startOutboundLoop() {
 void ClientSession::run() {
     ownThread_ = std::this_thread::get_id();
     std::array<std::uint8_t, 4096> readChunk{};
+    if (!options_.resume.empty()) {
+        resumeHeld();
+        if (outbox_.isOpen()) {
+            flushOutbox();
+        }
+    }
     while (true) {
         const std::expected<std::size_t, wire::io::SocketError> read = connection_.read(readChunk);
         if (!read.has_value() || *read == 0) {

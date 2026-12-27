@@ -119,19 +119,23 @@ void TeamMsgCommand::build(const CommandNodeBuilder& root) const {
     });
 }
 
-RestartCommand::RestartCommand(std::function<void()> requestRestart)
-    : Command("restart", permissionLevel::kAdmins), requestRestart_(std::move(requestRestart)) {}
+RestartCommand::RestartCommand(std::function<void()> requestRestart, const bool keepsPlayers)
+    : Command("restart", permissionLevel::kAdmins), requestRestart_(std::move(requestRestart)),
+      keepsPlayers_(keepsPlayers) {}
 
 void RestartCommand::build(const CommandNodeBuilder& root) const {
     root.executes([this](const CommandContext& context) -> Parsed<std::int32_t> {
         const std::size_t online = context.environment().players().snapshot().size();
-        context.success(Component::text(online == 0 ? std::string{"Restarting."}
-                                                    : "Restarting: " + std::to_string(online) +
-                                                          " player(s) will be disconnected and can reconnect in a "
-                                                          "moment."),
+        context.success(Component::text(online == 0 || keepsPlayers_
+                                            ? std::string{"Restarting."}
+                                            : "Restarting: " + std::to_string(online) +
+                                                  " player(s) will be disconnected and can reconnect in a "
+                                                  "moment."),
                         true);
         context.environment().broadcast(
-            Component::text("The server is restarting. You can reconnect in a moment.", wire::text::kYellow));
+            Component::text(keepsPlayers_ ? "The server is restarting. You will be back in a moment."
+                                          : "The server is restarting. You can reconnect in a moment.",
+                            wire::text::kYellow));
         // After the messages, since the first thing a restart does is close the socket they would have gone out on.
         if (requestRestart_) {
             requestRestart_();
