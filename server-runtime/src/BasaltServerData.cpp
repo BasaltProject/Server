@@ -182,6 +182,7 @@ bool BasaltServer::reloadData(const std::vector<std::string>& selected) {
         } else {
             vanillaData_.reload(dataJar(), logger_);
         }
+        bedrockRecipes_.reset();
         advancementTriggers_->reindex();
         loadFunctions();
         // parity: `PlayerAdvancements.reload`, everyone starting over with a reset.
@@ -190,6 +191,10 @@ bool BasaltServer::reloadData(const std::vector<std::string>& selected) {
             advancementTriggers_->grantAutomatic(player->name(), player->uuid().toString());
         }
         resyncAfterReload();
+        if (packCatalogue_ != nullptr) {
+            packCatalogue_->reload();
+            warmResourcePacks();
+        }
         static std::int64_t generation = 0;
         if (plugins_ != nullptr) {
             static_cast<void>(server::plugins::emit(&plugins_->events(),

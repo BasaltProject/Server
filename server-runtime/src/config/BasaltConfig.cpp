@@ -2,6 +2,7 @@
 #include <basalt/server/runtime/config/ConfigDefaults.hpp>
 #include <basalt/server/runtime/config/ForwardingConfig.hpp>
 #include <basalt/server/runtime/config/RemoteConfig.hpp>
+#include <basalt/wire/common/logging/Logger.hpp>
 #include <basalt/wire/common/placeholder/Placeholders.hpp>
 #include <basalt/wire/io/FileIO.hpp>
 #include <basalt/wire/io/TcpSocket.hpp>
@@ -135,6 +136,24 @@ void importTuning(std::string& result, const std::map<std::string, std::string, 
     }
 }
 
+/// Carries the `resource-pack` keys of an earlier `server.toml` into the pack list.
+void foldOldPackKeys(const TomlTable& server, wire::packhost::PackSettings& packs) {
+    const std::string url{server.string("resource-pack").value_or("")};
+    if (url.empty()) {
+        return;
+    }
+    const std::string sha1{server.string("resource-pack-sha1").value_or("")};
+    packs.packs.push_back(sha1.empty() ? url : url + "#sha1=" + sha1);
+    packs.required = packs.required || server.boolean("require-resource-pack").value_or(false);
+    if (packs.prompt.empty()) {
+        packs.prompt = std::string{server.string("resource-pack-prompt").value_or("")};
+    }
+    wire::common::Logger{"ResourcePacks"}.warn([] {
+        return std::string{"server.resource-pack is no longer an option: its address was added to "
+                           "resource-packs.packs, move it there."};
+    });
+}
+
 } // namespace
 
 std::string_view colorModeName(ColorMode mode) noexcept {
@@ -238,15 +257,22 @@ std::string mergeLegacyProperties(std::string_view templateText,
         }
         return quoted + "\"";
     };
-    for (const std::string_view key :
-         {"resource-pack", "resource-pack-sha1", "resource-pack-id", "resource-pack-prompt"}) {
-        if (const auto value = imported(key);
-            value.has_value() && value->find_first_of("\n\r") == std::string_view::npos) {
-            replaceOnce(std::string{key} + " = \"\"", std::string{key} + " = " + tomlString(*value));
+    // parity: `server.properties` names one pack by address, which here is an entry of the list.
+    if (const auto url = imported("resource-pack");
+        url.has_value() && !url->empty() && url->find_first_of("\n\r") == std::string_view::npos) {
+        const auto sha1 = imported("resource-pack-sha1");
+        std::string entry{*url};
+        if (sha1.has_value() && !sha1->empty() && sha1->find_first_of("\n\r") == std::string_view::npos) {
+            entry += "#sha1=" + std::string{*sha1};
         }
-    }
-    if (const auto required = imported("require-resource-pack"); required == "true" || required == "false") {
-        replaceOnce("require-resource-pack = false", "require-resource-pack = " + std::string{*required});
+        replaceOnce("\npacks = [\"*\"]", "\npacks = [\"*\", " + tomlString(entry) + "]");
+        if (imported("require-resource-pack") == "true") {
+            replaceOnce("\nrequired = false", "\nrequired = true");
+        }
+        if (const auto prompt = imported("resource-pack-prompt");
+            prompt.has_value() && prompt->find_first_of("\n\r") == std::string_view::npos) {
+            replaceOnce("\nprompt = \"\"", "\nprompt = " + tomlString(*prompt));
+        }
     }
     // parity: `DedicatedServerProperties.getDatapackConfig`, comma-separated and trimmed.
     const auto packList = [](std::string_view listed) {
@@ -308,12 +334,6 @@ std::expected<BasaltConfig, std::string> BasaltConfig::fromToml(const TomlTable&
         config.offlineSkins = server->boolean("offline-skins").value_or(defaults.offlineSkins);
         config.enforceSecureProfile = server->boolean("enforce-secure-profile").value_or(defaults.enforceSecureProfile);
         config.bugReportLink = std::string{server->string("bug-report-link").value_or(defaults.bugReportLink)};
-        config.resourcePackUrl = std::string{server->string("resource-pack").value_or(defaults.resourcePackUrl)};
-        config.resourcePackSha1 = std::string{server->string("resource-pack-sha1").value_or(defaults.resourcePackSha1)};
-        config.resourcePackId = std::string{server->string("resource-pack-id").value_or(defaults.resourcePackId)};
-        config.requireResourcePack = server->boolean("require-resource-pack").value_or(defaults.requireResourcePack);
-        config.resourcePackPrompt =
-            std::string{server->string("resource-pack-prompt").value_or(defaults.resourcePackPrompt)};
         config.gamemode = std::string{server->string("gamemode").value_or(defaults.gamemode)};
         config.whitelist = server->boolean("whitelist").value_or(defaults.whitelist);
         if (server->find("update-checker") != nullptr && !server->boolean("update-checker").has_value()) {
@@ -425,6 +445,16 @@ std::expected<BasaltConfig, std::string> BasaltConfig::fromToml(const TomlTable&
             return std::unexpected(std::string{path} + ": function-permission-level must be between 1 and 4");
         }
         config.functionPermissionLevel = static_cast<std::int32_t>(level);
+    }
+
+    std::expected<wire::packhost::PackSettings, std::string> packs =
+        wire::packhost::PackSettings::fromToml(root.table("resource-packs"));
+    if (!packs.has_value()) {
+        return std::unexpected(std::string{path} + ": " + packs.error());
+    }
+    config.resourcePacks = std::move(*packs);
+    if (server != nullptr) {
+        foldOldPackKeys(*server, config.resourcePacks);
     }
 
     if (plugins != nullptr) {

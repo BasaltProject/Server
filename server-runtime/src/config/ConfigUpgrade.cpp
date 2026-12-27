@@ -22,7 +22,7 @@ const std::vector<Fixed>& fixedSections() {
     static const std::vector<Fixed> table{
         {"server.toml",
          {"server", "network.java", "network.bedrock", "network.query", "network.rcon", "network.api",
-          "network.management", "performance", "logging", "datapacks"}},
+          "network.management", "performance", "logging", "datapacks", "resource-packs"}},
         {"limits.toml", {"packets", "spam", "items"}},
         {"messages.toml", {"kick"}},
         {"worlds.toml", {"defaults"}},

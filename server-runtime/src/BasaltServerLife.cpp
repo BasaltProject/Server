@@ -139,6 +139,7 @@ void BasaltServer::start(const std::chrono::steady_clock::time_point startedAt) 
     logger_.info([this] {
         return "Player database ready: " + std::to_string(playerStore_->players().count()) + " player(s) known.";
     });
+    startResourcePacks();
     const bool listenerHeld = options_.loading != nullptr && options_.loading->holdsListener();
     if (config_->javaEnabled && !listenerHeld && options_.holder == nullptr) {
         const auto address =
@@ -372,6 +373,37 @@ void BasaltServer::wireWorld(const std::string& name, world::LoadedWorld& worldR
         });
 }
 
+void BasaltServer::startResourcePacks() {
+    const wire::packhost::PackSettings& settings = config_->resourcePacks;
+    const wire::common::Logger logger{"ResourcePacks"};
+    packCatalogue_ = std::make_unique<wire::packhost::PackCatalogue>(settings, ".basalt/resource_packs", logger);
+    packDownloads_ = std::make_unique<wire::packhost::PackDownloads>(*packCatalogue_);
+    if (settings.httpPort != 0 && !packDownloads_->listen(static_cast<std::uint16_t>(settings.httpPort))) {
+        logger.warn([&settings] {
+            return "Could not listen on port " + std::to_string(settings.httpPort) + " for pack downloads.";
+        });
+    }
+    if (config_->forwarding.enabled() && settings.httpPort == 0 && settings.publicUrl.empty() &&
+        packCatalogue_->servesFiles()) {
+        logger.warn([] {
+            return std::string{"This server is behind a proxy: set resource-packs.public-url or http-port, or Java "
+                               "players cannot download the packs."};
+        });
+    }
+    warmResourcePacks();
+}
+
+void BasaltServer::warmResourcePacks() {
+    static_cast<void>(packCatalogue_->javaPacks(wire::multiversion::protocolVersions::kNative));
+    // Unlisted ones too: a plugin sends those from the tick thread, which must not be the one converting.
+    for (const std::string& name : packCatalogue_->names()) {
+        static_cast<void>(packCatalogue_->javaPack(wire::multiversion::protocolVersions::kNative, name));
+    }
+    if (config_->bedrockEnabled) {
+        static_cast<void>(packCatalogue_->bedrockOffer());
+    }
+}
+
 void BasaltServer::shutdown() {
     // Runs on whichever thread asked, nearly always the tick thread; once only, since `/stop` and a signal can race.
     bool expected = false;
@@ -388,6 +420,9 @@ void BasaltServer::shutdown() {
     // Closed, not destroyed: the thread that started the server is inside `accept` on it.
     if (listener_.has_value()) {
         listener_->close();
+    }
+    if (packDownloads_) {
+        packDownloads_->stop();
     }
     // Only the door: the thread stays up to carry the goodbye to Bedrock clients.
     if (bedrockListener_) {
@@ -768,6 +803,7 @@ void BasaltServer::startBedrockListener() {
     };
 
     hooks.recipes = [this] { return bedrockRecipeBook().recipes; };
+    hooks.packs = [this] { return packCatalogue_->bedrockOffer(); };
 
     // Asked before the world is described: `start_game` names a position and a later teleport would be refused.
     hooks.spawn = [this](const wire::common::Uuid& uuid) {

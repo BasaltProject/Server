@@ -35,21 +35,6 @@ enforce-secure-profile = true
 # Only http and https are accepted; empty sends none.
 bug-report-link = ""
 
-# Resource pack offered to every player on joining, as vanilla's resource-pack does. Empty sends none.
-resource-pack = ""
-
-# SHA-1 of the pack, 40 hex digits. Without it the client only refetches when the URL changes.
-resource-pack-sha1 = ""
-
-# UUID that identifies the pack to the client; derived from the URL when empty.
-resource-pack-id = ""
-
-# Kick players who decline the pack.
-require-resource-pack = false
-
-# Message shown with the offer, as a JSON text component. Empty shows none.
-resource-pack-prompt = ""
-
 # Game mode new players join in: survival, creative, adventure or spectator.
 gamemode = "survival"
 
@@ -481,6 +466,33 @@ initial-disabled = []
 
 # What the commands in a function may do, 1 to 4. Vanilla's function-permission-level.
 function-permission-level = 2
+
+[resource-packs]
+# Drop packs (.zip, .mcpack, .mcaddon or an unpacked folder) in this folder and players get them on joining,
+# Java and Bedrock alike, with no hosting to set up. An empty folder changes nothing.
+folder = "resource_packs"
+
+# What to offer, highest priority first. "*" stands for every pack in the folder that is not named here; a file
+# name places that pack; an http(s) address offers a pack hosted elsewhere, Java only ("address#sha1=..." gives
+# its hash). Packs in the folder but not listed are still there for plugins to send.
+packs = ["*"]
+
+# Kick players who decline.
+required = false
+
+# Message shown with the offer, in MiniMessage. Empty shows none.
+prompt = ""
+
+# Java clients download over HTTP on the game port. Set a port here to serve them apart instead, which is needed
+# behind a proxy that does not carry them.
+http-port = 0
+
+# Where players reach this server's downloads, when it is not the address they typed: "http://play.example.com:25565".
+public-url = ""
+
+# Convert each pack to what every client can load: other Java versions, and Java to Bedrock or back. Off sends
+# each file as it is, to its own edition only.
+convert = true
 
 [logging]
 # One of: trace, debug, info, warn, error.

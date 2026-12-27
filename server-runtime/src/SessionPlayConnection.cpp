@@ -94,6 +94,31 @@ player::PlayerConnection ClientSession::playerConnection() {
     connection.sendPlayPacket = [this](std::int32_t id, const std::function<void(wire::io::ByteBuffer&)>& write) {
         sendPlayPacket(id, write);
     };
+    connection.offerHostedPack = [this](const std::string& name, const bool required,
+                                        const std::string& prompt) -> std::optional<std::string> {
+        if (!options_.hostedResourcePack || !handshake_.has_value()) {
+            return std::nullopt;
+        }
+        std::optional<Options::ResourcePack> pack =
+            options_.hostedResourcePack(handshake_->protocolVersion, handshake_->hostName, handshake_->port, name);
+        if (!pack.has_value()) {
+            return std::nullopt;
+        }
+        pack->required = required;
+        if (!prompt.empty()) {
+            pack->prompt = wire::text::miniMessage::parse(prompt);
+        }
+        using Push = wire::protocol::configuration::ResourcePackPushPacket;
+        sendPlayPacket(Push::kPlayId, [&pack](wire::io::ByteBuffer& buffer) {
+            Push{.id = pack->id,
+                 .url = pack->url,
+                 .hash = pack->hash,
+                 .required = pack->required,
+                 .prompt = pack->prompt}
+                .write(buffer);
+        });
+        return pack->id.toString();
+    };
     connection.sendSharedPacket = [this](const net::SharedPacket& packet) { sendShared(packet); };
     connection.packetEndpoint = [this] { return endpoint(); };
     connection.broadcastEffects = [this](std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t stateId,
@@ -710,6 +735,7 @@ void ClientSession::enterPlay() {
     sendInventory();
 
     chunkStreamer_->sendInitialChunks(initialChunks);
+    offerPacksInPlay();
 
     // Only players who cannot see this one as an entity; the entity sync sends the entry before the spawn for the rest.
     const play::PlayerInfoUpdatePacket joining = play::PlayerInfoUpdatePacket::initializing({entryFor(player)});

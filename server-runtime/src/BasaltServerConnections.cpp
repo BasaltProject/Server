@@ -12,6 +12,7 @@
 #include <basalt/server/runtime/world/LoadedWorld.hpp>
 #include <basalt/server/storage/PlayerStore.hpp>
 #include <basalt/wire/common/json/Json.hpp>
+#include <basalt/wire/multiversion/ProtocolVersions.hpp>
 #include <basalt/wire/text/ComponentJson.hpp>
 #include <basalt/wire/text/MiniMessage.hpp>
 
@@ -29,45 +30,16 @@
 namespace basalt::server::runtime {
 namespace {
 
-// parity: `DedicatedServerProperties.getServerPackInfo`.
-std::optional<ClientSession::Options::ResourcePack> resourcePackOf(const config::BasaltConfig& config) {
-    if (config.resourcePackUrl.empty()) {
+// A prompt carried over from `server.properties` is a JSON component.
+std::optional<wire::text::Component> packPrompt(const std::string& text) {
+    if (text.empty()) {
         return std::nullopt;
     }
-    const wire::common::Logger logger{"ResourcePack"};
-    const std::string& hash = config.resourcePackSha1;
-    const bool sha1 = hash.size() == 40 && std::ranges::all_of(hash, [](char c) { return std::isxdigit(c) != 0; });
-    if (hash.empty()) {
-        logger.warn([] {
-            return std::string{"You specified a resource pack without providing a sha1 hash. Pack will be updated on "
-                               "the client only if you change the name of the pack."};
-        });
-    } else if (!sha1) {
-        logger.warn([] { return std::string{"Invalid sha1 for resource-pack-sha1"}; });
+    if (const std::expected<wire::common::JsonValue, wire::common::JsonError> json = wire::common::parseJson(text);
+        json.has_value()) {
+        return wire::text::componentJson::deserialize(*json);
     }
-    wire::common::Uuid id = wire::common::Uuid::nameBased(config.resourcePackUrl);
-    if (config.resourcePackId.empty()) {
-        logger.warn([&id] { return "resource-pack-id missing, using default of " + id.toString(); });
-    } else if (const std::optional<wire::common::Uuid> parsed = wire::common::Uuid::parse(config.resourcePackId);
-               parsed.has_value()) {
-        id = *parsed;
-    } else {
-        logger.warn([&config] { return "Failed to parse '" + config.resourcePackId + "' into UUID"; });
-        return std::nullopt;
-    }
-    std::optional<wire::text::Component> prompt;
-    if (!config.resourcePackPrompt.empty()) {
-        const std::expected<wire::common::JsonValue, wire::common::JsonError> json =
-            wire::common::parseJson(config.resourcePackPrompt);
-        if (json.has_value()) {
-            prompt = wire::text::componentJson::deserialize(*json);
-        }
-    }
-    return ClientSession::Options::ResourcePack{.id = id,
-                                                .url = config.resourcePackUrl,
-                                                .hash = hash,
-                                                .required = config.requireResourcePack,
-                                                .prompt = prompt};
+    return wire::text::miniMessage::parse(text);
 }
 
 [[nodiscard]] std::mt19937_64& scratchRandom() {
@@ -158,6 +130,25 @@ bool BasaltServer::underSpawnProtection(const player::PlayerSession& who, const 
                     std::abs(z - static_cast<std::int32_t>(std::floor(spawn[2])))) <= radius;
 }
 
+std::optional<ClientSession::Options::ResourcePack>
+BasaltServer::hostedPack(const wire::packhost::JavaPack& pack, const std::string& address, const std::uint16_t port) {
+    const wire::packhost::PackSettings& settings = config_->resourcePacks;
+    const bool behindProxy = config_->forwarding.enabled();
+    std::string url = wire::packhost::downloadUrl(settings, pack, address, port, behindProxy);
+    if (url.empty()) {
+        logger_.warn([&pack] {
+            return "Could not offer resource pack " + pack.name +
+                   ": set resource-packs.public-url or http-port so clients can reach it.";
+        });
+        return std::nullopt;
+    }
+    return ClientSession::Options::ResourcePack{.id = pack.id,
+                                                .url = std::move(url),
+                                                .hash = pack.hash,
+                                                .required = settings.required,
+                                                .prompt = packPrompt(settings.prompt)};
+}
+
 void BasaltServer::serveConnection(wire::io::TcpConnection connection, std::vector<std::uint8_t> resume) {
     ClientSession::Options options;
     options.held = options_.holder != nullptr;
@@ -192,6 +183,10 @@ void BasaltServer::serveConnection(wire::io::TcpConnection connection, std::vect
         connection.close();
         return;
     }
+    if (options.resume.empty() && packDownloads_->isRequest(connection)) {
+        packDownloads_->serve(connection);
+        return;
+    }
     options.gate = &connectionGate_;
     options.statusProvider = [this](std::int32_t protocolVersion, const std::string& host,
                                     const std::optional<std::string>& address) {
@@ -216,7 +211,20 @@ void BasaltServer::serveConnection(wire::io::TcpConnection connection, std::vect
                                    options_.servicesKeys != nullptr && options_.servicesKeys->canValidateProfileKeys();
     options.bugReportLink = config_->bugReportLink;
     options.serverLinks = [this] { return miscServices_.control->links(); };
-    options.resourcePack = resourcePackOf(*config_);
+    options.resourcePacks = [this](const std::int32_t protocol, const std::string& address, const std::uint16_t port) {
+        std::vector<ClientSession::Options::ResourcePack> offered;
+        for (const wire::packhost::JavaPack& pack : packCatalogue_->javaPacks(protocol)) {
+            if (std::optional<ClientSession::Options::ResourcePack> one = hostedPack(pack, address, port)) {
+                offered.push_back(std::move(*one));
+            }
+        }
+        return offered;
+    };
+    options.hostedResourcePack = [this](const std::int32_t protocol, const std::string& address,
+                                        const std::uint16_t port, const std::string& name) {
+        const std::optional<wire::packhost::JavaPack> pack = packCatalogue_->javaPack(protocol, name);
+        return pack.has_value() ? hostedPack(*pack, address, port) : std::nullopt;
+    };
     options.forwarding = config_->forwarding;
     options.playerRegistry = &playerRegistry_;
     options.worldsNow = [this] { return worldRegistry_->worldsForLogin(); };
