@@ -427,6 +427,13 @@ std::expected<BasaltConfig, std::string> BasaltConfig::fromToml(const TomlTable&
         config.functionPermissionLevel = static_cast<std::int32_t>(level);
     }
 
+    std::expected<wire::packhost::PackSettings, std::string> packs =
+        wire::packhost::PackSettings::fromToml(root.table("resource-packs"));
+    if (!packs.has_value()) {
+        return std::unexpected(std::string{path} + ": " + packs.error());
+    }
+    config.resourcePacks = std::move(*packs);
+
     if (plugins != nullptr) {
         config.pluginsEnabled = plugins->boolean("enabled").value_or(defaults.pluginsEnabled);
         config.pluginMemoryBytes =

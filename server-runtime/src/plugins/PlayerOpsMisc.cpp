@@ -14,6 +14,7 @@
 #include <basalt/server/storage/AccessRepository.hpp>
 #include <basalt/server/storage/PlayerStore.hpp>
 #include <basalt/wire/nbt/NbtIO.hpp>
+#include <basalt/wire/packhost/PackCatalogue.hpp>
 #include <basalt/wire/protocol/ProtocolBuffer.hpp>
 #include <basalt/wire/protocol/configuration/ConfigurationPackets.hpp>
 #include <basalt/wire/protocol/play/BorderPackets.hpp>
@@ -32,7 +33,7 @@ namespace {
 namespace play = wire::protocol::play;
 namespace configuration = wire::protocol::configuration;
 
-constexpr std::int32_t kResourcePackPopId = 0x51;
+constexpr std::int32_t kResourcePackPopId = 0x52;
 constexpr std::int32_t kLookAtId = 0x48;
 constexpr std::int32_t kOpenBookId = 0x3b;
 constexpr std::int32_t kStoreCookieId = 0x7a;
@@ -186,6 +187,28 @@ std::optional<Value> misc(Context& context, const Verb verb, const std::string_v
             return false;
         }
         connection.transferTo(asText(first), static_cast<std::int32_t>(asInt(arg(args, 1), 25565)));
+        return true;
+    }
+    if (name == "server_resource_packs") {
+        return context.hooks.resourcePacks ? Value{context.hooks.resourcePacks()} : Value{std::vector<std::string>{}};
+    }
+    if (name == "send_server_resource_pack") {
+        if (!connection.offerHostedPack) {
+            return false;
+        }
+        const std::optional<std::string> id =
+            connection.offerHostedPack(asText(first), asBool(arg(args, 1)), asText(arg(args, 2)));
+        return id.has_value() ? Value{*id} : Value{false};
+    }
+    if (name == "remove_server_resource_pack") {
+        if (!connection.sendPlayPacket) {
+            return false;
+        }
+        const wire::common::Uuid id = wire::packhost::packId(asText(first));
+        connection.sendPlayPacket(kResourcePackPopId, [&id](wire::io::ByteBuffer& buffer) {
+            wire::protocol::writeBoolean(buffer, true);
+            wire::protocol::writeUuid(buffer, id);
+        });
         return true;
     }
     if (name == "resource_pack") {

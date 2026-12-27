@@ -1006,6 +1006,9 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         return withers_ != nullptr && withers_->withBar(entityId, use);
     };
     model.progress = [this] { return playerProgress_.get(); };
+    model.resourcePacks = [this] {
+        return packCatalogue_ == nullptr ? std::vector<std::string>{} : packCatalogue_->names();
+    };
     model.recipes = [this] { return &vanillaData_.recipes; };
     model.store = [this] { return playerStore_.get(); };
 

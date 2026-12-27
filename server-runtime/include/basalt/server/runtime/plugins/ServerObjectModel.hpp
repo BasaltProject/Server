@@ -57,6 +57,8 @@ class MobActionSystem;
 namespace basalt::server::runtime::plugins {
 
 struct ModelHooks {
+    /// The file names of the packs in the resource pack folder.
+    std::function<std::vector<std::string>()> resourcePacks;
     std::function<world::LoadedWorld*(const std::string& name)> worldFor;
     std::function<std::vector<world::LoadedWorld*>()> allWorlds;
     std::function<std::string()> defaultWorldName;

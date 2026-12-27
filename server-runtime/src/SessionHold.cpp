@@ -18,7 +18,7 @@ namespace holder = wire::holder;
 namespace mv = wire::multiversion;
 
 // Bumped whenever the layout changes: a build that cannot read what an older one left lets the client go.
-constexpr std::uint8_t kResumeLayout = 1;
+constexpr std::uint8_t kResumeLayout = 2;
 constexpr std::int32_t kStartConfigurationPlayId = 121;
 constexpr std::int32_t kConfigurationAcknowledgedPlayId = 16;
 constexpr std::int64_t kHolderKeepAliveToken = 0x484F'4C44'4552;
@@ -40,6 +40,7 @@ std::vector<std::uint8_t> ClientSession::resumeBlob() const {
     out.writeByte(kResumeLayout);
     wire::protocol::varInt::write(out, handshake_->protocolVersion);
     wire::protocol::writeString(out, handshake_->hostName);
+    wire::protocol::varInt::write(out, handshake_->port);
     wire::protocol::varInt::write(out, compressionEnabled_ ? options_.compressionThreshold : -1);
     wire::protocol::writeUuid(out, pendingProfile_->id);
     wire::protocol::writeString(out, pendingProfile_->name);
@@ -134,6 +135,7 @@ void ClientSession::resumeHeld() {
     wire::protocol::handshake::HandshakePacket handshake;
     handshake.protocolVersion = wire::protocol::varInt::read(in);
     handshake.hostName = wire::protocol::readString(in, kMaxText);
+    handshake.port = static_cast<std::uint16_t>(wire::protocol::varInt::read(in));
     handshake.intent = wire::protocol::handshake::ClientIntent::Login;
     const std::int32_t threshold = wire::protocol::varInt::read(in);
     wire::auth::SessionProfile profile;

@@ -7,6 +7,7 @@
 #include <basalt/wire/common/logging/LogLevel.hpp>
 #include <basalt/wire/common/logging/Logger.hpp>
 #include <basalt/wire/common/toml/Toml.hpp>
+#include <basalt/wire/packhost/PackSettings.hpp>
 
 #include <cstdint>
 #include <expected>
@@ -52,6 +53,7 @@ struct BasaltConfig {
     std::string resourcePackId;
     bool requireResourcePack = false;
     std::string resourcePackPrompt;
+    wire::packhost::PackSettings resourcePacks;
     std::string gamemode = "survival";
     bool whitelist = false;
     /// parity: `pause-when-empty-seconds`.

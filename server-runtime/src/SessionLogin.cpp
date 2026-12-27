@@ -45,6 +45,10 @@
 namespace basalt::server::runtime {
 namespace {
 
+wire::protocol::configuration::ResourcePackPushPacket packetOf(const ClientSession::Options::ResourcePack& pack) {
+    return {.id = pack.id, .url = pack.url, .hash = pack.hash, .required = pack.required, .prompt = pack.prompt};
+}
+
 namespace login = wire::protocol::login;
 namespace mv = wire::multiversion;
 
@@ -749,20 +753,45 @@ void ClientSession::sendRegistriesThenFinish() {
         wire::protocol::configuration::TagsPacket{.groups = groups}.write(buffer);
     });
     // parity: `ServerResourcePackConfigurationTask`, which holds the next task until the client answers for good.
-    if (options_.resourcePack.has_value() && handshake_.has_value() &&
-        mv::protocolVersions::isNativeShape(handshake_->protocolVersion)) {
-        const Options::ResourcePack& pack = *options_.resourcePack;
-        awaitingResourcePack_ = true;
-        sendCompressed(
-            wire::protocol::configuration::ResourcePackPushPacket::kConfigurationId,
-            [&pack](wire::io::ByteBuffer& buffer) {
-                wire::protocol::configuration::ResourcePackPushPacket{
-                    .id = pack.id, .url = pack.url, .hash = pack.hash, .required = pack.required, .prompt = pack.prompt}
-                    .write(buffer);
-            });
-        return;
+    if (handshake_.has_value() && mv::protocolVersions::isNativeShape(handshake_->protocolVersion)) {
+        const std::vector<Options::ResourcePack> packs = offeredPacks();
+        for (const Options::ResourcePack& pack : packs) {
+            sendCompressed(wire::protocol::configuration::ResourcePackPushPacket::kConfigurationId,
+                           [&pack](wire::io::ByteBuffer& buffer) { packetOf(pack).write(buffer); });
+        }
+        if (!packs.empty()) {
+            awaitingResourcePack_ = true;
+            return;
+        }
     }
     finishConfiguration();
+}
+
+std::vector<ClientSession::Options::ResourcePack> ClientSession::offeredPacks() {
+    if (!options_.resourcePacks || !handshake_.has_value()) {
+        return {};
+    }
+    std::vector<Options::ResourcePack> packs =
+        options_.resourcePacks(handshake_->protocolVersion, handshake_->hostName, handshake_->port);
+    pendingPacks_.clear();
+    requiredPacks_.clear();
+    for (const Options::ResourcePack& pack : packs) {
+        pendingPacks_.push_back(pack.id);
+        if (pack.required) {
+            requiredPacks_.push_back(pack.id);
+        }
+    }
+    return packs;
+}
+
+void ClientSession::offerPacksInPlay() {
+    if (!handshake_.has_value() || mv::protocolVersions::isNativeShape(handshake_->protocolVersion)) {
+        return;
+    }
+    for (const Options::ResourcePack& pack : offeredPacks()) {
+        sendCompressed(wire::protocol::configuration::ResourcePackPushPacket::kPlayId,
+                       [&pack](wire::io::ByteBuffer& buffer) { packetOf(pack).write(buffer); });
+    }
 }
 
 void ClientSession::handleResourcePackResponse(
@@ -783,8 +812,11 @@ void ClientSession::handleResourcePackResponse(
                 event.set("status", std::string{index < kStatuses.size() ? kStatuses[index] : "failed_download"});
             });
     }
+    // Clients before 1.20.3 name no pack, and were offered one at most.
+    const bool unnamed = response.id.isNil() && pendingPacks_.size() == 1;
+    const wire::common::Uuid answered = unnamed ? pendingPacks_.front() : response.id;
     if (response.action == wire::protocol::configuration::ResourcePackResponsePacket::kDeclined &&
-        options_.resourcePack.has_value() && options_.resourcePack->required) {
+        std::ranges::find(requiredPacks_, answered) != requiredPacks_.end()) {
         const wire::text::Component reason =
             wire::text::Component::translatable("multiplayer.requiredTexturePrompt.disconnect");
         if (configuring) {
@@ -803,7 +835,10 @@ void ClientSession::handleResourcePackResponse(
         }
         return;
     }
-    if (configuring && awaitingResourcePack_ && response.terminal()) {
+    if (response.terminal()) {
+        std::erase(pendingPacks_, answered);
+    }
+    if (configuring && awaitingResourcePack_ && pendingPacks_.empty()) {
         awaitingResourcePack_ = false;
         finishConfiguration();
     }

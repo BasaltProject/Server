@@ -65,18 +65,18 @@ constexpr std::array<std::string_view, 9> kSharedTags{"minecraft:planks",
 
 // Every way to pick one item per distinct ingredient; the same ingredient in two cells takes the same pick.
 [[nodiscard]] std::vector<std::vector<wire::bedrock::BedrockIngredient>>
-variantsOf(const std::vector<std::optional<crafting::Ingredient>>& cells) {
+variantsOf(const std::vector<const crafting::Ingredient*>& cells) {
     std::vector<const crafting::Ingredient*> distinct;
     std::vector<std::size_t> kind(cells.size(), SIZE_MAX);
     for (std::size_t at = 0; at < cells.size(); ++at) {
-        if (!cells[at].has_value()) {
+        if (cells[at] == nullptr) {
             continue;
         }
         const auto found =
             std::ranges::find_if(distinct, [&](const crafting::Ingredient* seen) { return *seen == *cells[at]; });
         kind[at] = static_cast<std::size_t>(found - distinct.begin());
         if (found == distinct.end()) {
-            distinct.push_back(&*cells[at]);
+            distinct.push_back(cells[at]);
         }
     }
     const auto build = [&](const bool expand) {
@@ -159,11 +159,16 @@ BedrockRecipeList bedrockRecipes(const world::RealRecipes& recipes) {
         if (recipe->result.item.toString() == "minecraft:filled_map") {
             continue;
         }
-        std::vector<std::optional<crafting::Ingredient>> cells;
+        // The built ingredients hold views into these, so they must be the recipe's own and never a copy.
+        std::vector<const crafting::Ingredient*> cells;
         if (recipe->kind == crafting::RecipeKind::Shaped) {
-            cells = recipe->shape;
+            for (const std::optional<crafting::Ingredient>& cell : recipe->shape) {
+                cells.push_back(cell.has_value() ? &*cell : nullptr);
+            }
         } else {
-            cells.assign(recipe->ingredients.begin(), recipe->ingredients.end());
+            for (const crafting::Ingredient& ingredient : recipe->ingredients) {
+                cells.push_back(&ingredient);
+            }
         }
         std::size_t variant = 0;
         for (std::vector<wire::bedrock::BedrockIngredient>& filled : variantsOf(cells)) {
@@ -179,8 +184,7 @@ BedrockRecipeList bedrockRecipes(const world::RealRecipes& recipes) {
         }
     }
     for (const crafting::Recipe* recipe : recipes.stonecutting()) {
-        for (std::vector<wire::bedrock::BedrockIngredient>& filled :
-             variantsOf({std::optional<crafting::Ingredient>{recipe->ingredient}})) {
+        for (std::vector<wire::bedrock::BedrockIngredient>& filled : variantsOf({&recipe->ingredient})) {
             wire::bedrock::BedrockRecipe built;
             built.id = "minecraft:stonecutter_" + std::to_string(netId);
             built.tag = kStonecutterTag;

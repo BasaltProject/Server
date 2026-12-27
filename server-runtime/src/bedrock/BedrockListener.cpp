@@ -657,6 +657,9 @@ void BedrockListener::adopt(const wire::io::UdpEndpoint& key, std::unique_ptr<Se
         });
     });
     entry.rak->onReady([this, &entry] { onReady(entry); });
+    if (hooks_.packs) {
+        entry.rak->offerPacks(hooks_.packs());
+    }
     entry.rak->onPacket(
         [this, &entry](BedrockPacket packet, wire::io::ByteBuffer& body) { onGamePacket(entry, packet, body); });
 }

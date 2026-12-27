@@ -75,6 +75,8 @@
 #include <basalt/wire/common/timings/NativeSampler.hpp>
 #include <basalt/wire/holder/Host.hpp>
 #include <basalt/wire/io/TcpSocket.hpp>
+#include <basalt/wire/packhost/PackCatalogue.hpp>
+#include <basalt/wire/packhost/PackDownloads.hpp>
 #include <basalt/wire/protocol/configuration/ConfigurationPackets.hpp>
 
 #include <atomic>
@@ -220,6 +222,11 @@ private:
 
     void awaitShutdown();
 
+    void startResourcePacks();
+    /// Builds what most clients will ask for, so that the first to join does not wait for it.
+    void warmResourcePacks();
+    [[nodiscard]] std::optional<ClientSession::Options::ResourcePack>
+    hostedPack(const wire::packhost::JavaPack& pack, const std::string& address, std::uint16_t port);
     void serveConnection(wire::io::TcpConnection connection, std::vector<std::uint8_t> resume);
 
     [[nodiscard]] bool reloadCommandConfig();
@@ -338,6 +345,8 @@ private:
 
     std::int32_t idleTimeoutMinutes_ = 0;
     net::ConnectionGate connectionGate_;
+    std::unique_ptr<wire::packhost::PackCatalogue> packCatalogue_;
+    std::unique_ptr<wire::packhost::PackDownloads> packDownloads_;
     bool whitelistEnforced_ = false;
 
     WiredCommands wired_;

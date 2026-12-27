@@ -239,8 +239,13 @@ public:
             std::optional<wire::text::Component> prompt;
         };
 
-        /// parity: `MinecraftServer.getServerResourcePack`.
-        std::optional<ResourcePack> resourcePack;
+        /// What a joining client is offered, lowest priority first, given its protocol and the address it typed.
+        std::function<std::vector<ResourcePack>(std::int32_t protocol, const std::string& address, std::uint16_t port)>
+            resourcePacks;
+        /// One pack of the folder by file name, for a plugin to send.
+        std::function<std::optional<ResourcePack>(std::int32_t protocol, const std::string& address, std::uint16_t port,
+                                                  const std::string& name)>
+            hostedResourcePack;
         std::function<std::shared_ptr<const config::UiConfigs>()> ui;
         const wire::common::placeholder::PlaceholderRegistry* placeholders = nullptr;
         world::RealLootTables* lootTables = nullptr;
@@ -676,6 +681,9 @@ private:
 
     void finishConfiguration();
 
+    [[nodiscard]] std::vector<Options::ResourcePack> offeredPacks();
+    /// For the versions that get their packs once in the world, having had no chance to before.
+    void offerPacksInPlay();
     void handleResourcePackResponse(const wire::protocol::configuration::ResourcePackResponsePacket& response,
                                     bool configuring);
 
@@ -762,6 +770,9 @@ private:
     std::int32_t pendingChatVisibility_ = 0;
     /// parity: `ClientInformation.viewDistance`, kept until the chunk view exists to take it.
     std::int32_t pendingViewDistance_ = 2;
+    /// Offered and not yet answered for good, then those whose refusal ends the connection.
+    std::vector<wire::common::Uuid> pendingPacks_;
+    std::vector<wire::common::Uuid> requiredPacks_;
     bool awaitingResourcePack_ = false;
     std::unique_ptr<chat::SecureChat> secureChat_;
     net::PacketLimiter packetLimiter_;

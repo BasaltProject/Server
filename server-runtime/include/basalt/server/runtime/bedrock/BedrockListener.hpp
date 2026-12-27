@@ -204,6 +204,9 @@ public:
         std::function<std::optional<std::string>(const wire::common::Uuid&, const std::string& address)> refuse;
 
         std::function<std::vector<wire::bedrock::BedrockRecipe>()> recipes;
+
+        /// What a client connecting now is to download before it sees a world.
+        std::function<std::shared_ptr<const wire::bedrock::BedrockResourcePackOffer>()> packs;
     };
 
     BedrockListener(BedrockOptions options, Hooks hooks, std::string gameVersion,

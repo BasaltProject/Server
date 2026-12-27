@@ -65,6 +65,10 @@ struct PlayerConnection {
 
     std::function<void(std::int32_t packetId, const std::function<void(wire::io::ByteBuffer&)>& write)> sendPlayPacket;
 
+    /// Offers a pack of the server's folder by file name, returning its id; unset for Bedrock players.
+    std::function<std::optional<std::string>(const std::string& name, bool required, const std::string& prompt)>
+        offerHostedPack;
+
     /// Like `sendPlayPacket`, for a packet written once and sent to many players.
     std::function<void(const net::SharedPacket& packet)> sendSharedPacket;
 
