@@ -555,7 +555,7 @@ void sweep(PlayerSession& attacker, world::LoadedWorld& world, const Context& co
         const float damage = world::weaponDamage::of(weapon, sweepDamage, definitionOf, &facts) * strength;
         entity::entityCombat::blame(*nearby, attacker.entityId(), attacker.entityId(), playerType());
         const entity::entityCombat::Result result = entity::entityCombat::hurt(
-            *nearby, damage, attacker.x, attacker.z, entity::entityCombat::knockOnly(context.combat), "attack",
+            *nearby, damage, attacker.x, attacker.z, entity::entityCombat::swingHooks(context.combat), "attack",
             std::string{attacker.name()}, true);
         if (!result.landed) {
             continue;

@@ -324,7 +324,7 @@ void CombatHandler::sweepAround(PlayerSession& session, const ServerEntity& targ
 
 entity::entityCombat::Hooks CombatHandler::mobKnocks() const {
     const CombatSystem* combat = owner_->options().combat;
-    return entity::entityCombat::knockOnly(combat == nullptr ? nullptr : &combat->mobHooks());
+    return entity::entityCombat::swingHooks(combat == nullptr ? nullptr : &combat->mobHooks());
 }
 
 player::pvp::Context CombatHandler::meleeContext(const player::BreakContext& blocks) {

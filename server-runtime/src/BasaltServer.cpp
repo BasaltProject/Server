@@ -1811,7 +1811,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
                                              mobActions_->addMobEffect(world, watchers, mob, effect);
                                   }});
     mobCombatHooks_ = mobHooks.combat;
-    combat_->raiseKnockbackThrough(mobHooks.combat);
+    combat_->raiseHitsThrough(mobHooks.combat);
     // parity: `ContainerOpenersCounter` over a chest a copper golem works.
     mobHooks.openersChanged = [this](world::LoadedWorld& world, std::int32_t x, std::int32_t y, std::int32_t z,
                                      std::int32_t openers) {

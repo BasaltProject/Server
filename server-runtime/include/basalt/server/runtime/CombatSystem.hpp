@@ -39,7 +39,10 @@ public:
 
     [[nodiscard]] const Hooks& mobHooks() const { return hooks_; }
 
-    void raiseKnockbackThrough(const Hooks& hooks) { hooks_.knocked = hooks.knocked; }
+    void raiseHitsThrough(const Hooks& hooks) {
+        hooks_.damaged = hooks.damaged;
+        hooks_.knocked = hooks.knocked;
+    }
 
     struct Options {
         std::function<std::int32_t(std::int32_t bound)> nextInt;

@@ -1127,7 +1127,7 @@ void BasaltServer::startBedrockListener() {
                 entity::entityCombat::blame(*target, session->entityId(), session->entityId(),
                                             wire::common::Identifier::vanilla("player"));
                 const entity::entityCombat::Result result = entity::entityCombat::hurt(
-                    *target, swing.damage, session->x, session->z, entity::entityCombat::knockOnly(&mobCombatHooks_),
+                    *target, swing.damage, session->x, session->z, entity::entityCombat::swingHooks(&mobCombatHooks_),
                     smash ? "mace_smash" : "attack", session->name(), true,
                     player::mace::armorFractionAdd(held, definitionOf));
                 if (!result.landed) {

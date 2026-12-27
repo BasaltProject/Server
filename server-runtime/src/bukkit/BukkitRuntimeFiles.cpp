@@ -36,8 +36,11 @@ struct Coordinate {
     std::string group;
     std::string artifact;
     std::string version;
+    std::string classifier;
 
-    [[nodiscard]] std::string fileName() const { return artifact + "-" + version + ".jar"; }
+    [[nodiscard]] std::string fileName() const {
+        return artifact + "-" + version + (classifier.empty() ? "" : "-" + classifier) + ".jar";
+    }
 
     [[nodiscard]] std::string url() const {
         std::string base = "https://repo1.maven.org/maven2";
@@ -45,6 +48,12 @@ struct Coordinate {
             base = "https://libraries.minecraft.net";
         } else if (group == "io.papermc.paper") {
             base = "https://repo.papermc.io/repository/maven-public";
+        } else if (group.starts_with("net.fabricmc")) {
+            base = "https://maven.fabricmc.net";
+        } else if (group.starts_with("net.neoforged")) {
+            base = "https://maven.neoforged.net/releases";
+        } else if (group == "net.minecraftforge") {
+            base = "https://maven.minecraftforge.net";
         }
         std::string path = group;
         std::ranges::replace(path, '.', '/');
@@ -52,7 +61,8 @@ struct Coordinate {
     }
 };
 
-[[nodiscard]] std::vector<Coordinate> parseManifest(const std::string& text) {
+[[nodiscard]] std::vector<Coordinate> parseManifest(const std::string& text, bool mods) {
+    constexpr std::string_view kModsMark = "mods:";
     std::vector<Coordinate> found;
     std::size_t start = 0;
     while (start < text.size()) {
@@ -62,13 +72,21 @@ struct Coordinate {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
             line.pop_back();
         }
+        if (line.starts_with(kModsMark)) {
+            if (!mods) {
+                continue;
+            }
+            line.erase(0, kModsMark.size());
+        }
         const std::size_t first = line.find(':');
         const std::size_t second = first == std::string::npos ? first : line.find(':', first + 1);
         if (line.empty() || line.front() == '#' || second == std::string::npos) {
             continue;
         }
+        const std::size_t third = line.find(':', second + 1);
         Coordinate coordinate{line.substr(0, first), line.substr(first + 1, second - first - 1),
-                              line.substr(second + 1)};
+                              line.substr(second + 1, third == std::string::npos ? third : third - second - 1),
+                              third == std::string::npos ? std::string{} : line.substr(third + 1)};
         const bool seen = std::ranges::any_of(
             found, [&coordinate](const Coordinate& other) { return other.fileName() == coordinate.fileName(); });
         if (!seen) {
@@ -144,7 +162,7 @@ struct Coordinate {
 }
 } // namespace
 
-std::expected<BukkitRuntimeFiles, std::string> locateRuntime(const wire::common::Logger& logger) {
+std::expected<BukkitRuntimeFiles, std::string> locateRuntime(const wire::common::Logger& logger, bool mods) {
     const stratum::bukkit::EmbeddedRuntime embedded = stratum::bukkit::embeddedRuntime();
     if (!embedded.complete()) {
         return std::unexpected("this build does not carry the Basalt Shim runtime (it needs a JDK and a working Shim "
@@ -161,7 +179,7 @@ std::expected<BukkitRuntimeFiles, std::string> locateRuntime(const wire::common:
 
     const fs::path cache = fs::path{kCacheRoot} / "lib";
     std::vector<Coordinate> missing;
-    const std::vector<Coordinate> wanted = parseManifest(std::string{embedded.libraries});
+    const std::vector<Coordinate> wanted = parseManifest(std::string{embedded.libraries}, mods);
     for (const Coordinate& coordinate : wanted) {
         if (!isFile(cache / coordinate.fileName())) {
             missing.push_back(coordinate);

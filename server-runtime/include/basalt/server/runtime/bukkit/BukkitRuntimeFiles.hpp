@@ -14,6 +14,7 @@ struct BukkitRuntimeFiles {
     std::vector<std::string> libraries;
 };
 
-/// Unpacks the embedded runtime and fetches the libraries it lists, or says in one message what failed.
-[[nodiscard]] std::expected<BukkitRuntimeFiles, std::string> locateRuntime(const wire::common::Logger& logger);
+/// Unpacks the embedded runtime and fetches the libraries it lists, mod loader ones only when `mods`, or says why not.
+[[nodiscard]] std::expected<BukkitRuntimeFiles, std::string> locateRuntime(const wire::common::Logger& logger,
+                                                                           bool mods);
 } // namespace basalt::server::runtime::bukkit
