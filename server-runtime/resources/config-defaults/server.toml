@@ -35,22 +35,6 @@ enforce-secure-profile = true
 # Only http and https are accepted; empty sends none.
 bug-report-link = ""
 
-# One resource pack hosted elsewhere, as vanilla's resource-pack. To have Basalt host packs itself, leave this
-# empty and use [resource-packs] below. Empty sends none.
-resource-pack = ""
-
-# SHA-1 of the pack, 40 hex digits. Without it the client only refetches when the URL changes.
-resource-pack-sha1 = ""
-
-# UUID that identifies the pack to the client; derived from the URL when empty.
-resource-pack-id = ""
-
-# Kick players who decline the pack.
-require-resource-pack = false
-
-# Message shown with the offer, as a JSON text component. Empty shows none.
-resource-pack-prompt = ""
-
 # Game mode new players join in: survival, creative, adventure or spectator.
 gamemode = "survival"
 

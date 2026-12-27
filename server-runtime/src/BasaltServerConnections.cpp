@@ -30,49 +30,16 @@
 namespace basalt::server::runtime {
 namespace {
 
-std::optional<wire::text::Component> packPrompt(const std::string& miniMessage) {
-    return miniMessage.empty() ? std::nullopt : std::optional{wire::text::miniMessage::parse(miniMessage)};
-}
-
-// parity: `DedicatedServerProperties.getServerPackInfo`.
-std::optional<ClientSession::Options::ResourcePack> resourcePackOf(const config::BasaltConfig& config) {
-    if (config.resourcePackUrl.empty()) {
+// A prompt carried over from `server.properties` is a JSON component.
+std::optional<wire::text::Component> packPrompt(const std::string& text) {
+    if (text.empty()) {
         return std::nullopt;
     }
-    const wire::common::Logger logger{"ResourcePack"};
-    const std::string& hash = config.resourcePackSha1;
-    const bool sha1 = hash.size() == 40 && std::ranges::all_of(hash, [](char c) { return std::isxdigit(c) != 0; });
-    if (hash.empty()) {
-        logger.warn([] {
-            return std::string{"You specified a resource pack without providing a sha1 hash. Pack will be updated on "
-                               "the client only if you change the name of the pack."};
-        });
-    } else if (!sha1) {
-        logger.warn([] { return std::string{"Invalid sha1 for resource-pack-sha1"}; });
+    if (const std::expected<wire::common::JsonValue, wire::common::JsonError> json = wire::common::parseJson(text);
+        json.has_value()) {
+        return wire::text::componentJson::deserialize(*json);
     }
-    wire::common::Uuid id = wire::common::Uuid::nameBased(config.resourcePackUrl);
-    if (config.resourcePackId.empty()) {
-        logger.warn([&id] { return "resource-pack-id missing, using default of " + id.toString(); });
-    } else if (const std::optional<wire::common::Uuid> parsed = wire::common::Uuid::parse(config.resourcePackId);
-               parsed.has_value()) {
-        id = *parsed;
-    } else {
-        logger.warn([&config] { return "Failed to parse '" + config.resourcePackId + "' into UUID"; });
-        return std::nullopt;
-    }
-    std::optional<wire::text::Component> prompt;
-    if (!config.resourcePackPrompt.empty()) {
-        const std::expected<wire::common::JsonValue, wire::common::JsonError> json =
-            wire::common::parseJson(config.resourcePackPrompt);
-        if (json.has_value()) {
-            prompt = wire::text::componentJson::deserialize(*json);
-        }
-    }
-    return ClientSession::Options::ResourcePack{.id = id,
-                                                .url = config.resourcePackUrl,
-                                                .hash = hash,
-                                                .required = config.requireResourcePack,
-                                                .prompt = prompt};
+    return wire::text::miniMessage::parse(text);
 }
 
 [[nodiscard]] std::mt19937_64& scratchRandom() {
@@ -244,16 +211,9 @@ void BasaltServer::serveConnection(wire::io::TcpConnection connection, std::vect
                                    options_.servicesKeys != nullptr && options_.servicesKeys->canValidateProfileKeys();
     options.bugReportLink = config_->bugReportLink;
     options.serverLinks = [this] { return miscServices_.control->links(); };
-    options.resourcePacks = [this, legacy = resourcePackOf(*config_)](
-                                const std::int32_t protocol, const std::string& address, const std::uint16_t port) {
+    options.resourcePacks = [this](const std::int32_t protocol, const std::string& address, const std::uint16_t port) {
         std::vector<ClientSession::Options::ResourcePack> offered;
-        // Before 1.20.3 a client holds one pack, so the hosted folder wins over the single address.
-        const std::vector<wire::packhost::JavaPack> hosted = packCatalogue_->javaPacks(protocol);
-        const bool single = protocol < wire::multiversion::protocolVersions::kV1_20_3;
-        if (legacy.has_value() && !(single && !hosted.empty())) {
-            offered.push_back(*legacy);
-        }
-        for (const wire::packhost::JavaPack& pack : hosted) {
+        for (const wire::packhost::JavaPack& pack : packCatalogue_->javaPacks(protocol)) {
             if (std::optional<ClientSession::Options::ResourcePack> one = hostedPack(pack, address, port)) {
                 offered.push_back(std::move(*one));
             }

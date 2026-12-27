@@ -1099,16 +1099,21 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         .tickLoop = [this] { return tickLoop_.get(); },
         .bugReportLink = config.bugReportLink,
         .resourcePack = [this]() -> std::optional<server::plugins::PluginResourcePack> {
-            if (config_->resourcePackUrl.empty()) {
+            const wire::packhost::PackSettings& packs = config_->resourcePacks;
+            const auto listed = std::ranges::find_if(packs.packs, [](const std::string& entry) {
+                return entry.starts_with("http://") || entry.starts_with("https://");
+            });
+            if (listed == packs.packs.end()) {
                 return std::nullopt;
             }
-            const std::optional<wire::common::Uuid> id = wire::common::Uuid::parse(config_->resourcePackId);
-            return server::plugins::PluginResourcePack{
-                .id = (id.has_value() ? *id : wire::common::Uuid::nameBased(config_->resourcePackUrl)).toString(),
-                .url = config_->resourcePackUrl,
-                .hash = config_->resourcePackSha1,
-                .required = config_->requireResourcePack,
-                .prompt = config_->resourcePackPrompt};
+            const std::size_t mark = listed->find("#sha1=");
+            const std::string url = listed->substr(0, mark);
+            return server::plugins::PluginResourcePack{.id = wire::common::Uuid::nameBased(url).toString(),
+                                                       .url = url,
+                                                       .hash =
+                                                           mark == std::string::npos ? "" : listed->substr(mark + 6),
+                                                       .required = packs.required,
+                                                       .prompt = packs.prompt};
         },
         .serverIcon = [this] { return serverList_->iconFor(live_->current()->serverList.defaultProfile()); },
         .reloadCommands = [this] { return reloadCommandConfig(); },
