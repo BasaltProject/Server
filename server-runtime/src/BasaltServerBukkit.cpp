@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <future>
+#include <string_view>
 
 #ifdef BASALT_WITH_BUKKIT
 #include <basalt/stratum/bukkit/BukkitHost.hpp>
@@ -20,6 +21,21 @@ namespace {
 }
 } // namespace
 #endif
+
+namespace {
+constexpr std::string_view kModsFolder = "mods";
+// The class path folder Stratum fills with the mods' classes and the server classes their mixins change
+constexpr std::string_view kModsClasses = ".basalt/mods/classes";
+
+[[nodiscard]] std::size_t countJars(std::string_view folder) {
+    std::error_code error;
+    std::size_t jars = 0;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder, error)) {
+        jars += entry.path().extension() == ".jar" ? 1 : 0;
+    }
+    return jars;
+}
+} // namespace
 
 void BasaltServer::startBukkit() {
     if (!config_->pluginsEnabled) {
@@ -36,17 +52,19 @@ void BasaltServer::startBukkit() {
         !bukkit::scanJavaPlugins("plugins-bukkit").plugins.empty()) {
         logger_.warn([&] { return std::format("plugins-bukkit/ is no longer read: move its jars into {}/.", folder); });
     }
-    if (scan.plugins.empty()) {
+    const std::size_t mods = countJars(kModsFolder);
+    if (scan.plugins.empty() && mods == 0) {
         return;
     }
     javaPlugins_ = std::move(scan.plugins);
     const std::size_t count = javaPlugins_.size();
 #ifdef BASALT_WITH_BUKKIT
     const wire::common::Logger bukkitLogger{"Bukkit"};
-    const std::expected<bukkit::BukkitRuntimeFiles, std::string> files = bukkit::locateRuntime(bukkitLogger);
+    const std::expected<bukkit::BukkitRuntimeFiles, std::string> files = bukkit::locateRuntime(bukkitLogger, mods > 0);
     if (!files.has_value()) {
-        logger_.error(
-            [&] { return std::format("{} Bukkit plugin(s) in {}/ cannot load: {}.", count, folder, files.error()); });
+        logger_.error([&] {
+            return std::format("{} Bukkit plugin(s) and {} mod(s) cannot load: {}.", count, mods, files.error());
+        });
         return;
     }
     stratum::bukkit::BukkitOptions options{.libjvm = files->libjvm,
@@ -54,6 +72,11 @@ void BasaltServer::startBukkit() {
                                            .runtimeJar = files->runtimeJar,
                                            .libraries = files->libraries,
                                            .pluginsFolder = folder};
+    if (mods > 0) {
+        std::error_code failed;
+        std::filesystem::create_directories(kModsClasses, failed);
+        options.leadingClasspath = kModsClasses;
+    }
     std::expected<std::unique_ptr<stratum::bukkit::BukkitHost>, std::string> host =
         stratum::bukkit::BukkitHost::start(options, *plugins_);
     if (!host.has_value()) {
@@ -63,9 +86,9 @@ void BasaltServer::startBukkit() {
     bukkit_ = std::shared_ptr<stratum::bukkit::BukkitHost>(std::move(*host));
 #else
     logger_.warn([&] {
-        return std::format(
-            "{} Bukkit plugin(s) in {}/ cannot load: this build has no Bukkit support, so use an official release.",
-            count, folder);
+        return std::format("{} Bukkit plugin(s) and {} mod(s) cannot load: this build has no Java support, so use an "
+                           "official release.",
+                           count, mods);
     });
 #endif
 }
