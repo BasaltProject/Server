@@ -76,8 +76,8 @@ void knockback(ServerEntity& entity, Knock knock, const Hooks* hooks);
 /// parity: `Entity.push`, applying a velocity change `knock.delta` the plugins may veto or rewrite.
 void push(ServerEntity& entity, Knock knock, const Hooks* hooks);
 
-/// Keeps only the knockback hook, for callers that never raised the damage events themselves.
-[[nodiscard]] Hooks knockOnly(const Hooks* hooks);
+/// The hooks a player swing raises; the caller reports the death itself.
+[[nodiscard]] Hooks swingHooks(const Hooks* hooks);
 
 /// parity: `Attributes.ATTACK_DAMAGE`, zero for anything harmless.
 [[nodiscard]] float attackDamageOf(const ServerEntity& entity);

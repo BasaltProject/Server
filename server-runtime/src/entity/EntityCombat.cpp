@@ -203,9 +203,10 @@ void knockback(ServerEntity& entity, Knock knock, const Hooks* hooks) {
     entity.velocityZ += knock.delta[2];
 }
 
-Hooks knockOnly(const Hooks* hooks) {
+Hooks swingHooks(const Hooks* hooks) {
     Hooks only;
     if (hooks != nullptr) {
+        only.damaged = hooks->damaged;
         only.knocked = hooks->knocked;
     }
     return only;
