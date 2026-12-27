@@ -24,8 +24,10 @@ namespace {
 
 namespace {
 constexpr std::string_view kModsFolder = "mods";
+#ifdef BASALT_WITH_BUKKIT
 // The class path folder Stratum fills with the mods' classes and the server classes their mixins change
 constexpr std::string_view kModsClasses = ".basalt/mods/classes";
+#endif
 
 [[nodiscard]] std::size_t countJars(std::string_view folder) {
     std::error_code error;
