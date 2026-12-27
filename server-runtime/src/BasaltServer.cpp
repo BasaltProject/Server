@@ -1101,7 +1101,8 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         .resourcePack = [this]() -> std::optional<server::plugins::PluginResourcePack> {
             const wire::packhost::PackSettings& packs = config_->resourcePacks;
             const auto listed = std::ranges::find_if(packs.packs, [](const std::string& entry) {
-                return entry.starts_with("http://") || entry.starts_with("https://");
+                // A file name cannot hold a separator, so only an address does.
+                return entry.find("://") != std::string::npos;
             });
             if (listed == packs.packs.end()) {
                 return std::nullopt;
