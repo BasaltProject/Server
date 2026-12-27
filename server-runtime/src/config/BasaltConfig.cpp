@@ -494,4 +494,27 @@ std::expected<BasaltConfig, std::string> BasaltConfig::load(const ConfigDirector
     return fromToml(*root, path);
 }
 
+std::expected<BasaltConfig, std::string> BasaltConfig::peek(const ConfigDirectory& directory,
+                                                            const std::string& legacyPropertiesPath) {
+    const std::string path = directory.pathOf(kFileName);
+    std::optional<std::string> text;
+    if (wire::io::fileIO::exists(path)) {
+        text = wire::io::fileIO::readText(path);
+    } else {
+        wire::common::Logger quiet{"Config"};
+        quiet.setMinLevel(LogLevel::Error);
+        text = initialContents(legacyPropertiesPath, quiet);
+    }
+    if (!text.has_value()) {
+        return std::unexpected("Failed to read " + path);
+    }
+    const auto root = wire::common::toml::parse(*text);
+    if (!root.has_value()) {
+        return std::unexpected(path + " is not valid TOML: line " +
+                               std::to_string(wire::common::toml::tomlErrorLine(*text)) + ": " +
+                               std::string{wire::common::toml::tomlErrorMessage(root.error())});
+    }
+    return fromToml(*root, path);
+}
+
 } // namespace basalt::server::runtime::config

@@ -297,6 +297,19 @@ TEST_CASE("moving a vanilla server over is copy the folder and start") {
     CHECK(BasaltConfig::legacyMotd(root + "/nothing.properties") == std::nullopt);
 }
 
+TEST_CASE("peeking reads the settings a start would use and writes nothing") {
+    const std::string root = scratch("config-peek");
+    const std::string properties = root + "/server.properties";
+    fileIO::createDirectories(root);
+    fileIO::writeText(properties, "server-port=25599\n");
+
+    const ConfigDirectory directory{root + "/config"};
+    const std::expected<BasaltConfig, std::string> config = BasaltConfig::peek(directory, properties);
+    REQUIRE(config.has_value());
+    CHECK(config->port == 25599);
+    CHECK_FALSE(fileIO::exists(directory.pathOf("server.toml")));
+}
+
 TEST_CASE("only what a properties file really answers is imported") {
     const std::string root = scratch("config-import-partial");
     const std::string properties = root + "/server.properties";

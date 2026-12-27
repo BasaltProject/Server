@@ -89,6 +89,10 @@ struct BasaltConfig {
          const std::string& legacyPropertiesPath = "server.properties",
          const wire::common::Logger& logger = wire::common::Logger{"Config"}, bool announce = true);
 
+    [[nodiscard]] static std::expected<BasaltConfig, std::string>
+    peek(const ConfigDirectory& directory = ConfigDirectory{},
+         const std::string& legacyPropertiesPath = "server.properties");
+
     [[nodiscard]] static std::optional<std::string>
     legacyMotd(const std::string& legacyPropertiesPath = "server.properties");
 };

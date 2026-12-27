@@ -272,19 +272,12 @@ bool gSafeMode = false;
 int main(int argc, char** argv) {
     const std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
     MemoryReleaser::configureAllocator();
-    std::puts(std::string{kBanner}.c_str());
-    std::puts(versionLine().c_str());
+    const std::shared_ptr<wire::holder::Host> holder = wire::holder::Host::fromEnvironment();
 
     // Installed before anything that can fail, so a crash says what it was and where.
     wire::common::panic::install("Basalt Server", std::string{buildInfo::kVersion}, std::string{kIssuesUrl});
 
     gSafeMode = hasFlag(argc, argv, "--safeMode");
-
-    // No prompts and no TTY detection: identical behaviour interactive, headless or containerized.
-    if (server::assets::eulaFile::check(hasFlag(argc, argv, "--accept-eula"), wire::common::Logger{"Eula"}) !=
-        server::assets::eulaFile::Outcome::Accepted) {
-        return server::assets::eulaFile::kRejectedExitCode;
-    }
 
     // Escape codes only on a terminal; applied before the config is read, then again with the operator's choice.
     const bool attachedToTerminal = wire::io::isConsoleInteractive();
@@ -292,12 +285,26 @@ int main(int argc, char** argv) {
 
     // Read once: the log file would archive itself on every restart.
     const wire::common::Logger configLogger{"Config"};
-    const std::expected<config::BasaltConfig, std::string> boot =
-        config::BasaltConfig::load(config::ConfigDirectory{}, "server.properties", configLogger, false);
+    const std::expected<config::BasaltConfig, std::string> boot = config::BasaltConfig::peek();
+    const bool supervising = holder == nullptr && boot.has_value() && boot->javaEnabled &&
+                             (boot->tuning.restartOnCrash || boot->tuning.keepPlayersOnRestart) &&
+                             wire::holder::supervisionSupported();
+    if (!supervising) {
+        std::puts(std::string{kBanner}.c_str());
+        std::puts(versionLine().c_str());
+    }
     if (!boot.has_value()) {
         configLogger.error([&boot] { return boot.error(); });
         return kConfigExitCode;
     }
+
+    // No prompts and no TTY detection: identical behaviour interactive, headless or containerized.
+    if (!supervising &&
+        server::assets::eulaFile::check(hasFlag(argc, argv, "--accept-eula"), wire::common::Logger{"Eula"}) !=
+            server::assets::eulaFile::Outcome::Accepted) {
+        return server::assets::eulaFile::kRejectedExitCode;
+    }
+
     wire::common::Logger::setDefaultMinLevel(boot->logLevel);
     switch (boot->logColor) {
     case config::ColorMode::Always:
@@ -310,16 +317,13 @@ int main(int argc, char** argv) {
         wire::common::logOutput::setUseColor(attachedToTerminal);
         break;
     }
-    const std::shared_ptr<wire::holder::Host> holder = wire::holder::Host::fromEnvironment();
-    if (holder == nullptr && boot->javaEnabled && (boot->tuning.restartOnCrash || boot->tuning.keepPlayersOnRestart)) {
-        if (wire::holder::supervisionSupported()) {
-            return wire::holder::supervise({.bind = boot->javaBind,
-                                            .port = static_cast<std::uint16_t>(boot->port),
-                                            .dualStack = boot->javaDualStack,
-                                            .keepPlayers = boot->tuning.keepPlayersOnRestart,
-                                            .restartOnCrash = boot->tuning.restartOnCrash,
-                                            .command = {argv, argv + argc}});
-        }
+    if (supervising) {
+        return wire::holder::supervise({.bind = boot->javaBind,
+                                        .port = static_cast<std::uint16_t>(boot->port),
+                                        .dualStack = boot->javaDualStack,
+                                        .keepPlayers = boot->tuning.keepPlayersOnRestart,
+                                        .restartOnCrash = boot->tuning.restartOnCrash,
+                                        .command = {argv, argv + argc}});
     }
     if (boot->logToFile) {
         static_cast<void>(wire::io::logFile::install(std::string{kLogRoot}, boot->logKeepDays, versionLine()));
