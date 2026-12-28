@@ -197,7 +197,7 @@ jobs:
         with:
           submodules: true
           ref: ${{ inputs.ref }}
-      - uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # latest
+      - uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # latest
       - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1
         with:
           job-summary: ''
@@ -285,7 +285,7 @@ jobs:
         with:
           submodules: true
           ref: ${{ inputs.ref }}
-      - uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # latest
+      - uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # latest
         if: matrix.cross
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         if: matrix.cross
@@ -397,7 +397,7 @@ jobs:
         with:
           submodules: true
 
-      - uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # latest
+      - uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # latest
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
