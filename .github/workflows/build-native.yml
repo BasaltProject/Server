@@ -48,7 +48,7 @@ jobs:
           java-version: "25"
 
       - name: Install the toolchain
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # latest
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # latest
 
       - name: Provide unzip for the ccache action
         if: runner.os == 'Windows'
