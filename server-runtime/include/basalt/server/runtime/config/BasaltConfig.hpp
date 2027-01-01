@@ -4,6 +4,7 @@
 #include <basalt/server/runtime/config/ConfigDirectory.hpp>
 #include <basalt/server/runtime/config/ServerTuning.hpp>
 #include <basalt/wire/auth/forwarding/ProxyForwarding.hpp>
+#include <basalt/wire/common/JavaChoice.hpp>
 #include <basalt/wire/common/logging/LogLevel.hpp>
 #include <basalt/wire/common/logging/Logger.hpp>
 #include <basalt/wire/common/toml/Toml.hpp>
@@ -70,6 +71,7 @@ struct BasaltConfig {
     bool pluginsEnabled = true;
     std::int64_t pluginMemoryBytes = 32LL * 1024 * 1024;
     std::int64_t pluginLuaInstructionsPerTurn = 250000;
+    wire::common::JavaChoice pluginJava;
     std::map<std::string, std::vector<std::string>, std::less<>> pluginAllowances;
     std::string orphanData = "warn";
     std::vector<std::string> pluginTrustedKeys;

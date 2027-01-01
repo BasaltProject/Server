@@ -8,8 +8,9 @@
 
 namespace basalt::server::runtime::bukkit {
 struct BukkitRuntimeFiles {
-    std::string libjvm;
-    std::string bootClasspath;
+    std::string shimLibjvm;
+    std::string shimBootClasspath;
+    std::string hotspotAgent;
     std::string runtimeJar;
     std::vector<std::string> libraries;
 };

@@ -131,15 +131,17 @@ struct Coordinate {
 
 [[nodiscard]] std::expected<fs::path, std::string> unpackEmbedded(const stratum::bukkit::EmbeddedRuntime& embedded) {
     std::string identity = assets::AssetCache::sha1Hex(embedded.libjvm);
-    identity += assets::AssetCache::sha1Hex(embedded.bootClasspath) + assets::AssetCache::sha1Hex(embedded.runtimeJar);
+    identity += assets::AssetCache::sha1Hex(embedded.bootClasspath) + assets::AssetCache::sha1Hex(embedded.runtimeJar) +
+                assets::AssetCache::sha1Hex(embedded.hotspotAgent);
     const std::span<const std::uint8_t> identityBytes{reinterpret_cast<const std::uint8_t*>(identity.data()),
                                                       identity.size()};
     const fs::path directory = fs::absolute(
         fs::path{kCacheRoot} / (std::string{kUnpackPrefix} + assets::AssetCache::sha1Hex(identityBytes).substr(0, 16)));
-    const std::array<std::pair<const char*, std::span<const std::uint8_t>>, 3> pieces{
+    const std::array<std::pair<const char*, std::span<const std::uint8_t>>, 4> pieces{
         {{kLibjvmName.data(), embedded.libjvm},
          {"classpath.jar", embedded.bootClasspath},
-         {"basalt-bukkit.jar", embedded.runtimeJar}}};
+         {"basalt-bukkit.jar", embedded.runtimeJar},
+         {"hotspot.jar", embedded.hotspotAgent}}};
     std::error_code error;
     fs::create_directories(directory, error);
     for (const auto& [name, bytes] : pieces) {
@@ -165,7 +167,7 @@ struct Coordinate {
 std::expected<BukkitRuntimeFiles, std::string> locateRuntime(const wire::common::Logger& logger, bool mods) {
     const stratum::bukkit::EmbeddedRuntime embedded = stratum::bukkit::embeddedRuntime();
     if (!embedded.complete()) {
-        return std::unexpected("this build does not carry the Basalt Shim runtime (it needs a JDK and a working Shim "
+        return std::unexpected("this build does not carry the Java plugin runtime (it needs a JDK and a working Shim "
                                "build when the server is compiled), so use an official release");
     }
     const std::expected<fs::path, std::string> directory = unpackEmbedded(embedded);
@@ -173,8 +175,9 @@ std::expected<BukkitRuntimeFiles, std::string> locateRuntime(const wire::common:
         return std::unexpected(directory.error());
     }
     BukkitRuntimeFiles files;
-    files.libjvm = (*directory / kLibjvmName).string();
-    files.bootClasspath = (*directory / "classpath.jar").string();
+    files.shimLibjvm = (*directory / kLibjvmName).string();
+    files.shimBootClasspath = (*directory / "classpath.jar").string();
+    files.hotspotAgent = (*directory / "hotspot.jar").string();
     files.runtimeJar = (*directory / "basalt-bukkit.jar").string();
 
     const fs::path cache = fs::path{kCacheRoot} / "lib";

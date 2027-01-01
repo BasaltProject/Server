@@ -441,6 +441,18 @@ memory-mb = 32
 # Only Lua plugins are metered this way; WebAssembly plugins are limited by time.
 lua-instructions-per-turn = 250000
 
+# The Java that Bukkit plugins and mods run on. Nothing Java is started or downloaded without one of those.
+#   "auto"      a Java 25 installed on this computer; else a portable one, downloaded once into .basalt/java;
+#               else the built-in Basalt Shim, which needs nothing but is much slower
+#   "system"    only an installed one, then Basalt Shim
+#   "download"  only the portable one, then Basalt Shim
+#   "shim"      only Basalt Shim
+# The full path of a Java home also works.
+java = "auto"
+
+# Options for that Java, such as ["-Xmx4G"]. Basalt Shim ignores them.
+java-options = []
+
 # The data of a plugin that is no longer installed: "warn" names it at every startup,
 # "quiet" stops asking. Nothing is ever deleted on its own: /plugins purge does that.
 orphan-data = "warn"

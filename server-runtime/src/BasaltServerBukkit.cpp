@@ -69,8 +69,10 @@ void BasaltServer::startBukkit() {
         });
         return;
     }
-    stratum::bukkit::BukkitOptions options{.libjvm = files->libjvm,
-                                           .bootClasspath = files->bootClasspath,
+    stratum::bukkit::BukkitOptions options{.java = config_->pluginJava,
+                                           .shimLibjvm = files->shimLibjvm,
+                                           .shimBootClasspath = files->shimBootClasspath,
+                                           .hotspotAgent = files->hotspotAgent,
                                            .runtimeJar = files->runtimeJar,
                                            .libraries = files->libraries,
                                            .pluginsFolder = folder};
