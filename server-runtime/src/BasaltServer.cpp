@@ -703,16 +703,7 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         static_cast<void>(worldRegistry_->defaultWorld().owner().submit(std::move(task)));
     };
     wiring.timingsHooks.tell = [this](const std::string& requester, const wire::text::Component& message) {
-        if (requester.empty()) {
-            logger_.info([&] { return wire::text::resolvePlainText(message, options_.lang); });
-            return;
-        }
-        for (player::PlayerSession* player : playerRegistry_.snapshot()) {
-            if (player->uuid().toString() == requester) {
-                player->sendSystemMessage(message);
-                return;
-            }
-        }
+        tellRequester(requester, message);
     };
     wiring.timings = &timings_;
     wiring.tickDurations = &tickLoop_->durations();
@@ -1189,7 +1180,19 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
             }
             return options_.playersDatabasePath;
         },
-        [this] { return javaPlugins_; })));
+        [this] { return javaPlugins_; },
+        plugins::MarketHooks{
+            .settings = {.url = "https://basaltmc.org",
+                         .product = "server",
+                         .extension = ".bspkg",
+                         .directory = pluginServices_->paths().packages(),
+                         .stateFile = ".basalt/marketplace.json",
+                         .trustPem = {},
+                         .transport = {}},
+            .postToPlugins =
+                [this](std::function<void()> task) { worldRegistry_->scheduler().global().submit(std::move(task)); },
+            .tell = [this](const std::string& requester,
+                           const wire::text::Component& message) { tellRequester(requester, message); }})));
     // A decider may only run on the owner plugins live on; unclaimed counts as ours, before the first tick.
     plugins_->setOnPluginThread([this] {
         return worldRegistry_->scheduler().global().isCurrent() || !worldRegistry_->scheduler().global().isClaimed();
@@ -2092,6 +2095,19 @@ std::vector<player::PlayerSession*> BasaltServer::watchersIn(const world::Loaded
         }
     }
     return watchers;
+}
+
+void BasaltServer::tellRequester(const std::string& requester, const wire::text::Component& message) {
+    if (requester.empty()) {
+        logger_.info([&] { return wire::text::resolvePlainText(message, options_.lang); });
+        return;
+    }
+    for (player::PlayerSession* player : playerRegistry_.snapshot()) {
+        if (player->uuid().toString() == requester) {
+            player->sendSystemMessage(message);
+            return;
+        }
+    }
 }
 
 std::map<std::string, world::LoadedWorld*, std::less<>> BasaltServer::namedWorlds() const {

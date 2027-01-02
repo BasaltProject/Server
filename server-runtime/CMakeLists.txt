@@ -187,6 +187,7 @@ basalt_module(server-runtime-core
         src/plugins/PacketNames.cpp
         src/plugins/PacketNameTable.cpp
         src/plugins/PluginsCommand.cpp
+        src/plugins/PluginsMarketCommands.cpp
         src/plugins/ServerNpcs.cpp
         src/plugins/ServerPluginServices.cpp
         src/plugins/PlayerOps.cpp
@@ -894,7 +895,7 @@ basalt_module(server-runtime-core
         src/world/WorldStateSections.cpp
         src/world/WorldStateTicks.cpp
         src/world/SpawnPotential.cpp
-    DEPENDS basalt::metamorph-datafix basalt::server-assets basalt::wire-bedrock basalt::server-plugins basalt::server-random basalt::server-registry basalt::server-runtime-config-defaults basalt::server-storage basalt::server-world basalt::wire-auth basalt::wire-holder basalt::wire-io basalt::server-remote
+    DEPENDS basalt::metamorph-datafix basalt::server-assets basalt::wire-bedrock basalt::server-plugins basalt::server-random basalt::server-registry basalt::server-runtime-config-defaults basalt::server-storage basalt::server-world basalt::wire-auth basalt::wire-holder basalt::wire-io basalt::wire-market basalt::server-remote
             basalt::wire-multiversion basalt::wire-nbt basalt::wire-packhost basalt::wire-permissions basalt::wire-protocol basalt::wire-text
 )
 

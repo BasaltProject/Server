@@ -238,6 +238,9 @@ private:
 
     [[nodiscard]] ClientSession::PluginHooks pluginHooks();
 
+    /// To the player with that uuid if they are still here, or to the console when it is empty.
+    void tellRequester(const std::string& requester, const wire::text::Component& message);
+
     [[nodiscard]] std::map<std::string, world::LoadedWorld*, std::less<>> namedWorlds() const;
 
     const config::BasaltConfig* config_;
