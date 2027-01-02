@@ -465,6 +465,12 @@ std::expected<BasaltConfig, std::string> BasaltConfig::fromToml(const TomlTable&
             1024 * 1024;
         config.pluginLuaInstructionsPerTurn = std::max<std::int64_t>(
             plugins->integer("lua-instructions-per-turn").value_or(defaults.pluginLuaInstructionsPerTurn), 1000);
+        config.pluginJava.runtime = std::string{plugins->string("java").value_or(defaults.pluginJava.runtime)};
+        if (!wire::common::JavaChoice::isValid(config.pluginJava.runtime)) {
+            return std::unexpected(std::string{path} + ": plugins.java must be \"auto\", \"system\", \"download\", "
+                                                       "\"shim\" or the absolute path of a Java home");
+        }
+        config.pluginJava.options = plugins->stringList("java-options");
         config.orphanData = std::string{plugins->string("orphan-data").value_or(defaults.orphanData)};
         config.pluginTrustedKeys = plugins->stringList("trusted-keys");
         if (const TomlTable* allow = plugins->table("allow"); allow != nullptr) {
