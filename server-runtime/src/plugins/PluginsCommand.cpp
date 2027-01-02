@@ -35,9 +35,16 @@ std::string joined(const std::vector<std::string>& parts) {
 
 PluginsCommand::PluginsCommand(server::plugins::PluginHost& host,
                                std::function<std::optional<std::string>()> databasePath,
-                               std::function<std::vector<bukkit::JavaPluginJar>()> javaPlugins)
-    : Command("plugins", command::permissionLevel::kAdmins), host_(&host), databasePath_(std::move(databasePath)),
-      javaPlugins_(std::move(javaPlugins)) {}
+                               std::function<std::vector<bukkit::JavaPluginJar>()> javaPlugins, MarketHooks market)
+    : Command("plugins", command::permissionLevel::kAdmins, {"pl"}), host_(&host),
+      databasePath_(std::move(databasePath)), javaPlugins_(std::move(javaPlugins)), market_(std::move(market)) {
+    if (!market_.settings.url.empty() && market_.postToPlugins && market_.tell) {
+        desk_ = std::make_unique<wire::market::MarketDesk>(
+            market_.settings, [this](const std::vector<std::string>& ids, const wire::market::Say& say) {
+                market_.postToPlugins([this, ids, say] { loadChanged(ids, say); });
+            });
+    }
+}
 
 void PluginsCommand::build(const command::CommandNodeBuilder& root) const {
     server::plugins::PluginHost* host = host_;
@@ -205,6 +212,10 @@ void PluginsCommand::build(const command::CommandNodeBuilder& root) const {
                 });
             }));
     }));
+
+    if (desk_ != nullptr) {
+        buildMarket(root);
+    }
 }
 
 std::int32_t PluginsCommand::listOrphans(const command::CommandContext& context) const {
