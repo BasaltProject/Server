@@ -75,10 +75,6 @@ struct BasaltConfig {
     std::map<std::string, std::vector<std::string>, std::less<>> pluginAllowances;
     std::string orphanData = "warn";
     std::vector<std::string> pluginTrustedKeys;
-    /// Where `/plugins install` downloads from. Empty turns those commands off.
-    std::string pluginMarketplace = "https://basaltmc.org";
-    /// A file with the CA to trust for the marketplace, for one behind a private authority.
-    std::string pluginMarketplaceCaFile;
 
     /// parity: `initial-enabled-packs` and `initial-disabled-packs`.
     std::vector<std::string> initialEnabledPacks{"vanilla"};

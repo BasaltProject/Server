@@ -461,10 +461,6 @@ orphan-data = "warn"
 # signature that no one of these made is refused.
 trusted-keys = []
 
-# Where /plugins search, install, update and login look for published plugins. Nothing is contacted
-# until one of them is used. Empty turns them off.
-marketplace = "https://basaltmc.org"
-
 # What each plugin may reach beyond its own sandbox: "packets" sees everyone's chat,
 # "network" talks past the client, "commands" runs as the console. A plugin that asks for
 # one and is not listed here loads without it and says so. Entries go below the header.

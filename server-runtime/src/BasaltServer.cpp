@@ -36,7 +36,6 @@
 #include <basalt/server/runtime/world/TriggerFacts.hpp>
 #include <basalt/server/world/GenerationMetrics.hpp>
 #include <basalt/wire/auth/MojangSessionService.hpp>
-#include <basalt/wire/io/FileIO.hpp>
 #include <basalt/wire/multiversion/java/JavaTranslators.hpp>
 #include <basalt/wire/plugins/PluginSignature.hpp>
 #include <basalt/wire/text/TranslationResolver.hpp>
@@ -1183,14 +1182,12 @@ BasaltServer::BasaltServer(const config::BasaltConfig& config, const config::Wor
         },
         [this] { return javaPlugins_; },
         plugins::MarketHooks{
-            .settings = {.url = config.pluginMarketplace,
+            .settings = {.url = "https://basaltmc.org",
                          .product = "server",
                          .extension = ".bspkg",
                          .directory = pluginServices_->paths().packages(),
                          .stateFile = ".basalt/marketplace.json",
-                         .trustPem = config.pluginMarketplaceCaFile.empty()
-                                         ? std::string{}
-                                         : wire::io::fileIO::readText(config.pluginMarketplaceCaFile).value_or(""),
+                         .trustPem = {},
                          .transport = {}},
             .postToPlugins =
                 [this](std::function<void()> task) { worldRegistry_->scheduler().global().submit(std::move(task)); },

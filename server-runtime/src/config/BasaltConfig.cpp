@@ -473,11 +473,6 @@ std::expected<BasaltConfig, std::string> BasaltConfig::fromToml(const TomlTable&
         config.pluginJava.options = plugins->stringList("java-options");
         config.orphanData = std::string{plugins->string("orphan-data").value_or(defaults.orphanData)};
         config.pluginTrustedKeys = plugins->stringList("trusted-keys");
-        config.pluginMarketplace = std::string{plugins->string("marketplace").value_or(defaults.pluginMarketplace)};
-        if (!config.pluginMarketplace.empty() && !config.pluginMarketplace.starts_with("https://")) {
-            return std::unexpected(std::string{path} + ": plugins.marketplace must start with https:// or be empty");
-        }
-        config.pluginMarketplaceCaFile = std::string{plugins->string("marketplace-ca-file").value_or("")};
         if (const TomlTable* allow = plugins->table("allow"); allow != nullptr) {
             for (const std::string& id : allow->keys()) {
                 config.pluginAllowances.emplace(id, allow->stringList(id));
